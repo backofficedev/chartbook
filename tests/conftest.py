@@ -2,9 +2,12 @@
 Shared pytest fixtures for integration testing.
 """
 
+import functools
 import json
 import os
 import re
+import shutil
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -32,6 +35,11 @@ def pytest_configure(config):
     from tests.fixtures import short_base_folder
 
     os.environ.setdefault("MPLBACKEND", "Agg")
+    # matplotlib lists the computer's fonts once for each home folder, which takes seconds, and every test has a
+    # home of its own: one list for the whole run, and for the workers and the commands that it starts
+    if "MPLCONFIGDIR" not in os.environ:
+        os.environ["MPLCONFIGDIR"] = tempfile.mkdtemp(prefix="chartbook-fonts-")
+        config.add_cleanup(functools.partial(shutil.rmtree, os.environ["MPLCONFIGDIR"], ignore_errors=True))
     # The day of the whole run, which each worker of a run on several cores is handed by the run that started it
     os.environ.setdefault(THE_DAY, date.today().isoformat())  # noqa: DTZ011 - the day it is here
 
@@ -289,10 +297,25 @@ def _a_command_that_prints_a_failure_fails():
         if result.exit_code == 0 and re.search(r"\bFAILED\b", result.output or ""):
             line = next(line for line in result.output.splitlines() if "FAILED" in line)
             raise AssertionError(f"A command printed a failure and exited 0: {line.strip()}")
+        found = an_ok_of_what_was_not_looked_at(result.output or "")
+        if found:
+            raise AssertionError(f"`chartbook run --check` ended in OK, and said: {found}")
         return result
 
     with mock.patch.object(CliRunner, "invoke", held):
         yield
+
+
+def an_ok_of_what_was_not_looked_at(said: str) -> str:
+    """The line of a `chartbook run --check` that ended in OK which says that something was not checked; "" where there is none.
+
+    `run --check` warned that a dependency was not pinned, or that a chart's data were not here, and ended in OK. Such a
+    warning is a `chartbook.check.NotLookedAt`, and then the last line says that not all of it could be checked.
+    """
+    if not re.search(r"chartbook\.toml: OK \(", said):
+        return ""
+    unseen = re.compile(r"\b(?:not checked|not compared|not looked at|not pinned yet|not fetched|unchecked|skipp(?:ed|ing))\b")
+    return next((line.strip() for line in said.splitlines() if unseen.search(line)), "")
 
 
 @pytest.fixture(autouse=True)
@@ -542,3 +565,19 @@ def invalid_project_v1_format(tmp_path):
 def invalid_project_type_conflict(tmp_path):
     """Creates a project whose explicit type contradicts its structure."""
     return create_invalid_toml_project(tmp_path / "type_conflict", "type_conflict")
+
+
+@pytest.fixture
+def a_person_types(monkeypatch):
+    """What a test gives as input is typed by a person at a terminal: a command that asks a question stops where there is none (``cli._needs_an_answer``)."""
+    from chartbook import cli
+
+    monkeypatch.setattr(cli, "_needs_an_answer", lambda why, *answers: None)
+
+
+@pytest.fixture
+def a_person_is_there(a_person_types, monkeypatch):
+    """And a command that would ask nobody, and go on, asks."""
+    from chartbook import cli
+
+    monkeypatch.setattr(cli, "_can_ask", lambda: True)

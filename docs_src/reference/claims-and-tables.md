@@ -41,8 +41,8 @@ shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
 | Key | Meaning |
 |---|---|
 | `asset` | The chart, of this project or of another: `"chart/yields"`, `"acme/rates:chart/yields"`. A table is shown whole |
-| `x_range` | Where the axis begins and ends. `["2024-01", "2026-12"]` takes both months whole, `["2024"]` is all since then, and `["", "2026-12"]` all until then |
-| `y_range`, `y2_range` | The same of the axis on the left, and of the one on the right: `[-1, 1]`. Left out, they fit what is seen |
+| `x_range` | Where the axis begins and ends. `["2024-01", "2026-12"]` takes both months whole, `["2024"]` is all since then, `["2024", "2024"]` is 2024 alone, and `["", "2026-12"]` all until then |
+| `y_range`, `y2_range` | The same of the axis on the left, and of the one on the right: `[-1, 1]`. Left out, they fit what is seen. `chartbook run --check` warns where the limits leave out a point that the claim cites |
 | `caption` | The words under the chart, in place of its name |
 
 `shown_by = ["chart/yields"]` shows it whole. The claim's page says the limits, and links to the whole chart. Limits need {ref}`a chart written as text <config-text-charts>`. On a site built with Sphinx, another project's chart is a link with the limits beside it.
@@ -50,6 +50,7 @@ shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
 In a catalog, a claim that pins an older snapshot of another project shows the chart as that snapshot had it.
 
 - **The chart is part of what the claim says.** New limits reopen the review of its text, and not the review of how the chart is made.
+- **The claim comes from it.** What a claim shows, and each asset that it cites a number of, is among what it was made from, in its lineage, on its page and in `chartbook audit`. You do not repeat it in `depends_on`.
 - **It is short for a picture at the end of the text:** `![](cb:chart/yields?x_range=2024-01..2026-12)`. Type that yourself to have the chart in another place, in a claim whose text is a file (`body_path`), or in a note or a README.
 
 ## `cb:` links and query parameters
@@ -212,7 +213,7 @@ What `the data says` in quotes is what to type there, as it stands: in the unit,
 **A pin stays where it is until you move it.** Where a store of yours has a snapshot of that project which is newer than the commit pinned, `chartbook run` and `chartbook lock inputs` say what changed and the line that moves the pin:
 
 ```text
-backofficedev/us_treasury_curve: 3 already pinned, 1 changed upstream (claim/curve_at_end)
+backofficedev/us_treasury_curve: 2 changed upstream (claim/curve_at_end, table/year_end_yields)
 To move the pins to what is newest:
   chartbook lock inputs --update
 ```
@@ -346,8 +347,9 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 A claim takes both, so `chartbook review add claim/x` with no `--scope` stops and prints the two lines to type. Of anything else there is one, and `--scope` may be left out.
 
 - **What a method is:** what the asset's entry declares: `depends_on`, `units`, `bounds`, `verified_by`, the format of the data, a table's key columns, and its write-up (`docs`). Where its data comes from (`sources`, `providers`, `pull_method`) is part of it, and so is a field of your own. Never the data, a path, or `publish`, `keep` and `lock`; and never what only describes it: `name`, `description`, `tags`, `aliases`, `collection`, `maintainer`, `license` and its dates, `restrictions`, who to ask for access. Change those and no reviewer is called back. Of a claim it is all of that and not its sentence (`body`), which its text review reads. In a write-up, a number that is a link to its value (`[4.26%](cb:claim/curve#ten_year)`) is left out, since you type it again at each refresh; the link's key stays in, and so does every word.
+- **What a method is, of {ref}`a chart written as text <config-text-charts>`:** all that the chart prints too: its name, and the name and unit of each line, also where the dataframe's entry gives them. So a review of the chart ends when its dataframe calls a column by another name or unit, and a review of the dataframe does not end for a name.
 - **What a text is:** a claim's `body` as it is typed, each number in it too, and the file of a note or of a `[files.x]`. `4.4%` for `4.37%` is another text. A stored value that moves and still rounds to the number that is typed changes no text. Nor does git, which ends the lines of a file its own way on Windows: a review given there holds on every computer. A file that is not text is reviewed by its bytes.
-- **A wrong number is nobody's to approve.** While a number typed in a claim or a note is not the stored one, a text review of it is out of date (`it says “175,000” and the data says “142,000”`) and a new approval is refused; a rejection is not. `chartbook review ls` begins with such numbers. Type the number again, and the text can be reviewed. In a dependency's claim its owner types it, and you pin the new version.
+- **A wrong number is nobody's to approve.** While a number typed in a claim or a note is not the stored one, a text review of it is out of date (`it says “175,000” and the data says “142,000”`) and a new approval is refused; a rejection is not. `chartbook review ls` begins with such numbers. Type the number again, and the text can be reviewed. The same holds where the number that is cited is gone, because its column, its row or its date was taken out. In a dependency's claim its owner types it, and you pin the new version.
 - **A sign-off.** A review of a note is the sign-off of that document. It does not notice new numbers in a table or a chart that the note draws: those are made by a method, which has a review of its own. Nor does it notice new words in a claim that the note draws: the reader of that claim is called back.
 - **What neither covers:** a title (`name`), how a printed table is laid out, previews.
 - **Its code, where the asset names it** (`code`, {ref}`config-code`; it is optional): a method review then covers those files, and ends when one of them changes, a comment in it too. The audit says which: `src/payrolls.py changed since`, `src/pull_cpi.py was added`, `src/old.py is gone`, and prints the `git diff` that shows it. An asset that names code for the first time asks for its method reviews again, once: `its code was named since`.

@@ -4911,6 +4911,7 @@ def as_kept(store: Store, taken: Snapshot) -> Kept:
     )
 
 
+@looking.fetches()
 def make(
     project_dir: Union[str, Path] = ".",
     store: Optional[Store] = None,
@@ -5187,7 +5188,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict, store: Opt
             back = put_back_said(kept_otherwise(directory, store, lock.differing(report)), directory)
         here_only = lock.kept_here_only(directory, "locks")
         if_meant = (
-            f"\nIf the change is meant, run `chartbook lock outputs --update`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
+            f"\nIf the change is meant, run `{lock.to_lock_outputs(directory, update=True)}`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
             f"{f' ({here_only})' if here_only else ''}."
         )
         raise SnapshotError(
@@ -7461,11 +7462,14 @@ def materialize(
 
     # Materialized tables are file inputs to the version renderer; no database
     # or warehouse connection is opened while rendering a published snapshot.
+    from chartbook.config import reading_a_stored_version
+
     manifest_path = folder / "chartbook.toml"
-    try:
-        raw = read_merged_manifest(folder)[0] if manifest_path.is_file() else {}
-    except (OSError, ValueError):
-        raw = _read_manifest_file(folder) if manifest_path.is_file() else {}
+    with reading_a_stored_version():
+        try:
+            raw = read_merged_manifest(folder)[0] if manifest_path.is_file() else {}
+        except (OSError, ValueError):
+            raw = _read_manifest_file(folder) if manifest_path.is_file() else {}
     changed = False
     for k, record in taken.assets.items():
         if _is_unpublished_asset(k, record):
@@ -7497,11 +7501,21 @@ def materialize(
     if changed:
         import tomli_w
 
-        # Strip [project] includes (and legacy claims) before writing the flattened chartbook.toml
+        from chartbook import textcharts
+        from chartbook.publish import strip_internal_keys
+
+        # Strip [project] includes (and legacy claims), loader-filled text-chart paths, and internal keys
         if isinstance(raw.get("project"), dict):
             raw["project"].pop("includes", None)
             raw["project"].pop("claims", None)
-        manifest_path.write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+        for chart_id, chart_entry in (raw.get("charts") or {}).items():
+            if isinstance(chart_entry, dict) and chart_entry.get("_text_chart"):
+                html_p, pdf_p = textcharts.paths_of(chart_id)
+                if chart_entry.get("path") == html_p:
+                    chart_entry.pop("path", None)
+                if chart_entry.get("preview_path") == pdf_p:
+                    chart_entry.pop("preview_path", None)
+        manifest_path.write_text(tomli_w.dumps(strip_internal_keys(raw)), encoding="utf-8", newline="\n")
     if index_record is not None:
         try:
             held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
@@ -9734,6 +9748,8 @@ def hashes_to_review(taken: Snapshot, store: Store, names: Iterable[str]) -> dic
     """
     import tempfile
 
+    from chartbook.config import reading_a_stored_version
+
     def lacks(name: str, record: Optional[dict]) -> bool:
         return isinstance(record, dict) and bool(record.get("content_hash")) and not record.get("method_hash") and parse_asset_ref(name).kind not in code_of_assets.TEXTS
 
@@ -9749,7 +9765,8 @@ def hashes_to_review(taken: Snapshot, store: Store, names: Iterable[str]) -> dic
             or ((write_up := hashing.write_up_file(ref.kind, entry)) is not None and not (Path(folder) / write_up).is_file())
         }
         made: dict[str, dict] = {name: {} for name in entries if name not in unknown}
-        code_of_assets.give_the_hashes(manifest, {}, made, folder)
+        with reading_a_stored_version():
+            code_of_assets.give_the_hashes(manifest, {}, made, folder)
     for name, record in asked.items():
         kept_as = (record.get("location") or {}).get("kind")
         if name in unknown:
@@ -9782,10 +9799,14 @@ def with_hashes_to_review(record: dict, hashes: Optional[Mapping[str, str]]) -> 
 
 def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path) -> dict[str, tuple[str, str]]:
     """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder* (:func:`_lay_out_the_definitions`)."""
+    from chartbook.config import reading_a_stored_version
+
     found = {}
-    for asset_id, (ref, entry) in _lay_out_the_definitions(taken, store, records, documents, folder)[1].items():
-        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):  # left out, and the review is then not of a definition anybody can see
-            found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
+    manifest, laid = _lay_out_the_definitions(taken, store, records, documents, folder)
+    with reading_a_stored_version():
+        for asset_id, (ref, entry) in laid.items():
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):  # left out, and the review is then not of a definition anybody can see
+                found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder, name=ref.name, manifest=manifest)
     return found
 
 

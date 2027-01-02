@@ -1283,6 +1283,11 @@ class TestARunWithNothingChangedRunsNothing:
         (project / "_data" / "rides.csv").write_text("month,rides\n1,10\n", encoding="utf-8", newline="\n")
         assert "chartbook_docs" in self._ran(project)
         assert (project / "chartbook.lock").is_file()  # written after the site was built: no change to it
+        typed = subprocess.run(
+            [str(Path(sys.executable).with_name("doit"))], cwd=project, capture_output=True, text=True, timeout=600, env=_environment(), encoding="utf-8", errors="replace",
+        )
+        assert typed.returncode == 0 and "-- chartbook_docs" in typed.stdout, typed.stdout
+        assert not [line for line in typed.stdout.splitlines() if line.startswith(".  ")], typed.stdout  # nor to what `doit` has to do
         assert self._ran(project) == []
         (project / "notes").mkdir()
         for name, text in {

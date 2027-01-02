@@ -114,8 +114,8 @@ Claude Code finds its instructions in the project already. For Cursor, Codex and
 
 ```console
 $ chartbook install agents
-Installed the skill in ~/.claude/skills/chartbook (ChartBook 0.9.2)
-Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartBook 0.9.2).
+Installed the skill in ~/.claude/skills/chartbook (ChartBook 0.9.3)
+Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartBook 0.9.3).
 ```
 
 Commit it with what the first build made:
@@ -157,7 +157,7 @@ Built bank_lending.
 
 The two dashes mark a step that was left alone: the data was not pulled again. ChartBook drew the new chart as it built the site.
 
-For the other two, the agent declares the output in `chartbook.toml`, writes a script in `src/`, adds its step to `dodo.py`, then runs and checks.
+The other two need data that is not there yet: a new pull, and two datasets joined in one. So the agent writes a script in `src/`, adds its step to `dodo.py`, declares what it makes in `chartbook.toml`, then runs and checks. A chart that is no line or bar, such as a scatter, takes a script too.
 
 ## 6. Read the change, then keep it
 
@@ -179,8 +179,8 @@ And put the result in your catalog. It asks once whether to make one: press **En
 
 ```console
 $ chartbook snapshot
-Snapshot made: bank_lending at 0038133
-  4 assets; 13 files, 6.1 MB
+Snapshot made: bank_lending at 8aae84e
+  4 assets; 14 files, 5.8 MB
 There was no store at ~/.chartbook/store, so a new one was made there.
 You have no catalog yet, the site that shows your snapshots.
 Make one for your store at ~/.chartbook/store? [Y/n]:

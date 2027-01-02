@@ -84,6 +84,53 @@ def hash_of(files: Mapping[str, str]) -> str:
     return hashing.format_hash(hashlib.sha256(json.dumps(dict(sorted(files.items())), ensure_ascii=False, allow_nan=True).encode("utf-8")).hexdigest())
 
 
+#: A repository's address on GitHub, whose addresses for a file at a commit are known
+_ON_GITHUB = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+", re.A | re.I)
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def shown(record: Mapping[str, Any], pipeline: Mapping[str, Any]) -> list[dict[str, str]]:
+    """What the page of an asset says made it: each file, folder or glob that its ``code`` names, and [project]'s, with its address on GitHub where that is known.
+
+    An address is at the commit of the snapshot that the page is of, for a
+    page of today's files would show another file's text one day. It needs a
+    repository on GitHub, and a file of that snapshot that the path names: a
+    page of a project's folder, whose files nobody may have committed, and a
+    path that the snapshot has no file of, have the text alone.
+
+    :param record: The asset's record, as an index has it.
+    :param pipeline: The record of its pipeline.
+    :returns: For each, its ``path`` as written, and its ``href``.
+    """
+    from urllib.parse import quote
+
+    from chartbook.identity import web_link
+    from chartbook.snapshot import safe_relative
+
+    said = record if "code" in record or not isinstance(record.get("stored"), Mapping) else record["stored"]
+    patterns = [] if str(record.get("kind")).lower() in TEXTS else named({"project": pipeline}, said)
+    stored = (pipeline.get("location") or {}).get("kind") == "store" and not record.get("shown_from")
+    taken = next(iter(pipeline.get("snapshots") or []), None) if stored else pipeline.get("from_snapshot")
+    taken = taken if isinstance(taken, Mapping) else {}
+    repository = web_link(pipeline.get("repo_url")).rstrip("/").removesuffix(".git")
+    files = pipeline.get("code_files") if isinstance(pipeline.get("code_files"), Mapping) else {}
+    within = safe_relative(taken.get("subdirectory"))
+    known = _ON_GITHUB.fullmatch(repository) and _COMMIT.fullmatch(str(taken.get("commit")))
+    found = []
+    for one in patterns:
+        plain = safe_relative(one)
+        if plain is None:
+            continue  # refused in a manifest: of a record that says it anyway, nothing is shown
+        entry = {"path": plain}
+        if known and matching([plain], map(str, files)):
+            parts = [] if plain in files else plain.split("/")
+            folder = parts[:next((at for at, part in enumerate(parts) if any(ch in part for ch in "*?[")), len(parts))]
+            address = "/".join([*([within] if within else []), *([plain] if plain in files else folder)])
+            entry["href"] = f"{repository}/{'blob' if plain in files else 'tree'}/{taken['commit']}/{quote(address)}".rstrip("/")
+        found.append(entry)
+    return found
+
+
 def entries_of(manifest: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     """Each asset's entry that has code, its own or the project's, by its local name (``table/fit``)."""
     found = {}
@@ -184,7 +231,7 @@ def give_the_hashes(manifest: Mapping[str, Any], files: Mapping[str, str], recor
         entry = section.get(ref.name) if isinstance(section, Mapping) else None
         if isinstance(entry, Mapping) and ref.kind not in TEXTS:
             with contextlib.suppress(OSError, ValueError, TypeError):
-                _before_its_content(record, "method_hash", hashing.method_hash(ref.kind, dict(entry), directory))
+                _before_its_content(record, "method_hash", hashing.method_hash(ref.kind, dict(entry), directory, name=ref.name, manifest=manifest))
 
 
 def _before_its_content(record: dict, key: str, value: str) -> None:

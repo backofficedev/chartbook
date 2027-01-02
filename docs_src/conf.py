@@ -88,6 +88,9 @@ myst_enable_extensions = [
     "tasklist",
 ]
 
+# An address with its https:// is made a link, and the name of a file is not: dodo.py and plotly.py end as sites do
+myst_linkify_fuzzy_links = False
+
 # MyST-NB configuration
 nb_execution_mode = "off"
 nb_execution_timeout = 300

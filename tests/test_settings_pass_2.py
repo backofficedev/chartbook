@@ -144,7 +144,7 @@ class TestMessagesNameTheFileAndTheFault:
 
 
 class TestTheSettingsFileIsEditedInPlace:
-    def test_chartbook_config_keeps_comments(self, home, monkeypatch):
+    def test_chartbook_config_keeps_comments(self, home, monkeypatch, a_person_is_there):
         _catalog(home)
         settings = home / "settings.toml"
         settings.write_text('# my comment\n[store]\nurl = "/somewhere"  # keep\n', encoding="utf-8")

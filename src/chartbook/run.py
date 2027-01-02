@@ -851,7 +851,9 @@ def draw_text_charts(directory: Union[str, Path]) -> Optional[str]:
     except (OSError, ValueError, KeyError):
         return None
     try:
-        textcharts.draw(directory, manifest=manifest)
+        for one in textcharts.draw(directory, manifest=manifest):
+            for said in one.to_know:
+                warnings.warn(f"chart/{one.name}: {said}", stacklevel=2)
     except (ValueError, OSError, ModuleNotFoundError) as error:
         return str(error)
     return None
@@ -934,6 +936,16 @@ def _read_manifest(directory: Path) -> dict:
         if manifest_path in str(error):
             raise
         raise ValueError(f"{manifest_path}: {error}") from None
+
+
+def _as_its_owner_reads_it(directory: Path) -> dict:
+    """The manifest of a git dependency, read as the ChartBook of its day read it: what a later one refuses in it is its owner's to change, and no reason to leave its outputs unchecked."""
+    from chartbook.config import reading_a_stored_version
+    from chartbook.manifest import load_manifest
+
+    with reading_a_stored_version(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # said of its build
+        return load_manifest(directory)
 
 
 def _former_id(directory: Path, pipeline: str) -> Optional[str]:
@@ -1428,7 +1440,7 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
 
     refused = []
     for step in steps:
-        if step.source not in ("asked", "upstream") or step.directory is None or script not in step.scripts:
+        if step.source not in ("asked", "upstream") or step.directory is None or not step.scripts.get(script, "").strip():
             continue
         level = trust_of(step.directory)
         if level != "run":
@@ -1909,6 +1921,7 @@ def _batch_script(script: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+@looking.fetches()
 def run(
     project_dir: Union[str, Path] = ".",
     script: str = BUILD_SCRIPT,
@@ -2162,6 +2175,15 @@ def run(
         # Said now, and not after an hour of building
         for step in steps:
             wrong = _does_not_load(step.directory) if step.source == "asked" and step.directory is not None and script in step.scripts else None
+            if step.source == "upstream" and step.directory is not None and script in step.scripts:
+                # Of one on the way, a chart of a script that 0.9.3 reads as one to draw: its build would be said to have written nothing
+                from chartbook import textcharts
+
+                try:
+                    said = textcharts.refused(_read_manifest(step.directory))
+                except (OSError, ValueError):
+                    said = None  # said after its build, as ever
+                wrong = f"{step.directory / MANIFEST_NAME}: {said}" if said else None
             if wrong:
                 raise RunError(f"{step.id}: {wrong}\nNothing was built.")
 
@@ -2460,15 +2482,16 @@ def run(
 
             own, chosen = _surroundings.for_the_project(step.directory, os.environ)
             broken = _surroundings.without_python(step.directory) if chosen is None else None
-            if broken is not None and _surroundings.needs_a_python(command):
-                report.failed, report.exit_code = step, 1
-                report.reason = (
-                    f"the project's environment, {broken}, has no working Python: the one it was made from may have been removed. "
-                    f"Make it again (`uv sync` in a uv project), or activate another environment. It was not run"
-                )
-                break
-            if broken is not None and not _surroundings.makes_its_own(command):
-                echo(f"Note: the project's environment, {broken}, has no working Python. Nothing in the script seems to need it, so it is run without.")
+            if command.strip():
+                if broken is not None and _surroundings.needs_a_python(command):
+                    report.failed, report.exit_code = step, 1
+                    report.reason = (
+                        f"the project's environment, {broken}, has no working Python: the one it was made from may have been removed. "
+                        f"Make it again (`uv sync` in a uv project), or activate another environment. It was not run"
+                    )
+                    break
+                if broken is not None and not _surroundings.makes_its_own(command):
+                    echo(f"Note: the project's environment, {broken}, has no working Python. Nothing in the script seems to need it, so it is run without.")
 
             # What this build runs on, noted now that it has pinned and its script is about to start: a
             # snapshot is held against it (chartbook.built). Of a pipeline of one's own, which a snapshot is
@@ -2486,42 +2509,46 @@ def run(
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
-            used = None if step.source == "git" else _surroundings.in_use(step.directory, os.environ)
-            try:
-                # Which one a project's own environment has is the project's choice, and nothing is said of it but where
-                # it is not one that the project asks for: its code would stop at the first read, half-way
-                require_client(_read_manifest(step.directory), used, str(step.directory / MANIFEST_NAME), command)
-            except RequiresChartbookError as error:
-                report.failed, report.exit_code = step, 1
-                report.reason = str(RequiresChartbookError.of(step.id, error.needs))
-                break
-            above = None
-            if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):
-                above = _surroundings.passed_over(step.directory)
-            if above is not None:
-                echo(
-                    f"Note: the environment in {above} is not used, since that folder is not trusted to run. "
-                    f"If you trust it, run `chartbook trust` there."
-                )
-            unused = None
-            if step.source != "git" and _surroundings.needs_a_python(command) and not (
-                _surroundings.makes_its_own(command) or _surroundings.names_its_python(command)
-            ):
-                unused = _surroundings.left_unused(step.directory, os.environ)
-            if unused is not None:
-                echo(
-                    f"Note: python is {unused[1]} here, not that of this project's {unused[0].name}.\n"
-                    f"      Activate the project's first, or install ChartBook with `uv tool install chartbook-cli`, which finds it."
-                )
-            where = "" if step.directory == here else f"    in {step.directory}"
-            if own is not None and chosen is None:
-                where += f"{',' if where else '   '} with the project's .venv"
-            elif own is not None and not _surroundings.names_its_python(command):
-                echo(
-                    f"Note: the script runs in the active environment, {chosen}, not in this project's {own.name}.\n"
-                    f"      To use the project's, deactivate that one first."
-                )
-            echo(f"{step.id}: {script}{where}")
+            above = None  # an environment of a folder that is not trusted, which the script does not get
+            if command.strip():
+                used = None if step.source == "git" else _surroundings.in_use(step.directory, os.environ)
+                try:
+                    # Which one a project's own environment has is the project's choice, and nothing is said of it but where
+                    # it is not one that the project asks for: its code would stop at the first read, half-way
+                    require_client(_read_manifest(step.directory), used, str(step.directory / MANIFEST_NAME), command)
+                except RequiresChartbookError as error:
+                    report.failed, report.exit_code = step, 1
+                    report.reason = str(RequiresChartbookError.of(step.id, error.needs))
+                    break
+                if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):
+                    above = _surroundings.passed_over(step.directory)
+                if above is not None:
+                    echo(
+                        f"Note: the environment in {above} is not used, since that folder is not trusted to run. "
+                        f"If you trust it, run `chartbook trust` there."
+                    )
+                unused = None
+                if step.source != "git" and _surroundings.needs_a_python(command) and not (
+                    _surroundings.makes_its_own(command) or _surroundings.names_its_python(command)
+                ):
+                    unused = _surroundings.left_unused(step.directory, os.environ)
+                if unused is not None:
+                    echo(
+                        f"Note: python is {unused[1]} here, not that of this project's {unused[0].name}.\n"
+                        f"      Activate the project's first, or install ChartBook with `uv tool install chartbook-cli`, which finds it."
+                    )
+                where = "" if step.directory == here else f"    in {step.directory}"
+                if own is not None and chosen is None:
+                    where += f"{',' if where else '   '} with the project's .venv"
+                elif own is not None and not _surroundings.names_its_python(command):
+                    echo(
+                        f"Note: the script runs in the active environment, {chosen}, not in this project's {own.name}.\n"
+                        f"      To use the project's, deactivate that one first."
+                    )
+                echo(f"{step.id}: {script}{where}")
+            else:
+                where = "" if step.directory == here else f"    in {step.directory}"
+                echo(f"{step.id}: charts{where}")
             refused: list = []
             if building and step.source != "asked":
                 _does_not_load(step.directory)  # for its warnings; what is wrong in it is said after its build
@@ -2594,9 +2621,10 @@ def run(
                 report.undeclared = its_own
                 break
             if building:
-                # The charts written as text are drawn from what the build has just written. What is wrong
-                # with the manifest itself is said below, as of any build
-                undrawn = draw_text_charts(step.directory)
+                # The charts written as text are drawn from what the build has just written. Under --frozen,
+                # upstream reads in text charts (data and shade) must ignore chartbook.links.toml too.
+                with _no_links(frozen):
+                    undrawn = draw_text_charts(step.directory)
                 if undrawn:
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
@@ -2812,7 +2840,7 @@ def run(
                     except (lock.LockError, ValueError, OSError, RuntimeError) as error:
                         echo(f"Warning: {step.id}: could not lock outputs: {error}")
                 try:
-                    out_ver = lock.verify_outputs(step.directory)
+                    out_ver = lock.verify_outputs(step.directory, manifest=_as_its_owner_reads_it(step.directory) if step.source == "git" else None)
                     report.output_verify.append((step, out_ver))
                     takes_one = ((snapshot and step.source == "asked") or step.snapshot_first) and noted is not None
                     of_unlocked = lock.rows_of_unlocked(step.directory, out_ver) if takes_one else []

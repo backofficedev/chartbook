@@ -1679,6 +1679,32 @@ class TestReviewsOfDependencies:
         assert fetched.exit_code == 0 and (report / "chartbook.lock").read_bytes() == pinned, fetched.output
         assert "could not be read" not in CliRunner().invoke(main, ["audit"]).output
 
+    def test_a_license_that_has_ended_fails_where_the_data_are_read_and_is_said_where_they_lie_behind(self, isolated_env):
+        """The audit did not look at the license of a dataframe once chartbook.lock pinned it, and failed on one that only the dependency reads."""
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        raw = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
+        (rates / "_data").mkdir()
+        pl.DataFrame({"x": [1]}).write_parquet(rates / "_data/curve.parquet")
+        raw["dataframes"] = {"curve": {"path": "./_data/curve.parquet", "docs": "The curve.", "license_expiration": "2020-01-01"}}
+        raw["claims"]["peak"]["depends_on"] = ["dataframe/curve"]
+        _write_toml(rates / "chartbook.toml", raw)
+        _init_git(rates)
+        snapshot.make(rates, store=store)
+        for mode, on, ok in (({}, "rates:dataframe/curve", False), ({"mode": "results"}, "rates:claim/peak", True)):
+            report = root / f"of_{len(mode)}"
+            report.mkdir()
+            (report / "README.md").write_text("# Report\n", encoding="utf-8")
+            _write_toml(report / "chartbook.toml", {
+                "project": {"id": "acme/report", "name": "Report"}, "dependencies": {"rates": {"path": "../rates", **mode}},
+                "claims": {"high": {"name": "High", "body": "Rates were high.", "depends_on": [on]}},
+            })
+            _init_git(report)
+            assert not lock.pin(report, store=store).problems
+            audited = audit.audit_claims(report, store=store)
+            said = audit.format_audit_report(audited)
+            assert audited.ok is ok and f"{'!' if ok else '✗'} the license of rates:curve: license expired" in said, said
+
     def test_adopt_counts_the_reviews_a_dependency_commits_and_own_does_not(self, isolated_env):
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
@@ -1819,3 +1845,40 @@ class TestAuditOfTables:
             warnings.simplefilter("always")
             check.check_claims(load_manifest(folder), folder)
         assert [w for w in caught if "p-value is 0.5" in str(w.message)]
+
+
+@pytest.mark.parametrize("match, by_a_program", [
+    ("", True),
+    ('{ reviewer_type = "ai" }', True),
+    ('{ reviewer_type = ["human", "ai"] }', True),
+    ('{ reviewer_type = "bot", role = "referee" }', True),
+    ('{ replicated = true, seed = 7, method = ["reran", "read"] }', True),
+    ('{ verdict = ["approved", "fine"] }', True),
+    ('{ reviewer_type = "human" }', False),
+    ('{ reviewer_type = "human", role = "lead" }', False),
+    ('{ reviewer = ["ann", "sam"] }', False),
+    ('{ verdict = "replicated" }', False),
+])
+def test_a_line_that_review_ls_gives_a_program_meets_the_rule_or_there_is_none(tmp_path, match, by_a_program):
+    """Where the rule asked for a person, the line said `reviewer_type=ai`: typed, it changed nothing, and was given again."""
+    import shlex
+
+    (tmp_path / "README.md").write_text("# P\n", encoding="utf-8")
+    (tmp_path / "chartbook.toml").write_text(
+        '[project]\nid = "acme/p"\n[claims.a]\nname = "A"\nbody = "It rose."\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\n' + (f"match = {match}\n" if match else ""), encoding="utf-8",
+    )
+
+    def typed(*words):
+        return CliRunner().invoke(cli_main, [*words, "--project-dir", str(tmp_path)])
+
+    def left():
+        return json.loads(typed("review", "ls", "--json").stdout)["result"]["todo"]
+
+    (item,) = left()
+    assert (item["to_type"] is not None) is by_a_program, item
+    if not by_a_program:
+        assert "the rule asks for" in item["why"] and "reviewer_type=ai" not in typed("review", "ls").output
+        return
+    done = typed(*shlex.split(item["to_type"])[1:])
+    assert done.exit_code == 0, done.output
+    assert left() == []

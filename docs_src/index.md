@@ -186,6 +186,21 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 | **Can I trust it?** | Provenance table & Snapshots tab | `chartbook lineage --json` & `chartbook.lock` |
 :::
 
+## A chart can be five lines
+
+<p class="cb-section-lead">Name a dataset and the columns to draw, and <code>chartbook run</code> draws the chart, for the site and for your paper.</p>
+
+```toml
+[charts.gdp_chart]
+name = "Real GDP"
+data = "dataframe/fred"
+y = ["GDPC1"]
+y_scale = "log"
+shade = [{ label = "NBER recessions", data = "dataframe/nber_recessions", start = "peak", end = "trough" }]
+```
+
+The names, the units and the sources come from the datasets. Click a point for its address: cite it in your text, and ChartBook checks the number there. A scatter, a map or any other chart stays a script of yours, which names the file it writes. {doc}`The Quickstart <getting-started>` has both.
+
 ## Works with the tools you have
 
 <p class="cb-section-lead">Keep your scripts, in Python, R, Stata or SQL, and your Makefile. One file beside them, <code>chartbook.toml</code>, says what the folder makes.</p>
@@ -265,7 +280,6 @@ guide/audit-a-result
 reference/cli
 reference/json
 reference/configuration
-reference/chart-formulas
 reference/claims-and-tables
 reference/sites
 reference/vocabulary

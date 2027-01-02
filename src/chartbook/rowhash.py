@@ -574,6 +574,14 @@ def stamp_text(micro: int, left: int = 0) -> str:
     return f"{day}T{clock}.{fraction:06d}" if fraction else f"{day}T{clock}"
 
 
+def stamp_said(text: Optional[str], kind=None) -> str:
+    """A timestamp of a record (:func:`stamp_text`) as a person is told it: with ``UTC`` after a time of day where the column of dates has a zone, or 15:55 in New York reads as 20:55 there.
+
+    :param kind: The column's polars type, where its table is at hand.
+    """
+    return f"{text} UTC" if text and "T" in text and getattr(kind, "time_zone", None) else text or ""
+
+
 def stamp_of(text: str) -> tuple[int, int]:
     """A timestamp a record wrote (:func:`stamp_text`) as its microseconds from 1970 and the nanoseconds left over.
 

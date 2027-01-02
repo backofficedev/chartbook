@@ -55,11 +55,12 @@ def _ask(folder: Path) -> dict[str, str]:
     for args in ASKS:
         ended = CliRunner().invoke(main, [*args.split(), "--project-dir", str(folder)])
         assert ended.exception is None or isinstance(ended.exception, SystemExit), f"chartbook {args}: {ended.exception!r}"
-        text = without_times(ended.output)
+        text = ended.output
         spelled = {str(folder), os.path.realpath(folder), folder.as_posix()}
         for where in sorted({*spelled, *(json.dumps(one)[1:-1] for one in spelled)}, key=len, reverse=True):
             text = text.replace(where, "HERE")
-        said[args] = f"exit {ended.exit_code}\n{text}"
+        # After the folder, whose own name may have digits that read as a time
+        said[args] = f"exit {ended.exit_code}\n{without_times(text)}"
     return said
 
 

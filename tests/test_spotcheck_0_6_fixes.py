@@ -280,7 +280,7 @@ def test_a_0_5_store_keeps_its_notes_and_is_sent_to_migrate(tmp_path, monkeypatc
         assert "chartbook store migrate" in result.output, "what makes the store one that can be owned and cleared"
 
 
-def test_forget_names_a_store_that_could_not_be_read(tmp_path, monkeypatch):
+def test_forget_names_a_store_that_could_not_be_read(tmp_path, monkeypatch, a_person_types):
     s1 = FolderStore(tmp_path / "s1")
     s1.add_root(tmp_path / "proj" / "chartbook.lock", [], project="acme/proj")
     _configure_catalog(tmp_path, monkeypatch, {"one": {"url": str(s1.root)}, "away": {"url": str(tmp_path / "away")}})

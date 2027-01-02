@@ -22,3 +22,16 @@ export function yearTicks(from: string, to: string): { year: number; at: number 
   }
   return out.length ? out : [{ year: y0, at: 0 }];
 }
+
+/** Where a year's label stands on bars so many pixels wide, from 0 to 1 of its own width to the left of its tick: one at either end is written inside. */
+export const labelShift = (at: number): number => (at < 0.04 ? 0 : at > 0.96 ? 1 : 0.5);
+
+/** Of the years, those whose labels have room beside each other on bars so many pixels wide: every one, or every 2nd, 3rd … of them. */
+export function yearsWithRoom<T extends { at: number }>(ticks: T[], width: number, label = 26, between = 6): T[] {
+  const left = (t: T) => t.at * width - labelShift(t.at) * label;
+  for (let step = 1; step < ticks.length; step++) {
+    const kept = ticks.filter((_, i) => i % step === 0);
+    if (kept.every((t, i) => i === 0 || left(t) - left(kept[i - 1]) >= label + between)) return kept;
+  }
+  return ticks.slice(0, 1);
+}

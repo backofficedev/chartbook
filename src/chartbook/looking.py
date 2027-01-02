@@ -10,10 +10,16 @@ What is asked here has one answer on every Python: True, False where the
 system says that nothing is there, and the system's error for anything else.
 It is for the places where "not there" makes a command go on: a store's own
 folder, and the files a pipeline declares.
+
+Nor is anything fetched to be looked at, but by what builds: a command that
+only reads uses what is on this computer, and says what is not
+(:func:`fetches`).
 """
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import errno
 import os
 import stat
@@ -92,3 +98,25 @@ def is_file(path) -> bool:
     """Whether a file is at *path*. :raises OSError: If the place cannot be looked at."""
     mode = _mode(path)
     return mode is not None and stat.S_ISREG(mode)
+
+
+#: Whether what runs now builds, and may bring here what it reads of another repository
+_fetching: "contextvars.ContextVar[bool]" = contextvars.ContextVar("chartbook_may_fetch", default=False)
+
+
+@contextlib.contextmanager
+def fetches():
+    """What builds (a run, a site, a snapshot, a drawing) may fetch the commit of a git dependency that it reads, for as long as it runs.
+
+    Everything else reads without the network: ``review ls``, ``audit``, a check.
+    """
+    token = _fetching.set(True)
+    try:
+        yield
+    finally:
+        _fetching.reset(token)
+
+
+def may_fetch() -> bool:
+    """Whether a commit that is not on this computer may be fetched now (:func:`fetches`)."""
+    return _fetching.get()

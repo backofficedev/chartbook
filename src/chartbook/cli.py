@@ -889,6 +889,7 @@ def _render_site(
         except (ValueError, OSError) as e:
             _say.error(_said(e))
             raise SystemExit(1)
+        _needs_an_answer(f"{why} It is left as it is, and nothing was built.", "-f")
         try:
             go_on = click.confirm(f"{why}\nReplace it? (-f/--force-write replaces it without asking)", default=False)
         except click.Abort:
@@ -1005,9 +1006,46 @@ def _confirm(question: str, default: bool) -> bool:
     return click.confirm(question, default=default, err=True)
 
 
-def _drew(one) -> str:
-    """The line of a chart that ChartBook has drawn: its page and its PDF."""
-    return f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}"
+def _needs_an_answer(why: str, *answers: str) -> None:
+    """Stop where a question is next and nobody is there to answer it (:func:`_can_ask`): a program that waits for an answer on an open pipe waits for ever, with nothing shown.
+
+    With ``--json`` the question itself is refused, with a code for the program.
+
+    :param why: What was asked, and what was left as it is, as sentences.
+    :param answers: What to add to the command that was typed, which then asks nothing.
+    """
+    if _answer is not None or _can_ask():
+        return
+    _say.error(f"{why} Nobody is at a terminal here to answer.")
+    _say.to_type("To do it without a question:", _typed_with(*answers), err=True)
+    raise SystemExit(1)
+
+
+def _typed_with(*more: str) -> str:
+    """The command that is running, as it was typed, with *more* words after it."""
+    from click.core import ParameterSource
+
+    from chartbook.missing import _quoted
+
+    context = click.get_current_context()
+    options, names = [], []
+    for one in context.command.params:
+        value = context.params.get(one.name)
+        if context.get_parameter_source(one.name) is not ParameterSource.COMMANDLINE or set(one.opts) & set(more):
+            continue
+        values = value if isinstance(value, (tuple, list)) else [value]
+        if isinstance(one, click.Argument):
+            names += [str(each) for each in values]
+        elif one.is_flag:
+            options.append(one.opts[0] if value else one.secondary_opts[0])
+        else:
+            options += [word for each in values for word in (one.opts[0], str(each))]
+    path, one = [], context
+    while one.parent is not None:
+        if one is context or isinstance(one.command, click.Group):  # not `install agents`, which calls another command beside it
+            path.insert(0, str(one.info_name))
+        one = one.parent
+    return " ".join(["chartbook", *path, *(_quoted(word) for word in [*options, *names, *more])])
 
 
 def _file_said(path) -> str:
@@ -1759,7 +1797,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, UnreadInputs, as_read, not_built_hint, nothing_is_built, run_checks, shown_file
+    from chartbook.check import NotLookedAt, Recommended, UnreadInputs, as_read, not_built_hint, nothing_is_built, run_checks, shown_file
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1841,8 +1879,9 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     unread = [one.message for one in unchecked if isinstance(one.message, UnreadInputs)] if _answer else []
     # A slip that is why a check fails is said there, and once
     caught = [one for one in caught if not any(str(one.message).replace(f" in [{problem.table}]", "").endswith(f": {problem.message}") for problem in problems)]
-    for warning in [*caught, *(one for one in unchecked if one.message not in recommended and one.message not in unread)]:
-        _say.warning(f"{warning.message}")
+    # (What to do about several of them, as about a store that lacks a snapshot, is said once)
+    for said in _say.advice_once([f"{one.message}" for one in (*caught, *unchecked) if one.message not in recommended and one.message not in unread]):
+        _say.warning(said)
     if _answer:
         _answer.warn([text for one in unread for text in one.each])
         _answer.warn([str(one) for one in recommended])
@@ -1879,7 +1918,9 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         has = [_counted(number, what) for what, number in numbers.items() if number]
         has = ", ".join(has or ["nothing declared yet"]) + _papers_checked(manifest, project_dir)
         not_there = [outputs, f"{len(away)} outputs are Git LFS pointers" if len(away) > 1 else "1 output is a Git LFS pointer" if away else ""]
-        _say.line(f"{shown}: {_say.good('OK')} ({'; '.join(filter(None, [has, *not_there]))})")
+        # (No OK of what could not be looked at: each is warned of above)
+        found = _say.good("OK") if not any(isinstance(one.message, NotLookedAt) for one in unchecked) else "no problem found, but not all of it could be checked"
+        _say.line(f"{shown}: {found} ({'; '.join(filter(None, [has, *not_there]))})")
     # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
     # mistake. On stderr, as a warning is: what is on stdout is a problem to mend, or the line that says there is none
     if not_built and not problems and nothing_is_built(manifest, project_dir):
@@ -1945,15 +1986,15 @@ def _say_trust_level(manifest, project_dir):
     not `run`, and the command that trusts it. A catalog never gets here:
     the check refuses one before, and a catalog's stores need no trust.
     """
-    from chartbook import missing
+    from chartbook import missing, textcharts
     from chartbook.config import trust_of
 
     try:
         lowest = trust_of(project_dir)
     except (ValueError, OSError):
         return  # the record is faulty: the build says so
-    if lowest == "run":
-        return
+    if lowest == "run" or (not (manifest.get("project") or {}).get("build") and textcharts.names_in(manifest)):
+        return  # (with no build script nothing is held back: the charts are drawn with no trust)
     standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
     # Beside the warnings: what the check puts on stdout is a problem to mend, or the line that says there is none
     where = f" {missing._quoted(project_dir)}" if _in_its_folder(project_dir) else ""
@@ -2901,12 +2942,14 @@ def _table_in(folder, entry: dict) -> "dict | None":
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
     """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table, the links of its sources (a series code is in one). None where that file is not there or cannot be read."""
 
+    from chartbook import chartwords
+
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
     with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
         site = jsonfile.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
-        words = ("docs_text", "body", "search_text", "pages", "table", "values", "sources", "providers", "provider_links", "maintainer", "contributors")
+        words = ("docs_text", "body", "search_text", "pages", "table", "values", "sources", "providers", "provider_links", "maintainer", "contributors", *chartwords.FIELDS)
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
     return None
 
@@ -2914,7 +2957,8 @@ def _with_the_sites_words(index: dict, site_file) -> "list | None":
 def _of_plain_types(record: dict) -> dict:
     """A stored record without the fields ``search`` reads that are not of the type an index has: others can write to a store."""
     types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list, "values": dict,
-             "table": dict, "maintainer": str, "contributors": list, "sources": list, "providers": list, "provider_links": list}
+             "table": dict, "maintainer": str, "contributors": list, "sources": list, "providers": list, "provider_links": list,
+             "caption": str, "lines": list, "bands": list, "traces": list}
     kept = {k: v for k, v in record.items() if k not in types or isinstance(v, types[k])}
     if "columns" in kept:
         kept["columns"] = [column for column in kept["columns"] if isinstance(column, dict)]
@@ -2927,7 +2971,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
     from pathlib import Path
 
-    from chartbook import tomlfile
+    from chartbook import chartwords, tomlfile
     from chartbook.refs import KIND_TABLES
 
     records = _ls_records(manifest)
@@ -2950,6 +2994,8 @@ def _search_records_from_manifest(manifest, base_dir=None):
                     if folder is not None and not rec.get("docs_text") and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                         rec["docs_text"] = _write_up_in(folder, entry["docs_path"])
                     rec.update({k: entry[k] for k in ("sources", "providers", "provider_links") if entry.get(k)})
+                    if kind == "chart":
+                        rec.update({**chartwords.shown_of(entry), **({"caption": entry["caption"]} if isinstance(entry.get("caption"), str) else {})})
                     if kind == "table" and folder is not None and (rows := _table_in(folder, entry)):
                         rec["table"] = rows
                     if kind in ("claim", "table"):
@@ -2999,6 +3045,8 @@ def _search_records_from_manifest(manifest, base_dir=None):
                     eid = entry.get("id")
                     if not eid:
                         continue
+                    if entry.get("kind") == "Chart" and "lines" not in entry:
+                        entry = {**entry, **chartwords.shown_of(entry)}  # of a snapshot's own index, which has its entry
                     rec = by_id.get(eid)
                     if rec is None and entry.get("kind") != "Pipeline":
                         try:
@@ -3007,7 +3055,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec = None
                     if rec is None:
                         continue
-                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values", "table", "maintainer", "contributors", "sources", "providers", "provider_links"):
+                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values", "table", "maintainer", "contributors", "sources", "providers", "provider_links", *chartwords.FIELDS):
                         if entry.get(field) and not rec.get(field):
                             rec[field] = entry[field]
                     docs_obj = entry.get("docs")
@@ -4266,7 +4314,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         )
         same = dependency in getattr(report, "moved_on", ()) and set(counts) - {"unlocked"} == {"kept"} and not any(
             # What did change in the lockfile is said of these, below
-            e.asset in getattr(report, "units_said", {}) or e.asset in getattr(report, "rows_now", ()) for e in assets
+            e.asset in getattr(report, "units_said", {}) or e.asset in getattr(report, "called_said", {}) or e.asset in getattr(report, "rows_now", ()) for e in assets
         )
         if same:
             # "6 already pinned" said nothing of the lockfile, which was written: the pin names another snapshot now.
@@ -4330,13 +4378,14 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         news, wrong = [], []  # a line or two for each asset there is more to say of; what is wrong with one is said before what is new
         for event in assets:
             name = _in_its_pipeline(event.asset)
-            units_said = getattr(report, "units_said", {}).get(event.asset)
-            if event.status == "kept" and units_said:
-                news.append(f"  {name}: {units_said}")  # the same file, whose numbers now mean something else
+            # The same file may have numbers that now mean something else, or that a chart calls otherwise
+            words_said = [said[event.asset] for of in ("units_said", "called_said") if event.asset in (said := getattr(report, of, {}))]
+            if event.status == "kept" and words_said:
+                news.append(f"  {name}: " + "\n    ".join(words_said))
             elif event.status == "moved":
                 rows_said = getattr(report, "rows_said", {}).get(event.asset)
                 files_said = getattr(report, "files_said", {}).get(event.asset)
-                told = [one for one in (units_said, rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
+                told = [one for one in (*words_said, rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
                 news.append(f"  {name}: " + "\n    ".join(told))
             elif event.status == "redrawn":
                 news.append(f"  {name}: {event.detail}")
@@ -4538,12 +4587,14 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
 
 def _met_by_rows(stood) -> list:
     """A line for each pin a snapshot of yours meets by its rows: how far the pinned rows go, and how many it has after."""
+    from chartbook.rowhash import stamp_said
+
     lines = []
     for asset_id in sorted(stood.met):
         met = stood.met[asset_id]
         if met.by != "rows":
             continue
-        through = f", through {met.as_of}" if met.as_of else ""
+        through = f", through {stamp_said(met.as_of, met.dates)}" if met.as_of else ""
         after = (
             f"; {met.newer:,} newer row{'' if met.newer == 1 else 's'}" if met.newer else ", in other bytes"
         )
@@ -4687,8 +4738,8 @@ def _parted_from_its_command(message: str) -> tuple:
     return (message[: found.start()], found[1], bool(found[2])) if found else (message, "", False)
 
 
-def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending=False, cleared=False) -> None:
-    """Print the result of ``lock.lock_outputs`` or ``lock.clear_outputs``."""
+def _echo_output_lock_report(report, *, asked_names=(), already_shown_pending=False, cleared=False) -> None:
+    """Print the result of ``lock.lock_outputs`` or ``lock.clear_outputs``, asked of *asked_names*."""
     from chartbook import lock
 
     shown = _near(report.lockfile)
@@ -4718,7 +4769,7 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
             _say_outputs_changed(report.pending_changes, shown)
         _say.to_type(
             "They stay locked as they were. To lock what is there now:",
-            f"chartbook lock outputs --update{_in_its_folder(report.lockfile.parent)}",
+            lock.to_lock_outputs(report.lockfile.parent, asked_names, update=True),
         )
     elif report.up_to_date and not locked and not updated and not removed and not unbuilt:
         if cleared and asked_names and lock.read_lock(report.lockfile) is not None and lock.read_lock(report.lockfile).outputs:
@@ -5035,7 +5086,7 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         except (lock.LockError, ValueError, OSError, RuntimeError) as e:
             _say.error(_said(e))
             raise SystemExit(1)
-        _echo_output_lock_report(report, asked_names=bool(names), cleared=True)
+        _echo_output_lock_report(report, asked_names=names, cleared=True)
         if _answer:
             _answer.locked(folder, report)
         return
@@ -5083,7 +5134,7 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
     if report.refused:
         _say.error(report.refused)
         raise SystemExit(1)
-    _echo_output_lock_report(report, asked_names=bool(names), already_shown_pending=shown_pending)
+    _echo_output_lock_report(report, asked_names=names, already_shown_pending=shown_pending)
     if _answer:
         _answer.locked(folder, report)
     if report.events and all(event.status == "skipped_unbuilt" for event in report.events):
@@ -6384,15 +6435,15 @@ _LEFT_THE_NEWEST = {
 def _others_wait_for_its_commit(report, folder) -> bool:
     """Whether a snapshot went to a store that other people use, by the notes in it, from a commit that is on no remote: git is asked first, and a store only then."""
     from chartbook import snapshot as snapshots
-    from chartbook.config import get_person, same_person
+    from chartbook.config import is_this_user
     from chartbook.store import StoreError, default_store
 
     if not snapshots.not_pushed(folder, report.snapshot.commit):
         return False
     with contextlib.suppress(StoreError, OSError, ValueError):  # it is a remark: a store that cannot say who uses it has said so to the snapshot
-        person, stores = get_person(), default_store()
+        stores = default_store()
         written = [one.store for one in getattr(stores, "entries", ()) if one.name in report.stores] or [stores]
-        return any(root.person and not same_person(root.person, person) for one in written for root in one.roots())
+        return any(name and not is_this_user(name) for name in {root.person for one in written for root in one.roots()})
     return False
 
 
@@ -6777,8 +6828,12 @@ def _run_script(
     for step in report.to_snapshot:
         click.echo(f"{_say.good('Built')} {step.id}.")
     others = [step.id for step in report.ran if step not in report.to_snapshot]
+    drew = [step.id for step in report.ran if step.id in others and not step.scripts.get(script)]  # with no script, its charts alone
+    others = [one for one in others if one not in drew]
     if others:
         click.echo(f"{_say.good('Ran')} {script} in {_say.a_few(others)}.")
+    if drew:
+        click.echo(f"{_say.good('Drew')} the charts of {_say.a_few(drew)}.")
     for step in report.ran:
         said = _reviews_said(to_see.get(step.id, _ReviewsStand()))
         if said:
@@ -8013,6 +8068,8 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
             click.echo("Nothing else may use the store while this runs, on this machine or another.")
             click.echo("Afterwards every machine that uses it needs this ChartBook: an earlier one will not read it.")
             click.echo(synced)
+            if not yes:
+                _needs_an_answer("Nothing was moved.", "--yes")
             if not yes and not click.confirm("Move it?", default=False):
                 click.echo("Nothing was moved.")
                 return
@@ -8164,6 +8221,8 @@ def store_migrate(dry_run, yes):
         if _answer:
             _answer.migrated(the_store, needed=True, moved=False, snapshot_count=len(plan.records))
         return
+    if not yes:
+        _needs_an_answer("Nothing was moved. Every machine that uses this store must have ChartBook 0.3 first.", "--yes")
     if not yes and not click.confirm("Move it now? Every machine that uses this store must have ChartBook 0.3 first", default=False):
         click.echo("Nothing was moved.")
         return
@@ -8996,6 +9055,8 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
         return
     what = "the leftover files" if not going else "this snapshot" if going == 1 else f"these {going} snapshots"
     click.echo("")
+    if not yes:
+        _needs_an_answer("Nothing was moved.", "--yes")
     if not yes and not click.confirm(f"Move {what} to the trash for {snapshots.TRASH_DAYS} days?", default=False):
         click.echo("Nothing was moved.")
         return
@@ -9389,11 +9450,11 @@ def _offer_to_remove(the_store, left: list, plans: list, why: tuple[str, str], i
     if _answer:
         return  # they stay, as with a no: the answer lists them
     try:
-        yes = click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False)
+        yes = _can_ask() and click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False)
     except click.Abort:
-        if sys.stdin.isatty():
+        if _stdin_is_a_terminal():
             raise  # Ctrl-C
-        click.echo("")  # nobody there to answer
+        click.echo("")  # the end of the input
         yes = False
     if not yes:
         click.echo(f"{'It stays' if one else 'They stay'}, and still {'keeps its' if one else 'keep their'} snapshots.")
@@ -9448,6 +9509,8 @@ def store_forget(email, project, yes):
         ], indent=0):
             click.echo(line)
         one = len(found) == 1
+        if not yes:
+            _needs_an_answer("Nothing was forgotten.", "--yes")
         if not yes and not click.confirm(f"Forget {'this note' if one else f'these {len(found)} notes'}? No snapshot is moved now.", default=False):
             click.echo("Nothing was forgotten.")
             return
@@ -9550,6 +9613,8 @@ def init(use_git, use_github, public, name):
         _answer.code = "question"
         raise click.ClickException("`chartbook init` asks for the project's name, and with --json nothing is asked.\nGive it with --name.")
     use_git = use_git or use_github
+    if name is None:
+        _needs_an_answer("This asks what the project is called, and a few things more. Nothing was made.", "--name", "NAME")
     cwd = Path.cwd()
 
     def fail(error) -> NoReturn:
@@ -9997,6 +10062,10 @@ def config(catalog_path):
     elif current is None and catalog_path is None:
         click.echo("No catalog is named yet.")
 
+    if catalog_path is None and current is not None and _answer is None and not _can_ask():
+        return _say.to_type("To name another:", "chartbook config --catalog path/to/catalog.toml")
+    if catalog_path is None:
+        _needs_an_answer("This asks for your catalog.toml, or its folder.", "--catalog", "path/to/catalog.toml")
     raw_path = catalog_path if catalog_path is not None else click.prompt(
         "Another catalog.toml, or its folder" if current is not None else "Your catalog.toml, or its folder",
         type=str,
@@ -10112,6 +10181,7 @@ def install_claude_skill(force, project):
             click.echo(f"The skill in {shown} is this version's, with files changed since it was installed.")
         else:
             click.echo(f"Skill files already exist in {shown}, naming no ChartBook version.")
+        _needs_an_answer("They were left as they are.", "--force")
         _let_ctrl_c_end_a_read()  # found by review: Ctrl-C at this question did nothing until Enter
         if not click.confirm(f"Replace them with ChartBook {__version__}'s?"):
             raise SystemExit(0)
@@ -10818,8 +10888,11 @@ def charts_draw(names, style, project_dir):
         as_claims_show = list(shown.draw_again_for_a_paper([one.name for one in drawn], manifest, base, look))
     except Exception as error:  # noqa: BLE001
         for one in () if _answer or not isinstance(error, textcharts.TextChartError) else error.drawn:
-            click.echo(_drew(one))
+            click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
         raise click.ClickException(_said(error)) from None
+    for one in drawn:
+        for said in one.to_know:
+            _say.warning(f"chart/{one.name}: {said}")
     if _answer:
         from chartbook._answer_results import asset_id
 
@@ -10830,7 +10903,7 @@ def charts_draw(names, style, project_dir):
     if not drawn:
         click.echo("No chart in chartbook.toml is written as text, with `data` and `y`.")
     for one in drawn:
-        click.echo(_drew(one))
+        click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
     for name, path in as_claims_show:
         click.echo(f"Drew it for the paper as {name} shows it: {_file_said(path)}")
     if look and drawn and look != chartstyle.of_project(manifest, base):
@@ -12352,16 +12425,16 @@ catalog.commands.pop("add", None)
 
 def _others_who_read(stores, pipeline: str, to: str) -> dict:
     """Whose projects, but this user's own, the notes say read a pipeline in each store but the one it is moved to, by the store's name: ``lee@example.edu, course/hw2``."""
-    from chartbook.config import get_person, same_person
+    from chartbook.config import is_this_user
     from chartbook.store import StoreError
 
-    person, found = get_person(), {}
+    found: dict = {}
     for entry in stores.entries:
         if entry.name == to:
             continue
         with contextlib.suppress(StoreError, OSError, ValueError):  # what cannot be read, the move itself says
             for root in entry.store.roots():
-                if root.person and not same_person(root.person, person) and any(item[0] == pipeline for item in root.snapshots or ()):
+                if root.person and any(item[0] == pipeline for item in root.snapshots or ()) and not is_this_user(root.person):
                     found.setdefault(entry.name, set()).add((root.person, root.project))
     return found
 

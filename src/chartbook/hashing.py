@@ -554,6 +554,23 @@ def lfs_pointer(files: Iterable[Path]) -> Optional[Path]:
     return None
 
 
+@contextlib.contextmanager
+def refusing_a_pointer(path: Union[str, Path]) -> Iterator[None]:
+    """A read of a file of data, which fails as that of one that is not there where the file is not fetched yet: what is in the pointer is no value and no mistake.
+
+    The file is looked at again only where the read failed, as that of a pointer does: it is no TOML, no CSV with the
+    columns that are asked of it, and no chart.
+
+    :raises FileNotFoundError: *path* is a Git LFS pointer.
+    """
+    try:
+        yield
+    except (KeyError, TypeError, ValueError):
+        if lfs_pointer([Path(path)]) is not None:
+            raise FileNotFoundError(f"{path} {LFS_SAID}.") from None
+        raise
+
+
 def is_pattern(path: Union[str, Path]) -> bool:
     """Whether a path, made absolute, is a glob: it has glob characters and is not there as written.
 
@@ -1502,7 +1519,7 @@ METHOD_FIELDS = frozenset({
     # How it is made and checked, in words, in tests and in code
     "docs", "docs_path", "code", "verified_by",
     # What a chart written as text draws, and how
-    "x", "y", "y2", "y_scale", "shade", "pick", "value", "type", "sources_line",
+    "x", "y", "y2", "y_scale", "shade", "pivot", "type", "sources_line",
 })
 #: These only describe it: what it is called and filed under, who answers for it, and who may use it
 ONLY_DESCRIBES = frozenset({
@@ -1614,6 +1631,43 @@ def _as_it_is_read(kind: str, entry: dict, base: Optional[Path]) -> dict:
     return filled
 
 
+def _declared_of(reference: str, manifest: Optional[Mapping[str, Any]], base: Optional[Path]) -> Mapping[str, Any]:
+    """What is declared of the dataframe that a chart written as text is drawn from; nothing of one that *manifest* does not have."""
+    from chartbook.refs import parse_asset_ref
+    from chartbook.sourcing import NotKnownError, printed_of
+
+    if manifest is None:
+        return {}
+    if isinstance(manifest.get("base_dir"), (str, Path)):
+        base = Path(manifest["base_dir"])  # where its pins are: a copy staged to be published has none
+    try:
+        if base is None and not parse_asset_ref(reference).is_local:
+            raise NotKnownError("nobody said which folder its pins are in.")
+        return printed_of(reference, manifest, base if base is not None else Path())
+    except NotKnownError as error:
+        raise OSError(f"what is declared of {reference} cannot be read here: {error}") from error
+    except ValueError:
+        return {}  # no reference: said as the manifest is loaded
+
+
+def words_drawn(name: Optional[str], entry: Mapping[str, Any], manifest: Optional[Mapping[str, Any]], base: Optional[Path]) -> dict:
+    """What a chart written as text prints whatever its points are (:func:`chartbook.textcharts.drawn_words`), with what its dataframe declares.
+
+    :raises OSError: Where what another pipeline declares cannot be read here.
+    """
+    from chartbook import textcharts
+
+    try:
+        return textcharts.drawn_words(name, entry, _declared_of(entry["data"].strip(), manifest, base))
+    except OSError:
+        from chartbook.publish import words_staged
+
+        said = words_staged(base, name) if base is not None else None
+        if said is None:
+            raise
+        return said
+
+
 def asset_spec_dict(
     kind: str,
     entry: dict,
@@ -1622,6 +1676,8 @@ def asset_spec_dict(
     body_text: Optional[str] = None,
     docs_text: Optional[str] = None,
     inputs: Optional[Iterable[str]] = None,
+    name: Optional[str] = None,
+    manifest: Optional[Mapping[str, Any]] = None,
 ) -> dict:
     """Build the canonical specification dict for any of ChartBook's 8 asset kinds.
 
@@ -1631,6 +1687,14 @@ def asset_spec_dict(
       canonical ``depends_on``, and normalized ``docs`` text while excluding
       operational keys (``publish``, ``keep``, ``lock``), inline ``data``,
       runtime bytes, row counts, glimpses, dates, and file paths.
+
+    :param manifest: The manifest that *entry* is in, whole. A chart written
+        as text prints names and units that its dataframe declares
+        (:func:`chartbook.textcharts.drawn_words`), and they are found by it.
+        Without it, the dataframe is one that declares none.
+    :raises OSError: Of such a chart whose dataframe is another pipeline's,
+        and what that one declares cannot be read here. A hash without it would
+        be another, and end reviews for no reason.
     """
     kind_lower = str(kind).lower()
     if kind_lower == "claim":
@@ -1656,8 +1720,13 @@ def asset_spec_dict(
     if resolved_depends:
         spec["depends_on"] = resolved_depends
     if kind_lower == "chart" and isinstance(entry.get("data"), str):
-        # Of the dataframes in `depends_on`, the one that a chart written as text is drawn from
-        spec["drawn_from"] = _canonical_spec_value(entry["data"])
+        from chartbook import textcharts
+
+        if textcharts.is_text(entry, name):
+            # Of the dataframes in `depends_on`, the one that a chart written as text is drawn from
+            spec["drawn_from"] = _canonical_spec_value(entry["data"].strip())
+            words = _canonical_spec_value(words_drawn(name, entry, manifest, base))
+            spec.update({"drawn_words": words} if words else {})
 
     # Canonical series specifications on Dataframes (units, bounds, range, descriptions)
     if kind_lower == "dataframe" and isinstance(entry.get("series"), dict) and entry["series"]:
@@ -1694,7 +1763,7 @@ def asset_spec_dict(
     return spec
 
 
-def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> str:
+def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, name: Optional[str] = None, manifest: Optional[Mapping[str, Any]] = None) -> str:
     """Compute canonical ``spec_hash`` (``sha256:<hex>``) for any asset kind.
 
     Distinct from v1's table/query ``definition_hash``. Routine data refreshes
@@ -1702,30 +1771,30 @@ def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]]
     inputs, or write-up text change: a number its write-up cites by a
     checked link is no part of it (:func:`definition_reviewed`).
     """
-    return definition_hashes(kind, entry, base_dir)[0]
+    return definition_hashes(kind, entry, base_dir, name=name, manifest=manifest)[0]
 
 
-def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[dict]:
+def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, name: Optional[str] = None, manifest: Optional[Mapping[str, Any]] = None) -> Optional[dict]:
     """The definition of an asset as a review of it covers it (:func:`definition_reviewed`), and of a claim or a table :func:`beside_its_bundle`; None if unreadable."""
     kind = str(kind).lower()
     try:
         if kind == "table" and table_is_structured(entry):
             return {**definition_reviewed(table_definition_dict(entry, base_dir)), **beside_its_bundle(entry)}
-        return {**definition_reviewed(asset_spec_dict(kind, entry, base_dir), claim=kind == "claim"), **(beside_its_bundle(entry, claim=True) if kind == "claim" else {})}
+        return {**definition_reviewed(asset_spec_dict(kind, entry, base_dir, name=name, manifest=manifest), claim=kind == "claim"), **(beside_its_bundle(entry, claim=True) if kind == "claim" else {})}
     except (OSError, ValueError, TypeError):
         return None
 
 
-def method_hash(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> str:
+def method_hash(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None, name: Optional[str] = None, manifest: Optional[Mapping[str, Any]] = None) -> str:
     """The hash of how an asset is made, which a review of its method names: of its definition, what :func:`method_in` leaves."""
     kind = str(kind).lower()
     if kind == "table" and table_is_structured(entry):
-        return method_of_a_table(definition_hashes(kind, entry, base_dir, docs_text=docs_text)[0], entry)
-    covered = definition_reviewed(method_in(asset_spec_dict(kind, entry, base_dir, docs_text=docs_text)), claim=kind == "claim")
+        return method_of_a_table(definition_hashes(kind, entry, base_dir, docs_text=docs_text, name=name)[0], entry)
+    covered = definition_reviewed(method_in(asset_spec_dict(kind, entry, base_dir, docs_text=docs_text, name=name, manifest=manifest)), claim=kind == "claim")
     return method_hash_of({**covered, **(beside_its_bundle(entry, claim=True) if kind == "claim" else {})})
 
 
-def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> tuple[str, str]:
+def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None, name: Optional[str] = None, manifest: Optional[Mapping[str, Any]] = None) -> tuple[str, str]:
     """The hash of an asset's definition, its ``spec_hash``, and that of it as typed, which was its ``spec_hash`` before 0.9.0.
 
     The one function that hashes it, for an index, a snapshot and a pin:
@@ -1740,7 +1809,7 @@ def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path
     if kind == "table" and table_is_structured(entry):
         definition = table_definition_dict(entry, base_dir, docs_text=docs_text)
     else:
-        definition = asset_spec_dict(kind, entry, base_dir, docs_text=docs_text)
+        definition = asset_spec_dict(kind, entry, base_dir, docs_text=docs_text, name=name, manifest=manifest)
     covered = definition_reviewed(definition, claim=kind == "claim")
     typed = format_hash(hashlib.sha256(_definition_bytes(definition)).hexdigest())
     return typed if covered == definition else format_hash(hashlib.sha256(_definition_bytes(covered)).hexdigest()), typed

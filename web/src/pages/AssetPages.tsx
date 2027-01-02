@@ -1,4 +1,5 @@
 import { own } from "../own";
+import { linesDrawn } from "../chartLines";
 import { isGone } from "../gone";
 import { firstRows } from "../glimpse";
 import { heldToPins, movedInputs, trainedWith, trainingWords } from "../training";
@@ -8,6 +9,7 @@ import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, assetsOf, byId, earlierCommit, earlierRemade, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, readEarlier, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
+import { ChartFrame } from "../components/ChartFrame";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
 import { RowsTable } from "../components/RowsTable";
@@ -35,9 +37,10 @@ const KIND_LIST: Record<string, [string, string]> = {
 
 /**
  * A page's side column. Beside the text only where both have room (xl): the menu takes 260 px of a window
- * 1024 px wide, and the column was wider than what it stood beside. Under the text it is two columns of cards.
+ * 1024 px wide, and the column was wider than what it stood beside. Under the text it is two columns of cards, and on
+ * paper one: two that go on over a page take a third beside them, and the browser prints everything smaller for it.
  */
-const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 [&>*]:break-inside-avoid";
+const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 print:!columns-auto [&>*]:break-inside-avoid";
 
 /** What the line under a page's title says of the record: whether it was reviewed, a latest review that is no approval, and its tags. */
 export function HeadTags({ r, toReviews }: { r: Rec; toReviews?: () => void }) {
@@ -138,6 +141,31 @@ export function Freshness({ r }: { r: Rec }) {
   );
 }
 
+const CodePaths = ({ r }: { r: Rec }) => (
+  <>
+    {r.code?.map(({ path, href }) => (
+      <span key={path} className="block font-mono text-[12.5px] [overflow-wrap:anywhere]">
+        {href ? (
+          <a href={href} target="_blank" rel="noreferrer" title="At the commit of this snapshot, on GitHub" className="text-accent-ink hover:underline">
+            {path} <ExternalLink className="inline size-3 align-baseline" />
+          </a>
+        ) : (
+          path
+        )}
+      </span>
+    ))}
+  </>
+);
+
+/** What an asset's `code` names: the files that make it. */
+export const MadeBy = ({ r }: { r: Rec }) =>
+  r.code?.length ? (
+    <div data-code>
+      <SectionTitle title="The files that make this, as its pipeline names them">Code</SectionTitle>
+      <CodePaths r={r} />
+    </div>
+  ) : null;
+
 /** Where an asset is kept: its file, its size and its checksum. */
 function KeptAs({ r }: { r: Rec }) {
   return (
@@ -198,6 +226,25 @@ function siteNotBuilt(r: Rec): boolean {
 
 // ---- chart --------------------------------------------------------------------
 
+const Code = ({ children }: { children: ReactNode }) => <code className="font-mono text-[12px] text-ink-2">{children}</code>;
+
+/** The lines of a chart, and under each the column or the formula it is drawn from. */
+const LinesDrawn = ({ r }: { r: Rec }) => (
+  <ul className="space-y-1.5" data-lines>
+    {linesDrawn(r).map((line, i) => (
+      <li key={i}>
+        {line.name}
+        {line.of && (
+          <span className="block text-[12px] text-ink-3">
+            <Code>{line.of}</Code>
+            {line.unit && `, in ${line.unit}`}
+          </span>
+        )}
+      </li>
+    ))}
+  </ul>
+);
+
 export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Chart");
   if (!r) return <Empty>No chart is called “{name}”.</Empty>;
@@ -219,11 +266,12 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           <ExhibitFile r={r} height={560} />
         ) : r.file && !useNativePlot(r) ? (
           // the chart's own file, as the pipeline made it: its scripts apart from this page
-          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[560px] w-full rounded-lg" />
+          <ChartFrame src={r.file} title={r.name} height={560} />
         ) : r.figure ? (
           <Plot
             chartKey={r.key}
             height={480}
+            words={{ title: r.name, note: r.caption, sources: r.sources_line }}
             point={part}
             onPoint={(to) => navigate({ to: ".", search: ((was: Record<string, unknown>) => ({ ...was, part: to })) as never, replace: true, resetScroll: false })}
             address={site.mode === "catalog" ? `cb:${r.id}` : `cb:chart/${name}`}
@@ -278,8 +326,10 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
               ["Observation period", r.observation_period],
               ["Release lag", r.release_lag],
               ["Release timing", r.release_timing],
-              // as its entry names them, else as the figure does
-              ["Series", (Array.isArray(r.series) && r.series.length ? r.series : (r.traces ?? [])).join(", ")],
+              // as its entry names them, else as the figure does; of a chart written as text, each with what it is drawn from
+              ["Series", r.lines?.length ? <LinesDrawn r={r} /> : (Array.isArray(r.series) && r.series.length ? r.series : (r.traces ?? [])).join(", ")],
+              ["Values", r.pivot && <><Code>{r.pivot.values}</Code>, one series for each <Code>{r.pivot.on}</Code></>],
+              ["Vertical scale", r.y_scale === "log" && "Log"],
               ["Series code", r.mnemonic],
               ["Excel file", r.excel_path && <FilePath path={r.excel_path} />],
             ]}
@@ -325,24 +375,32 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                     </div>
                   ))}
                 {inputs.map((d) => (
-                  <RecLink key={d.id} r={d} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
-                    <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
-                      <Database className="size-4 text-ink-2" strokeWidth={1.8} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
-                      <span className="tnum block text-[12px] text-ink-3">
-                        {rowsRead(r, d) ?? (d.location?.kind === "query" ? "query" : d.kind === "Dataframe" ? "Data" : d.kind)}
-                        {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
+                  <div key={d.id}>
+                    <RecLink r={d} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
+                      <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
+                        <Database className="size-4 text-ink-2" strokeWidth={1.8} />
                       </span>
-                      {!readEarlier(r, d) && <DoubtOf r={d} />}
-                    </span>
-                    <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
-                  </RecLink>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
+                        <span className="tnum block text-[12px] text-ink-3">
+                          {rowsRead(r, d) ?? (d.location?.kind === "query" ? "query" : d.kind === "Dataframe" ? "Data" : d.kind)}
+                          {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
+                        </span>
+                        {!readEarlier(r, d) && <DoubtOf r={d} />}
+                      </span>
+                      <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
+                    </RecLink>
+                    {d.code?.length && !readEarlier(r, d) ? (
+                      <div className="mt-1.5 flex gap-2 px-3.5 text-[12px] text-ink-3">
+                        Code <div className="min-w-0"><CodePaths r={d} /></div>
+                      </div>
+                    ) : null}
+                  </div>
                 ))}
               </div>
             </div>
           )}
+          <MadeBy r={r} />
           <UsedBy r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
@@ -689,6 +747,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                 ["Excel file", r.excel_path && <FilePath path={r.excel_path} />],
               ]}
             />
+            <MadeBy r={r} />
             <Terms r={r} />
             <div>
               <SectionTitle>{loc.kind === "query" ? "Query" : "File"}</SectionTitle>
@@ -907,6 +966,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
         </div>
         <aside className={SIDE}>
           <PipelineSide r={r} />
+          <MadeBy r={r} />
           <div>
             <SectionTitle>Trained on</SectionTitle>
             <div className="space-y-2">
@@ -1409,7 +1469,7 @@ function Related({ title, hint, inputs, of }: { title: string; hint: string; inp
 }
 
 /** What a record names in `depends_on`: the edges that lead to it in the lineage. */
-const DerivedFrom = ({ of, inputs }: { of: Rec; inputs: { id: string; rec?: Rec }[] }) => <Related of={of} title="Derived from" hint="What this is made from: the assets it names in depends_on" inputs={inputs} />;
+const DerivedFrom = ({ of, inputs }: { of: Rec; inputs: { id: string; rec?: Rec }[] }) => <Related of={of} title="Derived from" hint={of.kind === "Claim" ? "What this claim rests on: what it shows, what it cites a number of, and what it names in depends_on" : "What this is made from: the assets it names in depends_on"} inputs={inputs} />;
 
 /**
  * What rests on a record: the claims, tables, charts and models, of this pipeline or another, that name it in
@@ -1509,16 +1569,20 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
   if (!r) return <Empty>No claim is called “{name}”.</Empty>;
   const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
   const fmt = r.location?.data_format ?? (r.table ? "csv" : r.values ? "toml" : "prose");
-  const wordsOnly = fmt === "prose";
+  const cites = r.numbers_cited ?? 0;
   const verifiers = r.verified_by ?? [];
   const hasValues = r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;
   return (
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description && <Words text={r.description} />} aside={<Freshness r={r} />}>
-        {wordsOnly && (
-          <Badge tone="accent" icon={<Quote className="size-3" />} title="This claim stores no values, so nothing checks a number written in it">
-            Words only
+        {fmt === "prose" && !hasValues && (
+          <Badge
+            tone={cites ? "neutral" : "accent"}
+            icon={<Quote className="size-3" />}
+            title={cites ? "It stores no values of its own: each of these links to the value it is, and the check compares the two" : "This claim stores no values, so nothing checks a number written in it"}
+          >
+            {cites ? `Cites ${counted(cites, "number")}` : "Words only"}
           </Badge>
         )}
         <HeadTags r={r} />
@@ -1567,6 +1631,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
 
         <aside className={SIDE}>
           <PipelineSide r={r} />
+          <MadeBy r={r} />
 
           {verifiers.length > 0 && (
             <div>
@@ -1708,6 +1773,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
         </div>
         <aside className={SIDE}>
           <PipelineSide r={r} />
+          <MadeBy r={r} />
           <NoteCollectionSide r={r} />
           <div>
             <SectionTitle>File</SectionTitle>

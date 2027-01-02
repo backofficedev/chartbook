@@ -321,10 +321,13 @@ class _Walk:
         :raises Exception: If the manifest there cannot be read.
         """
         from chartbook import textcharts
-        from chartbook.manifest import BUILD_SCRIPT, read_scripts, validate_dependencies
+        from chartbook.manifest import BUILD_SCRIPT, read_merged_manifest, read_scripts, validate_dependencies
         from chartbook.resolve import MANIFEST_NAME
 
-        raw = snapshot._read_manifest_file(place.files)
+        try:
+            raw = read_merged_manifest(place.files)[0]
+        except (OSError, ValueError):
+            raw = snapshot._read_manifest_file(place.files)
         dependencies = validate_dependencies(raw.get("dependencies") or {}, place.base or place.files)
         try:
             builds = BUILD_SCRIPT in read_scripts(raw) or bool(textcharts.names_in(raw))  # a run draws the charts written as text

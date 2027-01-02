@@ -116,6 +116,17 @@ test("the words around a match say where a formula is, and a link with no words 
   assert.equal(s.before + s.match + s.after, "The margin is [formula] in margins, from $5 to $6.");
 });
 
+test("what a chart draws is shown as it is written, whatever in it looks like markup", () => {
+  for (const said of ["100 * (dgs10 - dgs2)", "dgs10 * dgs2 * dgs5", "a*(b - c)*d", "`net worth` / `gdp`", "GDP [real] (2017 dollars)", "maturity < 5 and > 2", "{net} of #fees", "_low_ to __high__", "from $5 to $6"]) {
+    const r = { kind: "Chart", id: "a:chart/c", name: "c", body: "Its **write-up**.", lines: [{ label: "Slope", formula: said }, { label: said, column: "gdp" }], traces: [said] } as any;
+    for (const typed of ["slope", "gdp"]) {
+      const s = snippet(r, folded(typed))!;
+      assert.ok((s.before + s.match + s.after).includes(said), `${typed}: ${s.before}${s.match}${s.after}`);
+    }
+    assert.ok((({ before, match, after }) => before + match + after)(snippet(r, "slope")!).startsWith("Its write-up."), "its write-up is markdown still");
+  }
+});
+
 test("words found only in a link's address show the link's words, never its Markdown", () => {
   const r = { kind: "Note", id: "a:note/n", name: "n", docs_text: "Across [80,227](cb:acme/rates:claim/migration#n) county-years it holds." } as any;
   const { pieces, ...said } = snippet(r, "migration")!;

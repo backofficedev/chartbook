@@ -35,6 +35,8 @@
   --s6: #4f9a4a;
   --s7: #b23a6f;
   --s8: #5b8fd6;
+  --shade-1: #94a3b8;
+  --shade-2: #d4a373;
   --shadow: 0 1px 2px rgb(20 20 19 / 0.04), 0 1px 1px rgb(20 20 19 / 0.03);
   --shadow-lg: 0 24px 48px -12px rgb(20 20 19 / 0.18), 0 2px 6px rgb(20 20 19 / 0.06);
 }
@@ -69,6 +71,8 @@
     --s6: #66b05a;
     --s7: #c44c7c;
     --s8: #6b9cec;
+    --shade-1: #94a3b8;
+    --shade-2: #d4a373;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
   }
@@ -101,6 +105,8 @@
   --s6: #66b05a;
   --s7: #c44c7c;
   --s8: #6b9cec;
+  --shade-1: #94a3b8;
+  --shade-2: #d4a373;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
 }
@@ -613,6 +619,9 @@ body {
   fill: var(--ink) !important;
 }
 
+.cb-framed {
+  height: var(--tall);
+}
 .cb-chart-frame {
   background-color: #ffffff;
 }
@@ -626,6 +635,17 @@ body {
     filter: invert(1) hue-rotate(180deg);
     mix-blend-mode: screen;
   }
+}
+
+/* where a chart is drawn for paper as the page is printed: laid out, for Plotly measures its words, and not seen */
+.cb-on-paper {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 /* ---- print: the page's words, tables and drawings, without what is there to click ------------------------ */
@@ -648,6 +668,17 @@ body {
     --accent: #0a0a0a !important;
     --accent-ink: #0a0a0a !important;
     --accent-soft: #efefef !important;
+    --good: #0f7b3e !important;
+    --warn: #8a5300 !important;
+    --bad: #b3261e !important;
+    --s1: #2e5ea8 !important;
+    --s2: #c05131 !important;
+    --s3: #0e93a8 !important;
+    --s4: #d19a1f !important;
+    --s5: #7a4fa0 !important;
+    --s6: #4f9a4a !important;
+    --s7: #b23a6f !important;
+    --s8: #5b8fd6 !important;
     --shadow: none !important;
     --shadow-lg: none !important;
   }
@@ -710,14 +741,72 @@ body {
     white-space: pre-wrap !important;
     overflow-wrap: anywhere;
   }
-  main :is(img, iframe, video):not(.cb-chart-frame *) {
+  main :is(img, iframe, video):not(.cb-chart-frame *, [data-on-paper] > *) {
     max-width: 100% !important;
   }
-  /* Plotly's drawing is as many pixels wide as the window was: it is scaled to the page (components/Plot.tsx) */
+  /* the chart in a frame (components/ChartFrame.tsx) and the drawing of a lineage: whole, as wide as the sheet at most */
+  .cb-framed[data-on-paper] {
+    position: relative;
+    width: calc(var(--w) * var(--fit));
+    height: calc(var(--h) * var(--fit));
+    margin: 0 auto;
+    break-inside: avoid;
+  }
+  .cb-framed[data-on-paper] > iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--w) !important;
+    height: var(--h) !important;
+    max-width: none !important;
+    transform: scale(var(--fit));
+    transform-origin: top left;
+  }
+  .cb-lineage > div {
+    zoom: var(--fit);
+    break-inside: avoid;
+  }
+  /* A chart drawn for the sheet stands in for the one on the screen. Where the browser did not say that it prints,
+     that one is scaled: its box has the shape of its drawing, and what follows it stands under it (components/Plot.tsx) */
+  .cb-on-screen:has(+ .cb-on-paper > *) {
+    display: none !important;
+  }
+  .cb-on-paper {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    visibility: visible;
+  }
+  .cb-on-screen,
   .js-plotly-plot,
+  .js-plotly-plot .plot-container {
+    height: auto !important;
+  }
+  .js-plotly-plot {
+    width: 100% !important;
+    max-width: var(--drawn-width);
+    margin: 0 auto;
+  }
   .js-plotly-plot .plot-container,
   .js-plotly-plot .svg-container {
     width: 100% !important;
+  }
+  .js-plotly-plot .svg-container {
+    height: auto !important;
+    aspect-ratio: var(--drawn);
+  }
+  /* on a sheet on its side, the chart and the lines under it have room under the title */
+  @media (orientation: landscape) {
+    .js-plotly-plot {
+      max-width: min(var(--drawn-width), 540px);
+    }
+  }
+  main header {
+    margin-bottom: 20px !important;
+  }
+  main h1 {
+    font-size: 26px !important;
   }
   .js-plotly-plot .main-svg {
     width: 100% !important;

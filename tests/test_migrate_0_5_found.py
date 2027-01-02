@@ -96,6 +96,7 @@ def said_by_the_records(root: Path) -> dict:
 
 
 class TestTheStoreFound:
+    @pytest.mark.usefixtures("a_person_types")
     def test_the_dry_run_names_the_folder_with_no_record_and_the_files_taken_from_another_snapshot_and_the_move_goes_through_in_one_run(self, found_store):
         root, names = found_store
         before = tree_of(root)

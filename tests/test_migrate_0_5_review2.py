@@ -544,6 +544,7 @@ class TestWhatIsCountedAsMovedByRename:
 class TestAStoreThatLooksHalfMovedAndHasNoJournal:
     """P6. Another machine moved the store and finished: its journal is gone. Here the sync has brought the new trees, and not yet ``store.json`` nor taken ``pipelines/`` away. Two machines would then move one store, which the journal is there to prevent and cannot once the first has finished."""
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_store_that_another_machine_has_moved_and_a_sync_is_still_bringing_is_told_to_wait_before_the_question(self, store, work):
         s1 = folder_of("2025-10-01", "a")
         put(store, "acme+p", s1, "_data/a.parquet", A)

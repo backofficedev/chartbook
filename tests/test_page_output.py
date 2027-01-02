@@ -292,20 +292,29 @@ class TestDependingOnPipelines:
         _chartbook("snapshot")
 
     def whole(self, days):
-        """What the page depends on, as the tutorial's repository has it: four dataframes, a model and a claim, *days* long."""
+        """What the page depends on, as the tutorial's repository has it: six dataframes, a model, a table and a claim, *days* long."""
         parts = ['[project]\nid = "backofficedev/us_treasury_curve"\n[scripts]\nbuild = "python make.py"\n']
         for name in ("fed_yield_curve", "repo_public", "term_premium", "yield_slopes"):
             # The repo rates have weekends too, and only one day of them is there at first
             first = date(2025, 12, 31) if name == "repo_public" else date(2026, 1, 1)
             count = days if name != "repo_public" else days + 1 if days > 100 else 1
-            rows = [f"{first + timedelta(days=n)},4.1" for n in range(count)]
+            # Five days after the first snapshot have no term premium
+            left_out = range(52, 57) if name == "term_premium" else ()
+            rows = [f"{first + timedelta(days=n)},4.1" for n in range(count) if n not in left_out]
             self.write(f"{name}.txt", "\n".join(["DATE,value", *rows, ""]))
             parts.append(f'[dataframes.{name}]\npath = "./_data/{name}.csv"\ndate_col = "DATE"\n')
+        # One that an update leaves as it is, and one of as many rows as before, with no date
+        self.write("nber_recessions.txt", "peak,trough\n2007-12-01,2009-06-01\n2020-02-01,2020-04-01\n")
+        self.write("yield_curve_current.txt", "\n".join(["maturity,value", *(f"{n},{days}" for n in range(1, 31)), ""]))
+        parts += [f'[dataframes.{name}]\npath = "./_data/{name}.csv"\n' for name in ("nber_recessions", "yield_curve_current")]
         self.write("model.txt", f'{{"slope": {days}}}\n')
         parts.append('[models.term_premium_ar1]\npath = "./_data/model.json"\n')
         Path("claims").mkdir(exist_ok=True)
         self.write("claims/curve_at_end.toml", f"ten_year = {days}\n")
         parts.append('[claims.curve_at_end]\nbody = "It slopes up."\ndata_path = "./claims/curve_at_end.toml"\n')
+        Path("tables").mkdir(exist_ok=True)
+        self.write("tables/year_end_yields.csv", f"year,ten_year\n2025,{days}\n")
+        parts.append('[tables.year_end_yields]\npath = "./tables/year_end_yields.csv"\nkey_col = "year"\n')
         self.write("chartbook.toml", "".join(parts))
         self.write("make.py", "import os, shutil\nfrom pathlib import Path\nos.makedirs('_data', exist_ok=True)\n"
                    "for file in Path('.').glob('*.txt'):\n"
@@ -326,7 +335,7 @@ class TestDependingOnPipelines:
         _chartbook("lock", "outputs", "--update")
         self.snapshot("more days")
         monkeypatch.chdir(forecasts)
-        _holds(_chartbook("lock", "inputs", "--update"), _shown(self.PAGE, "6 moved"))
+        _holds(_chartbook("lock", "inputs", "--update"), _shown(self.PAGE, "8 moved"))
 
     def test_a_coauthor_builds_the_same_data(self, curve):
         _holds(_chartbook("run"), _shown(self.PAGE, "Locked 1 output in"))

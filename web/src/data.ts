@@ -3,6 +3,7 @@
 // are the index's records (docs_src/design/index-schema.md) plus the few
 // things the writer read from the files they name.
 import { own } from "./own";
+import type { ChartLine } from "./chartLines";
 import { isGone } from "./gone";
 import type { ReviewStanding } from "./snapshotWords";
 import { hueOf, huesOf } from "./pipelineHues";
@@ -186,6 +187,16 @@ export interface Rec {
   cited_by?: string[];
   /** Of a chart that ChartBook drew (chartbook.textcharts): its points have addresses, chartPoint.ts */
   points?: boolean;
+  /** Of a claim: how many numbers in its words link to the value they are, which the check holds them to */
+  numbers_cited?: number;
+  /** Of a chart written as text (chartbook.chartwords): its lines, the labels of its shaded bands, and the names its figure has for the lines */
+  lines?: ChartLine[];
+  bands?: string[];
+  traces?: string[];
+  pivot?: { on: string; values: string };
+  y_scale?: "log";
+  /** The files, folders and globs that its `code` names, and its project's; each with its address at the snapshot's commit, where that is known (chartbook.code.shown) */
+  code?: { path: string; href?: string }[];
   /** Of a chart: the note under it */
   caption?: string;
   /** Of a chart: the line that says where its data are from, whole, or "" (chartbook.provenance.sources_line) */

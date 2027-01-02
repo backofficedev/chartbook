@@ -216,7 +216,8 @@ charts     = ["units", "frequency"]
 
 Nothing else is required that a `[policy.required]` list does not name. A kind left out of `[policy.recommended]` keeps ChartBook's recommended fields
 (`maintainer`, `sources`, `units` and so on); `charts = []` turns them off for charts. Without a
-`[policy]` section, ChartBook's other recommended fields are warnings.
+`[policy]` section, ChartBook's other recommended fields are warnings. A {ref}`chart written as text
+<config-text-charts>` whose lines all have units has its `units` already.
 
 Each list is a list of field names, in brackets; `project = "description"` is refused, not read as
 one name (nor as its letters), and the error shows the form to write. In a list, `docs` means "a
@@ -267,7 +268,9 @@ reviews = "own"     # default: only reviews in this repository count
 ```
 
 With `"adopt"`, a dependency's reviews are read at the commit `chartbook.lock` pins, and judged
-against the pinned assets. A review of the whole dependency (`chartbook review add acme/rates`)
+against the pinned assets. The checks read what is on this computer and fetch nothing: where that
+commit is not here, they say that its reviews were not read, and name the line that gets it,
+`chartbook lock inputs`. A review of the whole dependency (`chartbook review add acme/rates`)
 counts under either setting. See {doc}`claims-and-tables`.
 
 **Output lock rules.** `[policy.locks] require_outputs = true` makes `chartbook run --check`,
@@ -316,6 +319,7 @@ code = "src/settings.py"                       # of every asset
 code = ["src/payrolls.py", "src/pull_*.py"]    # a file, a folder ("./src") or a glob ("src/**/*.py")
 ```
 
+- **On the page.** An asset's page says its code, and a chart's page the code of the data it is drawn from too. In a catalog, and on the pages of a snapshot, each path is a link to the file on GitHub at the snapshot's commit, where `repo_url` or the git remote is there.
 - **Which files.** Those of the project's folder that git tracks, or would add. A path that leaves the folder is refused, and `chartbook run --check`, `chartbook audit` and `chartbook review add` stop at a path, a folder or a glob that matches no file, a built notebook among them: name its `.py`.
 - **What is a change.** Anything in a file but its line endings: a comment and a blank line too. A new file that a folder or a glob takes in is one, and so is a file that is gone.
 - **Naming it later** ends the method reviews an asset has, once: nobody had said that they read its code. It changes no pin and no other review.
@@ -387,9 +391,9 @@ y = ["dgs10", "dgs2"]
 | `y` | yes | The columns to draw, one line each |
 | `y2` | no | The same, read on a second axis, on the right. `y` and `y2` have 8 lines at most together |
 | `type` | no | `"bar"` draws `y` as bars. `y2` is always lines |
-| `y_scale` | no | `"log"` for a log axis, in a chart of lines with no `y2`. The numbers on it stay those of the data |
-| `shade` | no | A column that is 1 where the chart is to be grey, such as in recessions, and 0 elsewhere. Its name is in the legend |
-| `pick`, `value` | no | For a table with a row for each country or firm: {ref}`below <config-text-charts-pick>` |
+| `y_scale` | no | `"log"` for a log vertical axis, in a chart of lines with no `y2`. Every value must be positive; the numbers and `cb:` points stay those of the data |
+| `shade` | no | Explicit shaded intervals (at most 2 entries): inline `x` bands, inline `y` bands, or a `(start, end)` interval dataframe ({ref}`below <config-text-charts-shade>`) |
+| `pivot` | no | Reshape a single-key long table: `{ on = "country", values = "spread" }` ({ref}`below <config-text-charts-pivot>`) |
 | `x` | no | The column along the bottom: dates or numbers, and for bars names too. Left out, it is the dataframe's `date_col` |
 | `name` | no | The title on the site, and the caption of the figure in a paper |
 | `caption` | no | A note under the chart. It is printed as `Note: …` |
@@ -408,9 +412,11 @@ y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an addres
 
 **A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. A site built with Sphinx shows the chart and no addresses. Along an axis of numbers it is `#rate/2.5`.
 
-**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A holiday is no gap: a daily line goes on over up to ten days without a value. A monthly series in a daily table is drawn from month to month.
+**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. An infinite value is refused too: leave that row empty. So is an option of a drawing library, such as `stacked` or `legend_position`, which would do nothing. You may add fields of your own, such as `legend_note` or `lag_days`.
 
-**A formula** has series of the dataframe, numbers, `+ - * / **` and brackets, and lags, changes, percent changes, averages and logs, such as `cpi.pct_change('1y')`. {doc}`chart-formulas` has them all. Its key is the line's name in an address:
+**A line is broken where its own series has a hole.** How often a series has a value is read from its own dates, on both sides of each long step: a monthly one is broken where a month is missing, in a table of daily rows too, and a daily one goes on over up to ten days without a value, as over a holiday. A series that is quarterly until 1977 and monthly since is one line. So are dates at no regular step, such as those of meetings or trades: a line is broken only where it is clear that a value is missing. Over numbers, an empty row is a gap. A value with a gap on both sides is a dot.
+
+**A formula** has series of the dataframe, numbers, `+ - * /` and brackets. Its key is the line's name in an address:
 
 ```toml
 y.dgs10 = { label = "10-year" }
@@ -418,9 +424,9 @@ y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
 y2.policy_rate = "effr"                 # on the right; the legend says so
 ```
 
-`y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. A date on which one of the series has no value has none for the formula.
+`y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. Nothing is converted unseen. What is certainly wrong is refused: two terms of one thing in two scales, such as a return in `decimal` less `rf / 12` in `pct`, and a result that does not come out in the `unit` you wrote, such as `USD:M` over `USD:B` as a `ratio`. The message has the formula to write where ChartBook could work out that it is the same quantity. Two terms in two scales need the factor between those scales: `bonds + 0.35 * loans / 1000`, with bonds in `USD:B` and loans in `USD:M`, or `1200 * r - rf` for a monthly fraction less a yield in percent. A weight such as `0.35` or `0.25` is no such factor, and neither is one number that has both in it, such as `0.12` for 12 / 100: write the two apart. Of a product or a ratio, where a number may either turn a scale or weigh (`1000`, `0.4`), or the units make another (a price times a number of shares), your `unit` stands as you wrote it. `decimal` is a share (0.05 is 5 percent) and `ratio` is a plain ratio, such as a price over earnings, so each has an axis of its own. A column whose name has a space or a sign in it, begins with a digit, or is a number, goes by a short name in a formula, which you give it on the dataframe: `series.assets = { column = "Total assets" }`. A number in a formula is a number: where a column is called `10` too, `10 - effr` is refused, with a line for each of the two it may mean. A date on which one of the series has no value has none for the formula. Where that leaves fewer than half of a series' dates, as of a weekly series over a quarterly one, `chartbook charts draw`, `run` and `run --check` say at how many the line is drawn: bring the series to one frequency in the script that writes the dataframe.
 
-**Bars** stand over dates, or over names in the order of the rows. Over dates that are one a month, a quarter or a year, each bar stands over its whole month, quarter or year, whichever day of it the data has:
+**Bars** stand over dates, or over names in the order of the rows. Over dates that are one a month, a quarter or a year, each bar stands over its whole month, quarter or year, whichever day of it the data has, and whatever other rows the table has:
 
 ```toml
 [charts.holders]
@@ -433,29 +439,46 @@ y = ["y2025", "y2026"]
 
 In the address of a bar over a name, one dash stands for whatever is not a plain letter, a digit, a dot, `_` or `-`: `cb:chart/holders#y2026/Non-bank-dealers`. A name with no plain letter or digit in it, as one in Chinese, has no address, and the PDF has no letters for it: `chartbook run` names those.
 
-(config-text-charts-pick)=
-**A table with a row for each country or firm** has many rows for one date. Name the rows of each line by their columns, and the column of the numbers:
+(config-text-charts-pivot)=
+**A long (tidy) table** with one entity column (`country`, `unique_id`, `permno`) can be reshaped wide with `pivot`, using Polars' parameter names:
 
 ```toml
 [charts.cds]
-name = "Sovereign CDS"
-data = "dataframe/cds"
-pick.italy = { country = "Italy", tenor = "5Y" }
-pick.spain = { country = "Spain", tenor = "5Y" }
-value = "spread"
-y = ["italy", "spain"]
+name = "5Y Sovereign CDS"
+data = "dataframe/sovereign_cds"
+pivot = { on = "country", values = "spread" }
+y = ["Italy", "Spain"]
 ```
 
-A pick is then a series like any other. It can stand in a formula without being drawn, `y.gap = "italy - spain"`, and a lag stays within its rows. Each pick needs one row for each date.
+Only the requested entities are read from the table, and duplicate `(x, on)` pairs are refused (never aggregated silently). Entity names with spaces or punctuation take a short key: `y.us = { column = "United States" }`. A formula names an entity as it is in the table, or by the short key of its line, so a name with a space or a sign in it, or one that is a number, such as the permno 10107, needs a line of its own: with `y.it = "Italy"`, the difference is `y.gap = "us - it"`. Those lines are drawn too. For the gap alone, give the entities short names in the script that writes the table. Where `values` holds mixed units across entities, leave the unit off the dataframe column and declare `unit` on each line (`y.cpi = { column = "CPI", unit = "index" }`). A formula of those entities knows it.
 
-- **Numbers in several columns:** a pick may have a `value` of its own, `pick.paper = { currency = "JPY", value = "spread_paper" }`.
-- **Its unit** is that of the `value` column. Where the rows are rates and volumes in one column, declare no unit for that column, and say it on each line: `y.rate = { unit = "pct" }`, `y2.volume = { unit = "USD" }`.
+(config-text-charts-shade)=
+**Shaded bands** highlight explicit vertical (`x`) or horizontal (`y`) intervals, or intervals read from a `(start, end)` dataframe such as NBER recessions:
 
-**Other filters, and joins,** are not for here: make the column in your build. Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
+```toml
+shade = [
+  { label = "Out-of-sample", x = ["2020-01", "2024-12"] },
+  { label = "Target band",   y = [1.5, 2.5] },
+]
+```
+
+One entry takes as many intervals as there are, and `""` is an open end: `x = [["2001-03", "2001-11"], ["2007-12", "2009-06"], ["2020-02", ""]]`.
+
+Or backed by an interval dataframe (automatically added to `depends_on` and `Sources:`; a `null` end shades through the end of the chart):
+
+```toml
+shade = [
+  { label = "NBER recessions", data = "fred:dataframe/nber_recessions", start = "peak", end = "trough" },
+]
+```
+
+**A band that begins at a time of day** stands in the chart's time zone. Where the dates of the chart have a zone, write the bound with one too, `2026-01-05T09:30:00-05:00`; where they have none, write it without. One of each is refused, and so it is for the columns of an interval dataframe. A day alone needs no zone.
+
+**Filters, lags, rolling transforms and joins** are not for here: make the column in your build script (linked via `code` and `verified_by`). Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
 
 **If you share the project,** write `requires_chartbook = ">=0.9.3"` under `[project]` with the first such chart, so that an older ChartBook says to upgrade. `chartbook review add` writes it too.
 
-**When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
+**When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. Where the data cannot be read on this computer, they say which chart was not compared and why, and `run --check` does not say OK. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
 
 (config-chart-style)=
 ### Colours and letters
@@ -507,7 +530,7 @@ ChartBook writes it from the `sources` of each dataframe the chart depends on, e
 sources_last = "Authors' analysis"
 ```
 
-It begins with `Sources:` also where there is one. To write the line yourself, put `sources_line = "Source: Refinitiv"` on the chart: it is printed as you typed it. Where a chart written as text has no source to name, `chartbook run --check` warns. It warns too where another project does not say the sources of its data: the line then has `data of acme/rates`.
+It begins with `Sources:` also where there is one. To write the line yourself, put `sources_line = "Source: Refinitiv"` on the chart: it is printed as you typed it. Where a chart written as text has no source to name, `chartbook run --check` warns. It warns too where another project does not say the sources of its data, or they are not known here, as of a project that only your dependency reads: the line then has `data of acme/rates`.
 
 Where a chart is not drawn, its page says why. Give it a `preview_path` that is a `.png`, and that picture is shown in its place, on its page and on its card.
 
@@ -744,7 +767,7 @@ tags = ["Rates"]
 | Field | Meaning |
 |---|---|
 | `body` or `body_path` | The statement, in Markdown with `$…$` math; `#key` links name the claim's own values and `cb:` links any asset. Required; one of the two |
-| `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`). `depends_on` is what the claim was made from: dataframes, charts, tables, models, notebooks, files, other claims, here or in a dependency |
+| `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`). `depends_on` is what the claim was made from: dataframes, charts, tables, models, notebooks, files, other claims, here or in a dependency. What it shows, and what it cites a number of, need not be repeated there |
 | `shown_by` | The charts and tables to show under the statement, each with limits of its own if you like: `[{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` ({ref}`claims-shown-by`) |
 | `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes. Or a `.json` file of the same |
 | `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |

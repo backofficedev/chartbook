@@ -199,6 +199,9 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_newer.py` | the notice of a later ChartBook: once a day, to a person at a terminal, and in no other case; no command waits for the network, and no test asks PyPI |
 | `tests/test_sites_in_a_browser.py` | each kind of page of a React site, opened in Chrome from the disk, is drawn, with nothing on the console, nothing fetched from elsewhere and nothing pushed off a phone's screen. It needs the shell and Playwright, and skips itself without them: `cd web && npm ci && npm run build`, then `uv run --with playwright pytest tests/test_sites_in_a_browser.py`. CI requires it |
 | `tests/test_sphinx_and_mkdocs_in_a_browser.py` | the same of every page of a Sphinx and of an MkDocs site, each also at a phone's width and as it prints, with a chart, frame or picture that shows nothing counted as a fault. It takes about a minute, needs Playwright and both site tools (`uv run --with playwright pytest …`), and CI requires it too |
+| `tests/test_a_pdf_draws_what_its_page_draws.py` | the PDF of each kind of chart, whole and within limits, has the points, axes, bands, legend and units of its page. A new kind of chart needs a line in `CHARTS` of `tests/drawn_charts.py` |
+| `web/test/limits.test.ts` | what a claim's limits make of each of these charts on a page is what Python makes of them in a paper. The shell reads Python's answers from `web/test/limits_cases.json`, which `uv run python -m tests.drawn_charts` writes; `tests/test_the_limits_of_a_chart_are_read_alike.py` fails where they are out of date |
+| `tests/test_charts_against_pandas.py` | random tables, in any order, wide or long, with holes: each chart has the points, breaks, axes and bands that pandas computes from the same table |
 | `web/test/own.test.ts` | the shell reads a name that comes from the data with `own(map, name)`: a column named `constructor` once stopped its page |
 | `tests/conftest.py` | of every site that a test builds in its own process: a React site has every file its pages name, and each link, picture, script and anchor of a Sphinx or an MkDocs page leads somewhere (`tests/links_of_a_site.py`). A test with a dead link on purpose says so: `@pytest.mark.a_dead_link("what is in it")`. No line of these pages has a word of a program's own: `None`, `undefined`, a template that was not filled, a comma with nothing after it |
 | `tests/test_every_number_a_page_links_is_checked.py` | a number that a page shows as linked to a claim's value is one that `chartbook run --check` and `chartbook audit` hold to it: some 70 ways to write the link, in every place that can hold a text, each with a wrong number. A new way or place needs a line in `WAYS` or `_places` |
@@ -280,23 +283,23 @@ cd ..
 uv run python docs_src/_demo/make_demo_catalog.py
 ```
 
-It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex` and `pdftoppm` (of Poppler). Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. It writes:
+It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex` and `pdftoppm` (of Poppler). Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. If they ask for the version to be released, which PyPI does not have yet, build the wheels first and run the last line as `UV_FIND_LINKS=$PWD/dist uv run …`. It writes:
 
-- `docs_src/_static/examples/us-rates-outlook.pdf`, and the picture of it on the docs' home page, which are committed to `main` and reach the site with the docs;
-- `_build/demo-catalog/`, some 130 MB, which is not committed to `main`.
+- `docs_src/_static/examples/us-rates-outlook.pdf`, and the pictures of it on the docs' home page and in the tutorial, which are committed to `main` and reach the site with the docs;
+- `_build/demo-catalog/`, some 90 MB, which is not committed to `main`.
 
 It stops, and writes nothing, where one of them holds a folder of your computer, its name or an email address, or where a link of the PDF has no page in the catalog.
 
 At a release:
 
-1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF and the picture.
-2. Put the catalog in its repository, as one commit in place of the earlier one, so that the repository does not grow by some 40 MB each time:
+1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF and the pictures.
+2. Put the catalog in its repository, as one commit in place of the earlier one, so that the repository does not grow by some 30 MB each time:
 
    ```bash
    cd _build/demo-catalog
    git init -b main
    git add -A
-   git commit -m "The demo catalog, made with ChartBook 0.9.2"
+   git commit -m "The demo catalog, made with ChartBook 0.9.3"
    git push --force https://github.com/backofficedev/demo-catalog.git main
    ```
 

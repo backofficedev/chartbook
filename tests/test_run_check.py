@@ -93,7 +93,8 @@ class TestItRunsNothing:
     def test_no_script_no_pin_no_store(self, project, policy):
         _edit(project, lambda table: table.setdefault("dependencies", {}).update({"acme/elsewhere": {}}))
         result = _check("--policy", policy)
-        assert any(line.startswith("chartbook.toml: OK (1 dataframe, ") for line in result.output.splitlines()), result.output
+        # Nothing is pinned, so no number of it was compared
+        assert any(line.startswith("chartbook.toml: no problem found, but not all of it could be checked (1 dataframe, ") for line in result.output.splitlines()), result.output
         assert result.exit_code == 0, result.output
         assert not (project / "build.log").exists()  # the build script
         assert not (project / "chartbook.lock").exists()  # a pin

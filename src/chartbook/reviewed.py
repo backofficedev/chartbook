@@ -32,7 +32,7 @@ CODE_HASH, CODE, COMMIT = "code_hash", "reviewed_code", "at_commit"
 CODE_NAMED = "code_named"
 KEPT_KEYS = (VALUES, TEXT, BODY, DATA, DEFINITION, CODE_HASH, CODE, CODE_NAMED, COMMIT)
 _TEXTS = (BODY, CODE_HASH, COMMIT)
-#: On the record of a claim or a note: each number typed in its text that is not the stored one, as it is ``typed`` and as it is ``stored``
+#: On the record of a claim or a note: each number typed in its text that is not the stored one, as it is ``typed`` and as it is ``stored``, which is empty where there is no such value any more
 NOT_AS_STORED = "not_as_stored"
 #: On the record of a note or a file that is a text: each other hash of the same words that a review of it names, which a checkout gives where it ends the lines its own way
 SAME_TEXT = "same_text"
@@ -100,8 +100,11 @@ def text_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, str]]:
 
 
 def not_as_stored_said(numbers: Any) -> str:
-    """The numbers of :data:`NOT_AS_STORED` in words: ``it says “175,000” and the data says “142,000”``."""
-    pairs = [f"{'it says ' if not at else ''}“{one['typed']}” {'and' if not at else 'where'} the data says “{one['stored']}”" for at, one in enumerate(numbers[:NAMED])]
+    """The numbers of :data:`NOT_AS_STORED` in words: ``it says “175,000” and the data says “142,000”``, or ``it says “175,000”, whose stored value is gone or cannot be read``."""
+    pairs = [
+        f"{'it says ' if not at else ''}“{one['typed']}”" + (f" {'and' if not at else 'where'} the data says “{one['stored']}”" if one["stored"] else ", whose stored value is gone or cannot be read")
+        for at, one in enumerate(numbers[:NAMED])
+    ]
     return "; ".join(pairs) + (f"; and {len(numbers) - NAMED} more" if len(numbers) > NAMED else "")
 
 
@@ -322,8 +325,8 @@ def _text_is_another(kept: Mapping[str, Any], target: Mapping[str, Any]) -> Chan
             return Change(_few(said), True)
     if BODY in kept and isinstance(body, str):
         said = _text_changed("it", kept[BODY], body.strip(), _as_read)
-        if said and "“" in said[0]:
-            return Change(said[0], True)
+        if said and ("“" in said[0] or _pictures(kept[BODY])[0] != _pictures(body)[0]):
+            return Change(_few(said), True)
     return _sentence("its file" if target.get("kind") == "File" else "its text", _text_changed_numbers(kept.get(TEXT) or {}, text_of(target) or {}, own=True))
 
 
@@ -439,10 +442,42 @@ def _definition_changes(then: Mapping[str, Any], now: Mapping[str, Any]) -> list
                 said += [f"the {one} of column {_line(column)} {rest}" for one, rest in _fields_changed(a, b)]
         elif name == "verified_by":
             said.append("its tests changed")
+        elif name == "drawn_words":
+            said += _words_drawn_changed(was, is_now)
+        elif name in ("y", "y2") and "drawn_from" in {**then, **now}:
+            said += _lines_changed(was, is_now)
         else:
             called = _CALLED.get(name, f"its {_line(name).replace('_', ' ')}")
             said.append(f"{called} {_was_and_is(was, is_now)}")
     return said or (["its text changed"] if not_kept else [])
+
+
+def _lines_changed(was: Any, is_now: Any) -> list[str]:
+    """What differs between two ``y`` or ``y2`` of a chart written as text, line by line."""
+
+    def lines(value: Any) -> dict[str, dict]:
+        listed = {str(one): {} for one in value} if isinstance(value, (list, tuple)) else value if isinstance(value, Mapping) else {}
+        return {str(key): dict(one) if isinstance(one, Mapping) else {"column or formula": one} if one != {} else {} for key, one in listed.items()}
+
+    before, after = lines(was), lines(is_now)
+    said = [f"line {_line(key)} is gone" for key in before if key not in after] + [f"line {_line(key)} is new" for key in after if key not in before]
+    for key in before:
+        # (A label is a name that is drawn, which is said of those)
+        said += [f"the {one} of line {_line(key)} {rest}" for one, rest in _fields_changed(before[key], after.get(key, before[key])) if one not in ("label", "unit")]
+    return said or ([] if before != after else ["the order of its lines changed"])
+
+
+def _words_drawn_changed(was: Any, is_now: Any) -> list[str]:
+    """What differs between two sets of words that a chart written as text prints (:func:`chartbook.textcharts.drawn_words`)."""
+    before, after = (value if isinstance(value, Mapping) else {} for value in (was, is_now))
+
+    def of(value: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+        return value[key] if isinstance(value.get(key), Mapping) else {}
+
+    said = [f"its title {_was_and_is(before.get('title'), after.get('title'))}"] if before.get("title") != after.get("title") else []
+    said += [f"the {one} of its x {rest}" for one, rest in _fields_changed(of(before, "x"), of(after, "x"))]
+    then, now = of(before, "lines"), of(after, "lines")
+    return said + [f"the {one} of line {_line(key)} {rest}" for key in then if key in now for one, rest in _fields_changed(then[key], now[key])]
 
 
 def _fields_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[tuple[str, str]]:
@@ -475,6 +510,33 @@ def _text_changed(called: str, was: Any, is_now: Any, in_words: Optional[Callabl
         return [f"{called} is gone"]
     if re.fullmatch(r"sha256:[0-9a-f]{64}", was):
         return [f"{called} changed"] if was != _hashed(is_now) else []
+    (pictures, was), (pictures_now, is_now) = _pictures(was), _pictures(is_now)
+    said = _pictures_changed(pictures, pictures_now)
+    if said and was.split() == is_now.split():
+        return said
+    return said + _words_changed(called, was, is_now, in_words)
+
+
+def _pictures(text: str) -> tuple[dict[str, dict[str, str]], str]:
+    """The charts and tables that a text shows, each by its reference with its caption and its limits, and the text without them."""
+    from chartbook.crosslinks import extract_embeds
+
+    found: dict[str, dict[str, str]] = {}
+    for one in reversed(extract_embeds(text)):
+        if one.ref is not None and one.start >= 0:
+            found.setdefault(one.ref_text, {"caption": one.caption.strip(), **one.query})
+            text = f"{text[:one.start]}{text[one.end:]}"
+    return dict(reversed(found.items())), text
+
+
+def _pictures_changed(then: Mapping[str, Mapping[str, str]], now: Mapping[str, Mapping[str, str]]) -> list[str]:
+    said = [f"it no longer shows {_line(one)}" for one in then if one not in now] + [f"it shows {_line(one)} too" for one in now if one not in then]
+    for one in then:
+        said += [f"the {key} of {_line(one)} {rest}" for key, rest in _fields_changed(then[one], now.get(one, then[one]))]
+    return said
+
+
+def _words_changed(called: str, was: str, is_now: str, in_words: Optional[Callable[[str], list[str]]]) -> list[str]:
     before, after = ((in_words or _words)(text) for text in (was, is_now))
     blocks = [op for op in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes() if op[0] != "equal"]
     if not blocks:

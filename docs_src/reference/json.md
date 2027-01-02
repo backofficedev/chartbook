@@ -682,7 +682,7 @@ answer["result"]["path"]
 | `tier` | any JSON | What the table is made of: 1 for a file to show, 2 for values, 3 for both |
 | `to_build` | a list of objects | Pipelines that have to be built and snapshotted before they can be pinned |
 | `to_snapshot` | true or false | Whether it was built and has no snapshot of it yet: `chartbook snapshot` in its folder makes one |
-| `to_type` | text | The command that records the review, with a place for the reviewer's name; null where a reviewer did not approve it, which is changed first |
+| `to_type` | text | The command that records the review, with a place for the reviewer's name; null where a reviewer did not approve it, which is changed first, and where a rule asks for a person, which `why` then says |
 | `todo` | a list of objects | The reviews left to give, in the order to give them |
 | `tool` | text | The verifier's name |
 | `trash` | an object | What `chartbook store gc` moved, and can put back |
@@ -715,7 +715,7 @@ answer["result"]["path"]
 | `via` | text | What leads to it |
 | `violations` | a list of objects | The rules in `[audit]` that are broken |
 | `warnings` | a list of texts | What is worth a look and is not wrong |
-| `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do |
+| `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit, its name where a chart prints it; and which files of a folder do |
 | `why` | text | Why the review is not current: what changed since, and what was what where the review or the store says |
 | `without_snapshot` | a list of objects | Pipelines of the old catalog with no snapshot in a store |
 | `worktrees` | a list of paths | The same folder in each git worktree of its repository that is trusted because it is; after `trust --forget`, those that are no longer |

@@ -57,6 +57,11 @@ export function yearOf(iso: string): number {
   return y ? Number(y[1]) : localDate(iso).getFullYear();
 }
 
+/** A run of `*` or `_` at an end of a word */
+const A_MARKER = /(?<![\p{L}\p{N}])[*_]+|[*_]+(?![\p{L}\p{N}])/gu;
+/** One alone between two words of a line marks nothing: 2 * 3 */
+const aloneIn = (s: string, at: number, run: string) => /[^\s*_][ \t]+$/.test(s.slice(Math.max(0, at - 20), at)) && /^[ \t]+[^\s*_]/.test(s.slice(at + run.length, at + run.length + 20));
+
 /**
  * Markdown's emphasis and code markers taken out, the words kept: `` `repo_rate` `` is repo_rate,
  * **bold** is bold, and an underscore or asterisk inside a word (fed_funds_rate, 2*3) stays.
@@ -65,7 +70,7 @@ export function withoutMarkers(s: string): string {
   // a code span's inside is as written (`__init__`, `**kwargs`); emphasis is taken out of the rest
   return s
     .split(/(`+[^`]*`+)/)
-    .map((part, i) => (i % 2 ? part.replace(/^`+|`+$/g, "") : part.replace(/(?<![\p{L}\p{N}])[*_]+|[*_]+(?![\p{L}\p{N}])/gu, "")))
+    .map((part, i) => (i % 2 ? part.replace(/^`+|`+$/g, "") : part.replace(A_MARKER, (run, at: number) => (aloneIn(part, at, run) ? run : ""))))
     .join("");
 }
 

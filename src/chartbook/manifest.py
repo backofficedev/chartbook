@@ -1983,7 +1983,7 @@ _ASSET_KEYS = (
     "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
     "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
     "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
-    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "y_scale", "shade", "pick", "value", "type", "caption", "sources_line", "shown_by",
+    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "y_scale", "shade", "pivot", "type", "caption", "sources_line", "shown_by",
 )
 
 
@@ -3083,7 +3083,7 @@ def _load_pipeline_manifest(raw_manifest):
         chart_manifest = manifest["charts"][chart_id]
         src = source_map.get(("charts", chart_id), base_dir / "chartbook.toml")
         try:
-            if textcharts.is_text(chart_manifest):
+            if textcharts.is_text(chart_manifest, chart_id):
                 textcharts.read_spec(chart_id, chart_manifest)
             for key in ("caption", "sources_line"):
                 textcharts.check_text(key, chart_manifest.get(key))
@@ -3189,7 +3189,7 @@ def expand_project_globs(
 
 #: Cache for :func:`read_merged_manifest_with_files`. Always re-expands include globs on disk
 #: before reusing a cached entry so ``chartbook docs build --watch`` sees newly created ``.toml`` files.
-_merged_manifest_cache: dict[tuple[Path, bool], tuple] = {}
+_merged_manifest_cache: dict[tuple[Path, bool, bool], tuple] = {}
 
 
 def _file_stamp(path: Path) -> tuple[str, int, int]:
@@ -3277,11 +3277,13 @@ def read_merged_manifest_with_files(
     Always re-expands ``[project] includes`` globs on disk before hitting the cache so
     ``chartbook docs build --watch`` sees newly created ``.toml`` files immediately.
     """
+    from chartbook.config import stored_version_build
     from chartbook.identity import read_version_file
 
     base = Path(base_dir).resolve()
     if stored_version is None:
         stored_version = bool(read_version_file(base))
+    reading_stored = stored_version_build()
     catalog_toml = base / "catalog.toml"
     if catalog_toml.is_file() and raw_root is None:
         return copy.deepcopy(_read_manifest_file(base)), {}, [], []
@@ -3297,7 +3299,7 @@ def read_merged_manifest_with_files(
     if raw_root is None and root_toml.is_file():
         st = root_toml.stat()
         root_stamp = (st.st_mtime_ns, st.st_size)
-        cache_key = (root_toml, stored_version)
+        cache_key = (root_toml, stored_version, reading_stored)
         cached = _merged_manifest_cache.get(cache_key)
         if cached is not None:
             c_root_stamp, c_patterns, c_extra_stamps, c_empty, c_review_stamps, c_merged, c_smap, c_files = cached
@@ -3446,7 +3448,7 @@ def read_merged_manifest_with_files(
     if root_stamp is not None:
         extra_stamps = tuple(_file_stamp(p) for p in matched_files)
         review_stamps = tuple(_file_stamp(p) for p in review_files)
-        _merged_manifest_cache[(root_toml, stored_version)] = (
+        _merged_manifest_cache[(root_toml, stored_version, reading_stored)] = (
             root_stamp,
             list(patterns),
             extra_stamps,
@@ -3866,12 +3868,15 @@ def validate_depends_on(
                     f"{where}: 'depends_on' must be a list of explicit asset references, e.g. "
                     f'depends_on = ["dataframe/treasury_rates"].'
                 )
+            data_ref = entry.get("data").strip() if isinstance(entry.get("data"), str) else None
+            shade_datas = [one.get("data").strip() for one in (entry.get("shade") if isinstance(entry.get("shade"), list) else ()) if isinstance(one, Mapping) and isinstance(one.get("data"), str)]
             refs = []
             for text in depends_on:
+                named_by = "data" if kind == "chart" and data_ref == text else "shade" if kind == "chart" and text in shade_datas else "depends_on"  # which textcharts.expand puts in it
                 try:
                     reference = parse_declared_ref(text, require_kind=not stored_version)
                 except ValueError as err:
-                    raise type(err)(f"{where}: depends_on: {err}") from None
+                    raise type(err)(f"{where}: {named_by}: {err}") from None
                 if reference.is_local:
                     if reference.kind == kind and reference.name == asset_name:
                         raise ValueError(
@@ -3881,7 +3886,6 @@ def validate_depends_on(
                         if stored_version:
                             continue  # e.g. a chart omitted by too_long in a historical snapshot
                         declared = ", ".join(sorted(declared_local.get(reference.kind, set()))) or "(none)"
-                        named_by = "data" if kind == "chart" and entry.get("data") == text else "depends_on"  # which textcharts.expand puts in it
                         raise ValueError(
                             f"{where}: {named_by} names {text!r}, which is not declared in "
                             f"[{KIND_TABLES[reference.kind]}] (declared: {declared})."
@@ -3896,12 +3900,12 @@ def validate_depends_on(
                         from chartbook.run import in_its_folder
 
                         raise ValueError(
-                            f"{where}: depends_on names {text!r}, but pipeline {reference.pipeline_id!r} "
+                            f"{where}: {named_by} names {text!r}, but pipeline {reference.pipeline_id!r} "
                             f"is not declared in [dependencies]. To declare it, and pin its newest snapshot:\n"
                             f"  chartbook add {_quoted(reference.pipeline_id)}{in_its_folder(Path(default_source).parent)}"
                         ) from None
                     except KeyError as err:
-                        raise ValueError(f"{where}: depends_on: {err.args[0]}") from None
+                        raise ValueError(f"{where}: {named_by}: {err.args[0]}") from None
                 refs.append(reference)
             entry["_depends_on"] = refs
 

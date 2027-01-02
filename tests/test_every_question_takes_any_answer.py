@@ -139,6 +139,75 @@ def test_any_answer_ends_well(at_a_terminal, state, line, asks):
     assert not wrong, "\n".join(wrong)
 
 
+#: And with them, the questions of ELSEWHERE that a line comes to at once
+ASKED_TOO = [
+    ("another's site", Line("docs build")),
+    ("as it is", Line("init", where="out")),
+]
+
+
+def _anothers_site(computer: Computer) -> None:
+    """A site's folder that an older ChartBook made: whose files are in it is not known."""
+    from chartbook.incremental import SITE_LIST
+
+    (computer.study / "docs" / SITE_LIST).unlink()
+
+
+@pytest.mark.parametrize("state, line", [*(one[:2] for one in ASKED), *ASKED_TOO], ids=lambda one: one if isinstance(one, str) else one.args)
+def test_nobody_is_asked_where_nobody_is(computer, monkeypatch, state, line):
+    """A program that runs `chartbook docs build` with an open pipe waited for ever, and every later build for that one. What stops says what to type, and that asks nothing."""
+    asked = []
+    for ask in ("confirm", "prompt"):
+        monkeypatch.setattr(click, ask, lambda text="", *_, **__: asked.append(text))
+    monkeypatch.setattr("cookiecutter.prompt.read_user_variable", lambda *_, **__: asked.append("cookiecutter"))
+    {**HERE, "another's site": _anothers_site}[state](computer)
+    ended = computer.run(line._replace(typed=""))
+    assert not asked and not ended.crash, f"`chartbook {line.args}` asks: {asked}\n{ended.crash}"
+    assert "at a terminal here to answer" in ended.said or line not in {one for _, one in ASKED_TOO}, ended.said
+    if "at a terminal here to answer" in ended.said:
+        named = re.search(r"To do it without a question:\n  chartbook (.+)", ended.said)
+        assert ended.code == 1 and named, ended.said
+        # As a shell hands it on: on Windows an address is printed in quotation marks
+        typed = named[1].replace('"', "").replace("path/to/catalog.toml", str(computer.user / ".chartbook" / "catalog.toml"))
+        again = computer.run(line._replace(args=typed, typed=""))
+        assert not asked and again.code == 0 and "at a terminal here" not in again.said, again.said
+
+
+def test_a_site_is_not_waited_for_on_an_open_pipe(computer):
+    """As an agent runs it: a pipe for the input that nobody writes to, and never closes."""
+    import os
+    import subprocess
+
+    _anothers_site(computer)
+    with subprocess.Popen(
+        [sys.executable, "-m", "chartbook.cli", "docs", "build"], cwd=computer.study, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        env={**os.environ, "CHARTBOOK_TRUST": "all"}, text=True, encoding="utf-8",
+    ) as running:
+        try:
+            assert running.wait(timeout=90) == 1
+            said = running.stdout.read()
+        finally:
+            running.kill()
+    assert "chartbook docs build -f" in said and "earlier version of ChartBook built" in said, said
+
+
+#: They are asked by who looked already whether a person is there
+ASKED_ALREADY = {"_ask": "what calls `_ask_to_trust_a_folder`", "_review_this": "review_add", "_verdict_typed": "review_add", "make": "_asked_which_stores"}
+
+
+def test_every_question_first_looks_whether_somebody_is_there():
+    """Each function that asks has the look in itself, or is in ASKED_ALREADY with who has it."""
+    without = set()
+    for file in CODE.rglob("*.py"):
+        for one in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if not isinstance(one, ast.FunctionDef) or one.name in {*HANDS_ON, *ASK_NOBODY}:
+                continue
+            calls = {getattr(call.func, "id", None) or getattr(call.func, "attr", None) for call in ast.walk(one) if isinstance(call, ast.Call)}
+            if calls & set(ASKS) and not calls & {"_can_ask", "_needs_an_answer"}:
+                without.add(one.name)
+    assert without == set(ASKED_ALREADY)
+
+
 def test_every_question_is_here_or_is_answered_elsewhere():
     here = {asks for _, _, asks in ASKED}
     assert _questions() == here | set(ELSEWHERE), "a question with no line in ASKED, or one that is gone"

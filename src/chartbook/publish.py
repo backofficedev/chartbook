@@ -2,6 +2,7 @@
 Copy publishable files to a publish directory.
 """
 
+import contextlib
 import json
 import re
 import os
@@ -10,11 +11,11 @@ import time
 import warnings
 from datetime import timezone
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 import tomli_w
 
-from chartbook import jsonfile
+from chartbook import jsonfile, looking
 from chartbook.manifest import (
     PUBLISHED_CODE_TIME,
     find_latest_code_change,
@@ -58,6 +59,37 @@ PUBLISH_MARK_TEXT = (
     "This folder was staged by `chartbook publish`. The next publish into it empties it first, "
     "so put nothing of your own here.\n"
 )
+
+#: What the staged charts that are drawn from another pipeline print of it, by chart: a staged folder has no
+#: chartbook.lock to read it from, and a review of the chart is of those words too
+PUBLISHED_WORDS = ".chartbook-words.json"
+
+
+def words_staged(folder: Union[str, Path], chart: Optional[str]) -> Optional[dict]:
+    """What a *chart* staged in *folder* prints of the pipeline it is drawn from (:func:`chartbook.textcharts.drawn_words`); None where no publish said it."""
+    try:
+        return jsonfile.loads((Path(folder) / PUBLISHED_WORDS).read_text(encoding="utf-8"))[chart]
+    except (OSError, ValueError, LookupError, TypeError):
+        return None
+
+
+def _stage_the_words(of: dict, publish_dir: Path, base_dir: Path) -> None:
+    """Write :data:`PUBLISHED_WORDS`, where the project, *of*, has a chart that prints words of another pipeline."""
+    from chartbook import hashing, textcharts
+
+    if not any(textcharts.is_text(entry, name) and ":" in str(entry.get("data")) for name, entry in (of.get("charts") or {}).items()):
+        (Path(publish_dir) / PUBLISHED_WORDS).unlink(missing_ok=True)
+        return
+    manifest = {**load_manifest(base_dir=publish_dir), "base_dir": base_dir}
+    words = {}
+    for name, entry in (manifest.get("charts") or {}).items():
+        if textcharts.is_text(entry, name) and ":" in str(entry.get("data")):
+            with contextlib.suppress(OSError):  # not known here either: a check of the project says so
+                words[name] = hashing.words_drawn(name, entry, manifest, base_dir)
+    if words:
+        (Path(publish_dir) / PUBLISHED_WORDS).write_text(jsonfile.dumps(words, indent=2) + "\n", encoding="utf-8", newline="\n")
+    else:
+        (Path(publish_dir) / PUBLISHED_WORDS).unlink(missing_ok=True)
 
 
 def _staged_before(target: Path, in_project: bool) -> bool:
@@ -569,7 +601,8 @@ def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -
         return []
     omitted = _omitted_local_assets(manifest)
     own_id = (manifest.get("project") or {}).get("id")
-    staged_manifest = load_manifest(base_dir=publish_dir)
+    # Its pins stay where they are: what a dependency declares is read from the project's own chartbook.lock, for both sides
+    staged_manifest = {**load_manifest(base_dir=publish_dir), "base_dir": base_dir}
 
     def staged_in_part(kind: str, name: str) -> bool:
         table = KIND_TABLES.get(kind)
@@ -578,7 +611,7 @@ def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -
         if not isinstance(there, dict) or not isinstance(here, dict):
             return False
         try:
-            return hashing.hash_asset_spec(kind, here, base_dir) != hashing.hash_asset_spec(kind, there, publish_dir)
+            return hashing.hash_asset_spec(kind, here, base_dir, name=name, manifest=manifest) != hashing.hash_asset_spec(kind, there, publish_dir, name=name, manifest=staged_manifest)
         except (OSError, ValueError):
             return True
 
@@ -754,11 +787,21 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
     ``verified_by`` (uncopied tests/proofs), omitted local ``depends_on`` edges, and
     loader-filled ``file://`` ``site_url`` values.
     """
+    from chartbook import textcharts
     from chartbook.manifest import _read_manifest_file
     from chartbook.refs import KIND_TABLES, parse_asset_ref
 
     manifest = load_manifest(base_dir=base_dir)
     omitted = _omitted_local_assets(manifest)
+
+    def _is_omitted_ref(text: object) -> bool:
+        if not isinstance(text, str) or not text.strip():
+            return False
+        try:
+            parsed = parse_asset_ref(text.strip(), require_kind=False)
+        except ValueError:
+            return False
+        return parsed.is_local and (parsed.kind, parsed.name) in omitted
 
     for section in KIND_TABLES.values():
         entries = manifest.get(section)
@@ -771,6 +814,20 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
             clean = dict(entry)
             clean.pop("verified_by", None)
             clean.pop("publish", None)
+            if section == "charts" and textcharts.is_text(entry, asset_id):
+                shade_refs = [one.get("data") for one in (clean.get("shade") if isinstance(clean.get("shade"), list) else ()) if isinstance(one, dict)]
+                if omitted and any(_is_omitted_ref(ref) for ref in (clean.get("data"), *shade_refs)):
+                    # Backing dataframe is unpublished: stage the already-rendered HTML/PDF as a static chart
+                    for key in textcharts.SPEC_KEYS:
+                        clean.pop(key, None)
+                    clean.pop("_text_chart", None)
+                else:
+                    # Keep the canonical text-chart declaration on disk (no loader-filled path/preview_path)
+                    html_p, pdf_p = textcharts.paths_of(asset_id)
+                    if clean.get("path") == html_p:
+                        clean.pop("path", None)
+                    if clean.get("preview_path") == pdf_p:
+                        clean.pop("preview_path", None)
             if degrade_links:
                 # A text in the manifest names no asset that is not staged (--allow-unpublished-links)
                 for field in ("description", "docs", "body"):
@@ -833,6 +890,7 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
         tomli_w.dump(manifest_for_toml, f)
 
 
+@looking.fetches()
 def publish_pipeline(
     publish_dir: Path,
     base_dir: Path,
@@ -901,6 +959,7 @@ def publish_pipeline(
     revise_published_chartbook_toml(publish_dir, base_dir=base_dir, degrade_links=allow_unpublished_links)
     if allow_unpublished_links:
         _degrade_staged_links(manifest, publish_dir)
+    _stage_the_words(manifest, publish_dir, Path(base_dir))
     # Last: which reviews hold of what is staged is known once it is as it will be
     left_out = _stage_filtered_reviews(manifest, Path(base_dir), publish_dir)
     _name_only_staged_reviews(publish_dir)

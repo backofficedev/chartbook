@@ -38,7 +38,9 @@ For example:
 
 ```console
 $ chartbook ls dataframes --json | jq -c '.result.dataframes[] | [.id, .description]'
-["backofficedev/us_macro_indicators:dataframe/fred","Basic economic time series from FRED including GDP, Unemployment Rate, CPI, and Federal Funds Rate."]
+["backofficedev/us_macro_indicators:dataframe/fred","GDP, real GDP, the unemployment rate, the CPI and the federal funds rate, from FRED."]
+["backofficedev/us_macro_indicators:dataframe/growth","Real GDP and the CPI as percent changes from a year earlier, with the Federal Reserve's inflation goal."]
+…
 ["backofficedev/us_treasury_curve:dataframe/fed_yield_curve","Zero-coupon Treasury yield curve from the Federal Reserve."]
 …
 
@@ -49,19 +51,20 @@ Zero-coupon Treasury yield curve from the Federal Reserve.
 
 - ID: backofficedev/us_treasury_curve:fed_yield_curve
 - Sources: Federal Reserve Board
+…
 - Tags: Yield Curve, Treasury
 - Rows: 16,841
 - Dates: 1961-06-14 to 2025-12-31, in column Date
-- Snapshot: 18b51f3, made 2026-12-28T10:50:03Z
+- Snapshot: 9825608, made 2027-01-02T06:52:41Z
 …
 
 ## Columns
 
-| Column | Type |
-|---|---|
-| SVENY01 | float64 |
+| Column | Type | Unit | Description |
+|---|---|---|---|
+| SVENY01 | float64 | pct | 1-year zero-coupon yield, continuously compounded |
 …
-| Date | datetime[us] |
+| Date | datetime[us] |  |  |
 ```
 
 Every command answers in JSON with `--json`, in one form: {doc}`../reference/json`.

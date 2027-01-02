@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 from chartbook.config import published_only_build
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
+from chartbook.textcharts import names_in
 
 PROJECT_FIELDS: list[str] = [
     "name",
@@ -141,6 +142,24 @@ def _value_is_missing(value: Any) -> bool:
     return False
 
 
+def lines_have_units(words: Any) -> bool:
+    """Whether each line of a chart written as text has a unit, by what the chart prints (:func:`chartbook.textcharts.drawn_words`): `units` would say it again."""
+    lines = words.get("lines") if isinstance(words, dict) else None
+    return isinstance(lines, dict) and bool(lines) and all(isinstance(one, dict) and one.get("unit") for one in lines.values())
+
+
+def _with_its_words(name: str, entry: dict, pipeline_manifest: dict, asked: Iterable[str]) -> dict:
+    """A chart's *entry* with what it prints, where `units` is asked for and the entry has none."""
+    from chartbook import hashing, textcharts
+
+    if "units" not in asked or not _value_is_missing(entry.get("units")) or not textcharts.is_text(entry, name):
+        return entry
+    try:
+        return {**entry, "drawn_words": hashing.words_drawn(name, entry, pipeline_manifest, None)}
+    except (OSError, ValueError):
+        return entry  # what another pipeline declares is not here to read
+
+
 def _collect_missing_fields(
     spec: dict[str, Any], required_fields: Iterable[str]
 ) -> list[str]:
@@ -158,6 +177,8 @@ def _collect_missing_fields(
             continue
         elif field == "depends_on" and isinstance(spec.get(field), list):
             continue  # an empty list is an answer: made from nothing
+        elif field == "units" and lines_have_units(spec.get("drawn_words")):
+            continue  # a chart written as text, whose axes say them
         elif field not in spec or _value_is_missing(spec[field]):
             missing.append(field)
     return missing
@@ -292,7 +313,9 @@ def build_diagnostics(
         # What [project] names as its code is the code of each of its assets
         required = {kind: [one for one in fields if one != "code" or kind == "project" or not project_meta.get("code")] for kind, fields in asked.items()}
 
-        pipeline_missing = _collect_missing_fields(project_meta, required["project"])
+        # (`chartbook run` draws the charts of one with no build script, which then needs none)
+        of_project = [one for one in required["project"] if one != "build" or not names_in(pipeline_manifest)]
+        pipeline_missing = _collect_missing_fields(project_meta, of_project)
         diagnostics.append(
             DiagnosticRow(
                 object_type="pipeline",
@@ -328,7 +351,7 @@ def build_diagnostics(
         for chart_id, chart_meta in sorted(charts.items()):
             if published_only and chart_meta.get("publish") is False:
                 continue
-            chart_missing = _collect_missing_fields(chart_meta, required["charts"])
+            chart_missing = _collect_missing_fields(_with_its_words(chart_id, chart_meta, pipeline_manifest, required["charts"]), required["charts"])
             diagnostics.append(
                 DiagnosticRow(
                     object_type="chart",

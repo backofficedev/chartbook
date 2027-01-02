@@ -179,15 +179,16 @@ def test_a_limit_of_what_has_none_fails_the_check(tmp_path):
     assert "chart 'slop' is not declared" in found
 
 
-def test_a_chart_pinned_for_its_results_alone_is_said_so():
+def test_a_chart_pinned_for_its_results_alone_is_said_so(tmp_path):
     from unittest import mock
 
     from chartbook import check
     from chartbook.refs import parse_asset_ref
 
+    (tmp_path / "chartbook.toml").write_text('[dependencies]\n"acme/rates" = { mode = "results" }\n', encoding="utf-8", newline="\n")
     with mock.patch.object(check, "_pinned_in_results_mode", return_value=True):
-        said = check._gone_from_the_pin(Path("."), "acme/rates", parse_asset_ref("acme/rates:chart/slope"), set())
-    assert 'pinned with mode = "results", for its claims and tables alone, and chart/slope is neither' in said
+        said = check._gone_from_the_pin(tmp_path, "acme/rates", parse_asset_ref("acme/rates:chart/slope"), set())
+    assert 'with mode = "results", for its claims and tables alone, and chart/slope is neither' in said
 
 
 # --- what is drawn ---------------------------------------------------------------------------
@@ -270,6 +271,7 @@ def test_numbers_along_the_axis_have_limits_and_names_have_none():
 def test_limits_in_words():
     assert shown.in_words({"x_range": "2024-01..2024-12"}) == "2024-01 to 2024-12"
     assert shown.in_words({"y2_range": "..5", "x_range": "2024..", "y_range": "-1..1"}) == "from 2024, vertical axis -1 to 1, right axis to 5"
+    assert shown.in_words({"x_range": "1900..2000", "y_range": "5000..30000.5", "y2_range": "-1200..0.12345"}) == "1900 to 2000, vertical axis 5,000 to 30,000.5, right axis -1,200 to 0.12345"
 
 
 @pytest.mark.parametrize("framework", ["react", "sphinx"])

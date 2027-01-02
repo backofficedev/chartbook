@@ -8,7 +8,7 @@ each command that the message names:
 - says the folder, if it works on a project and the message was given for one in another folder;
 - says the store, if it works on one and there are several: one that takes no folder is typed as it is named, and is not answered with
   "Select a store", with itself, or with itself and more words;
-- is not the command that was just refused.
+- is not the command that was just typed, refused or not: it says the same again.
 
 One that is alone on its line is typed (:func:`_where_it_leads`): it does what it was said to be for, or is refused with another that does,
 and so on, and never back to one that was typed before. What is said to show something has something to show.
@@ -51,6 +51,25 @@ def _edited(computer: Computer) -> None:
 
 def _store_away(computer: Computer) -> None:
     remove_tree(computer.team)
+
+
+def _a_pin_no_store_has(computer: Computer) -> None:
+    """acme/study rests on, links to and draws a dataframe and a chart of acme/up, whose pinned snapshot is in no store of this computer."""
+    _with(computer.up / "chartbook.toml", "[project]", "[charts.seen]\nname = \"Seen\"\ndata = \"dataframe/returns\"\nx = \"day\"\ny = [\"ret\"]\n\n[project]")
+    computer.commit(computer.up)
+    _typed(computer, "up", "run --remake", "snapshot --as-is --store team")
+    manifest = computer.study / "chartbook.toml"
+    _with(manifest, 'body = "The slope is', 'body = "As [theirs](cb:acme/up:chart/seen) shows, the slope is')
+    _with(manifest, 'data_path = "claims/slope.toml"', 'data_path = "claims/slope.toml"\ndepends_on = ["acme/up:chart/seen", "dataframe/copy"]')
+    with open(manifest, "a", encoding="utf-8", newline="\n") as file:
+        file.write('[charts.ours]\nname = "Ours"\ndata = "acme/up:dataframe/returns"\nx = "day"\ny = ["ret"]\n')
+    _typed(computer, "study", "lock inputs --update", "run")
+    computer.commit(computer.study)
+    _typed(computer, "study", "run")
+    for held in computer.stores.values():  # each store is there, with nothing in it
+        for one in held.iterdir() if held.is_dir() else ():
+            if one.is_dir():
+                remove_tree(one)
 
 
 def _no_catalog(computer: Computer) -> None:
@@ -180,6 +199,7 @@ STATES = {
     "no lockfile": _no_lockfile,
     "edited": _edited,
     "a store away": _store_away,
+    "a pin that no store has": _a_pin_no_store_has,
     "no catalog": _no_catalog,
     "a store of ChartBook 0.5": _older_store,
     "not trusted": _not_trusted,
@@ -277,6 +297,8 @@ def _refused_for_a_word(computer: Computer, line: Line, typed: str) -> str:
     ended = computer.run(Line(shlex.join(words), where=line.where))
     if ended.crash:
         return f"ends in a traceback: {ended.crash}"
+    if "Nobody is at a terminal here to answer." in ended.said:
+        return ""  # a person is asked there, and a program is told what to type
     if ended.code and ("Select a store" in ended.said or any(f"{other} ".startswith(typed + " ") for other, _ in named(ended.said))):
         return f"is refused for a word that it could have been named with: {ended.said.strip()[-400:]}"
     return ""
@@ -359,8 +381,8 @@ def test_what_a_message_says_to_type_is_right(computer, state):
         commands = [] if ended.said.startswith("Usage:") else named(ended.said)
         for typed, around in commands:
             problem = _wrong_as_named(typed, around, line.where == "out")
-            if not problem and ended.code and shlex.split(typed)[1:] == line.args.split():
-                problem = "is the command that was just refused"
+            if not problem and shlex.split(typed)[1:] == line.args.split():
+                problem = "is the command that was just typed"
             if not problem and typed not in tried:
                 tried.add(typed)
                 problem = _refused_for_a_word(computer, line, typed)

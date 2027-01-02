@@ -444,11 +444,13 @@ y = ["dgs10", "dgs2"]
 - `x` is the dataframe's `date_col` unless written. It holds dates or numbers; bars stand over names too.
 - `y` is a list of columns of one unit, or a row each: `y.two = { column = "dgs2", label = "2-year" }`.
   A row may be a formula: `y.slope = "dgs10 - dgs2"`, or `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
+  A name with a space, a sign or a digit at its start goes by a short one in it (SKILL.md, Charts).
 - `y2` takes the same, and is read on a second axis, on the right. `y` and `y2` have at most 8 lines together.
-  Methods change a series, by the calendar: `"cpi.pct_change('1y')"`, `"gdp.log()"`, `"dgs10.rolling_mean('3mo')"` (SKILL.md, "Charts").
 - `type = "bar"` draws `y` as bars. `y2` is always lines.
-- `y_scale = "log"` is a log axis, for lines with no `y2`. `shade = "usrec"` greys where that column is 1.
-- `pick.italy = { country = "Italy" }` and `value = "spread"` take lines out of a table with a row per country or firm.
+- `y_scale = "log"` draws a log vertical axis (lines only, no `y2`, refuses values `<= 0`).
+- `pivot = { on = "country", values = "spread" }` reshapes a single-key long table wide before drawing.
+- `shade = [...]` draws explicit vertical (`x`), horizontal (`y`), or `(start, end)` dataframe bands (at most 2 entries).
+  A time of day has a zone (`2026-01-05T09:30:00-05:00`) where the chart's dates have one, and none where they have none.
 - `sources_line = "..."` replaces the line of sources.
 
 **A claim that shows a chart, with limits of its own:**
@@ -460,7 +462,7 @@ shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
 ```
 
 `shown_by` adds the chart to the end of the claim's text. It takes `y_range = [-1, 1]`, `y2_range` and
-`caption` too, and a plain name for a chart or a table that is shown whole: `shown_by = ["chart/yields"]`.
+`caption` (in place of the chart's title) too, and a plain name for a chart or a table that is shown whole: `shown_by = ["chart/yields"]`.
 
 ### Notebooks
 
@@ -495,7 +497,10 @@ path = "_output/my_notebook.ipynb"
 | `last_legal_clearance_date` | Legal review date |
 | `last_cleared_by` | Approver name |
 | `publications` | List of previous uses |
-| `path` | Path to the HTML chart file |
+| `path` | Path to the HTML chart file (none for a chart written as text, nor a `preview_path`) |
+| `preview_path` | A picture of it that LaTeX reads: `.pdf`, `.png`, `.eps` or `.jpg` |
+| `caption` | The note under the chart, printed as `Note: ...` |
+| `sources_line` | The whole line of sources, in place of the one that ChartBook writes |
 | `keep` | `true` keeps every version of it in the store; `chartbook restore` puts it back (the only value; leave it out otherwise) |
 | `excel_path` | Path to Excel file |
 | `docs_path` | Path to documentation file (mutually exclusive with `docs`) |

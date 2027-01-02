@@ -161,6 +161,7 @@ def _init(*args):
 
 
 class TestPlainInit:
+    @pytest.mark.usefixtures("a_person_types")
     def test_only_renders(self, tools):
         result = _init()
         assert result.exit_code == 0, result.output
@@ -178,6 +179,7 @@ class TestPlainInit:
         # ...and it is the one this ChartBook, run from its source, renders
         assert scaffold.find_template() == template.resolve()
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_with_no_commit_known_it_says_how_to_link_the_project_later(self, tools):
         """A .cruft.json naming no commit is up to date for `cruft check`, and `cruft update` does nothing."""
         tools.commit = None
@@ -199,6 +201,7 @@ class TestPlainInit:
         ]
         assert json.loads(words[9]) == {"project_name": "Rates' Study", "project_slug": "my_data_science_project"}
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_commit_on_no_remote_branch_is_said(self, tools):
         tools.pushed = False
         result = _init()
@@ -208,6 +211,7 @@ class TestPlainInit:
             f"Note: the template's commit {COMMIT[:7]} may not be on GitHub yet, where `cruft update` looks for it." in said
         )
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_folder_that_is_there_already_is_said_as_that(self, tools):
         (tools.cwd / tools.project_name).mkdir()
         result = _init()
@@ -223,6 +227,7 @@ class TestPlainInit:
         assert [c for c in tools.commands("git") if c[:2] != ["git", "-C"]] == []
         assert tools.commands("gh") == []
 
+    @pytest.mark.usefixtures("a_person_types")
     @pytest.mark.parametrize("flags", [(), ("--git",)])
     def test_a_refused_folder_name_is_said_again_last(self, tools, flags):
         """The template's own message is above cookiecutter's (cruft's traceback was about 118 lines)."""
@@ -246,6 +251,7 @@ class TestPlainInit:
 
 
 class TestGit:
+    @pytest.mark.usefixtures("a_person_types")
     def test_inits_and_commits_in_the_new_project(self, tools):
         result = _init("--git")
         assert result.exit_code == 0, result.output
@@ -259,16 +265,19 @@ class TestGit:
         assert f"Initialized a git repository in {tools.project}" in result.output
         assert tools.commands("gh") == []
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_first_branch_is_main_unless_the_user_configured_one(self, tools):
         _init("--git")
         assert tools.ran("git", "init", "--initial-branch=main")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_configured_default_branch_is_respected(self, tools):
         tools.configured_branch = "trunk"
         _init("--git")
         inits = [c for c in tools.commands("git") if c[1] == "init"]
         assert inits == [["git", "init"]]
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_old_git_without_the_branch_option_still_works(self, tools):
         tools.failing[("git", "init", "--initial-branch=main")] = "unknown option"
         result = _init("--git")
@@ -276,6 +285,7 @@ class TestGit:
         assert ["git", "init"] in tools.commands("git")
         assert tools.ran("git", "commit")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_git_is_set_up_in_the_project_rendered(self, tools):
         """The directory is named by an answer at the prompt; rendering says which it is."""
         tools.project_name = "whatever_the_user_typed"
@@ -290,10 +300,12 @@ class TestGit:
         git_dirs = {cwd for c, cwd in tools.calls if c[:2] == ["git", "init"]}
         assert git_dirs == {tools.cwd / "whatever_the_user_typed"}
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_checks_git_before_rendering(self, tools):
         _init("--git")
         assert tools.index_of("git", "var", "GIT_AUTHOR_IDENT") < tools.index_of("render")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_without_git_installed_nothing_is_created(self, tools):
         tools.installed = {"gh"}
         result = _init("--git")
@@ -303,6 +315,7 @@ class TestGit:
         assert not tools.ran("render")
         assert list(tools.cwd.iterdir()) == []
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_without_a_git_identity_nothing_is_created(self, tools):
         tools.failing[("git", "var")] = "fatal: unable to auto-detect email address"
         result = _init("--git")
@@ -317,6 +330,7 @@ class TestGit:
         assert result.exit_code == 1
         assert not tools.ran("git", "init")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_commit_failure_says_how_to_finish(self, tools):
         tools.failing[("git", "commit")] = "pre-commit hook failed"
         result = _init("--github")
@@ -327,6 +341,7 @@ class TestGit:
         assert tools.project.is_dir()
         assert not tools.ran("gh", "repo", "create")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_nesting_inside_another_repository_is_noted(self, tools):
         tools.outer_repo = "/home/me/coursework"
         result = _init("--git")
@@ -336,6 +351,7 @@ class TestGit:
 
 
 class TestGitHub:
+    @pytest.mark.usefixtures("a_person_types")
     def test_creates_private_repository_and_pushes(self, tools):
         result = _init("--github")
         assert result.exit_code == 0, result.output
@@ -351,6 +367,7 @@ class TestGitHub:
         # Only the address; not git's chatter about the push
         assert "set up to track" not in result.output
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_implies_git_and_pushes_after_the_commit(self, tools):
         _init("--github")
         assert (
@@ -360,6 +377,7 @@ class TestGitHub:
             < tools.index_of("gh", "repo", "create")
         )
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_public(self, tools):
         result = _init("--github", "--public")
         assert result.exit_code == 0, result.output
@@ -367,22 +385,26 @@ class TestGitHub:
         assert "--public" in create and "--private" not in create
         assert "Created a public GitHub repository" in result.output
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_explicit_private(self, tools):
         _init("--github", "--private")
         create = tools.calls[tools.index_of("gh", "repo", "create")][0]
         assert "--private" in create and "--public" not in create
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_uses_the_existing_gh_login(self, tools):
         _init("--github")
         assert tools.ran("gh", "auth", "status", "--hostname", "github.com")
         assert not tools.ran("gh", "auth", "login")
         assert tools.index_of("gh", "auth", "status") < tools.index_of("render")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_respects_gh_host(self, tools, monkeypatch):
         monkeypatch.setenv("GH_HOST", "github.example.edu")
         _init("--github")
         assert tools.ran("gh", "auth", "status", "--hostname", "github.example.edu")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_without_gh_installed_nothing_is_created(self, tools):
         tools.installed = {"git"}
         result = _init("--github")
@@ -394,6 +416,7 @@ class TestGitHub:
         assert not tools.ran("git", "init")
         assert list(tools.cwd.iterdir()) == []
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_without_gh_login_nothing_is_created(self, tools):
         tools.failing[("gh", "auth", "status")] = "You are not logged into any hosts"
         result = _init("--github")
@@ -404,6 +427,7 @@ class TestGitHub:
         assert not tools.ran("gh", "repo", "create")
         assert list(tools.cwd.iterdir()) == []
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_repo_creation_failure_keeps_the_commit_and_says_how_to_finish(self, tools):
         tools.failing[("gh", "repo", "create")] = "Name already exists on this account"
         result = _init("--github")
@@ -416,6 +440,7 @@ class TestGitHub:
         )
         assert tools.ran("git", "commit")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_scope_resolves_from_the_new_remote(self, tools):
         """After --github the remote exists, so the pipeline ID is scoped."""
         tools.project_name = "my_pipeline"
@@ -426,6 +451,7 @@ class TestGitHub:
         clear_git_remote_cache()
         assert load_manifest(tools.project)["project"]["id"] == "octo/my_pipeline"
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_without_github_the_id_stays_bare(self, tools):
         tools.project_name = "my_pipeline"
         result = _init("--git")
@@ -611,6 +637,7 @@ class TestTheTemplateThatCameWithIt:
         with pytest.raises(scaffold.ScaffoldError):
             scaffold.template_commit(package)
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_init_renders_it_with_no_network(self, tmp_path, monkeypatch):
         """Pressing Enter at every question: the template is read from this package, and nothing is cloned."""
         import json
@@ -935,6 +962,7 @@ class TestWhoseProjectItIs:
                 assert "Your Name" not in text and "your.email@" not in text, path
         return said.output, tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8")), tomli.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
 
+    @pytest.mark.usefixtures("a_person_types")
     @needs_git
     def test_git_says_it_and_enter_keeps_it(self):
         self._git_knows("Zoë O'Neil", "zoe@example.org")
@@ -950,6 +978,7 @@ class TestWhoseProjectItIs:
         _, manifest, pyproject = self._made(*words)
         assert manifest["project"]["maintainer"] == "Zoë O'Neil" and pyproject["project"]["authors"] == [{"name": "Zoë O'Neil", "email": "zoe@example.org"}]
 
+    @pytest.mark.usefixtures("a_person_types")
     @pytest.mark.parametrize("words", [(), ("--name", "Rates")])
     def test_where_git_says_nothing_it_is_left_out_and_nothing_complains(self, monkeypatch, words):
         said, manifest, pyproject = self._made(*words, typed="" if words else "\n" * 30)
@@ -963,6 +992,7 @@ class TestWhoseProjectItIs:
         assert "chartbook.toml: OK" in checked.output
         assert "3 recommended fields are empty, which is no problem:\n  [project]   maintainer, contributors, repo_url\n" in checked.output
 
+    @pytest.mark.usefixtures("a_person_types")
     @needs_git
     def test_what_is_typed_comes_before_what_git_says(self):
         self._git_knows("Zoë O'Neil", "zoe@example.org")

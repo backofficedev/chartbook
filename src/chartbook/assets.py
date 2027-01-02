@@ -63,6 +63,7 @@ import warnings
 from pathlib import Path
 from typing import Optional, Sequence, Union
 
+from chartbook import chartwords
 from chartbook.refs import (
     DEFAULT_KIND,
     KINDS,
@@ -138,7 +139,13 @@ def _say_newer_rows(asset: AssetRef, location) -> None:
         return
     _said_newer.add(said)
     if location.as_of:
-        through = f"after {location.as_of}, the last date chartbook.lock pins"
+        from chartbook.rowhash import Table, stamp_said
+
+        try:
+            dates = Table.at(location).schema().get(location.date_col) if "T" in location.as_of else None
+        except Exception:  # noqa: BLE001 - a file that cannot be read now: its zone is not said
+            dates = None
+        through = f"after {stamp_said(location.as_of, dates)}, the last date chartbook.lock pins"
         yours = f"keeps the rows up to data.as_of({str(asset)!r})"
     else:
         # A pin of rows with no date alone: it has no last date, and data.as_of() gives None
@@ -958,7 +965,7 @@ def get_docs_page(
     then comes its write-up. A dataframe's has its sources, providers and
     license too, how it is pulled, its rows and the span of its dates, and
     a table of its columns and their types; a claim's its statement and its
-    values; a notebook's the path of its file, as it has no write-up::
+    values; a chart's that is written as text its dataframe, and its lines with their columns or formulas and units; a notebook's the path of its file, as it has no write-up::
 
         print(assets.get_docs_page("yield_curve", "dataframe/repo_public"))
 
@@ -1070,7 +1077,8 @@ def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] =
         lines += [line(record["description"]), ""]
     facts = [
         ("ID", line(record.get("id"))),
-        ("Sources", listed(record.get("sources"))),
+        *_drawn_of(record, line),
+        ("Sources", listed(record.get("sources")) or line(record.get("sources_line")).removeprefix("Sources: ")),
         ("Providers", listed(record.get("providers"))),
         ("Provider links", listed(record.get("provider_links"))),
         ("License", line(record.get("license"))),
@@ -1100,6 +1108,7 @@ def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] =
             write_up = rest
         if write_up.strip():
             lines += [write_up.strip(), ""]
+    lines += _lines_drawn(record)
     columns = record.get("columns") if isinstance(record.get("columns"), list) else []
     columns = [c for c in columns if isinstance(c, dict) and line(c.get("name"))]
     if columns:
@@ -1121,6 +1130,34 @@ def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] =
     if reviews:
         lines += [*([""] if lines[-1] else []), "## Reviews", "", *(_review_said(one, line) for one in reviews)]
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _drawn_of(record: dict, line) -> list[tuple[str, str]]:
+    """Of a chart written as text, the facts of what it is drawn from: its dataframe, and the columns of a long one that make its lines; its shading."""
+    if not line(record.get("drawn_from")):
+        return []
+    pivot = record["pivot"] if isinstance(record.get("pivot"), dict) else {}
+    return [
+        ("Drawn from", line(record["drawn_from"])),
+        ("A line for each", f"{line(pivot.get('on'))} named below, of the numbers in {line(pivot.get('values'))}" if pivot else ""),
+        ("Scale", "logarithmic" if record.get("y_scale") == "log" else ""),
+        ("Shaded", line(chartwords.shaded_said(record))),
+    ]
+
+
+def _lines_drawn(record: dict) -> list[str]:
+    """Of a chart written as text, a table of its lines: what each is called, the column or the formula it draws, and its unit."""
+    words = record.get("drawn_words") if isinstance(record.get("drawn_words"), dict) else {}
+    called = words.get("lines") if isinstance(words.get("lines"), dict) else {}
+    found = []
+    for axis, side in (("y", "left"), ("y2", "right")) if isinstance(record.get("drawn_from"), str) else ():
+        for one in chartwords.lines_of({axis: record.get(axis)}):
+            key = one["key"]
+            about = called.get(key) if isinstance(called.get(key), dict) else {}
+            cells = (key, about.get("name") or one.get("label") or "", one.get("formula") or one["column"], about.get("unit") or "", *([side] if "y2" in record else []))
+            found.append(f"| {' | '.join(map(_cell, cells))} |")
+    heads = ["Line", "Name", "Column or formula", "Unit", *(["Axis"] if "y2" in record else [])]
+    return ["## Lines", "", f"| {' | '.join(heads)} |", "|" + "---|" * len(heads), *found, ""] if found else []
 
 
 def claim_lines(body, values) -> list:

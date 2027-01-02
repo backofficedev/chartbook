@@ -1,12 +1,13 @@
 import { isGone } from "../gone";
 import { counted, dotted, upstreamWords } from "../text";
-import { yearTicks } from "../coverage";
+import { labelShift, yearsWithRoom, yearTicks } from "../coverage";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ago, byId, changedIn, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
 import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, lineageColumns } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
+import { fit } from "../paper";
 import { advancedSearch } from "../search";
 import { assetChangeWords, changeWordsGrown, grownWords, notNamed, severalStores } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
@@ -144,12 +145,23 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
   const [all, setAll] = useState(false);
   const LIMIT = 14;
   const shown = all ? cov.columns : cov.columns.slice(0, LIMIT);
-  const ticks = useMemo(() => yearTicks(cov.from, cov.to), [cov.from, cov.to]);
+  const axis = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(600);
+  useLayoutEffect(() => {
+    const node = axis.current;
+    if (!node) return;
+    const measure = () => node.clientWidth && setWidth(node.clientWidth);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, []);
+  const ticks = useMemo(() => yearsWithRoom(yearTicks(cov.from, cov.to), width), [cov.from, cov.to, width]);
   return (
     <div>
       <div className="space-y-[3px]">
         {shown.map((c) => (
-          <div key={c.name} className="group grid grid-cols-[minmax(90px,200px)_1fr] items-center gap-3" onMouseEnter={() => setHover(c.name)} onMouseLeave={() => setHover(null)}>
+          <div key={c.name} className="group grid grid-cols-[minmax(90px,120px)_1fr] items-center gap-3 sm:grid-cols-[minmax(90px,200px)_1fr]" onMouseEnter={() => setHover(c.name)} onMouseLeave={() => setHover(null)}>
             <div className={cx("truncate font-mono text-[11.5px]", hover === c.name ? "text-ink" : "text-ink-3")}>{c.name}</div>
             <div className="relative h-[14px] rounded-[3px] bg-surface-2">
               {c.start != null && (
@@ -171,7 +183,7 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
           </div>
         ))}
       </div>
-      <div className="mt-2 grid grid-cols-[minmax(90px,200px)_1fr] gap-3">
+      <div className="mt-2 grid grid-cols-[minmax(90px,120px)_1fr] gap-3 sm:grid-cols-[minmax(90px,200px)_1fr]">
         <div>
           {cov.columns.length > LIMIT && (
             <button onClick={() => setAll(!all)} className="text-[12px] font-medium text-accent-ink hover:underline">
@@ -180,11 +192,11 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
           )}
         </div>
         {/* each year under its 1 January; one at either end of the bars is written inside them, never past the card's edge */}
-        <div className="tnum relative h-6 text-[11px] text-ink-3">
-          {ticks.map((t, i) => (
-            <span key={t.year} className={cx("absolute top-0", ticks.length > 5 && i % 2 !== 0 && "max-xl:hidden")} style={{ left: `${t.at * 100}%` }}>
+        <div ref={axis} data-years className="tnum relative h-6 text-[11px] text-ink-3">
+          {ticks.map((t) => (
+            <span key={t.year} className="absolute top-0" style={{ left: `${t.at * 100}%` }}>
               <span aria-hidden className="absolute left-0 top-0 h-1.5 w-px bg-line-strong" />
-              <span className="absolute top-2" style={{ left: 0, transform: `translateX(${t.at < 0.04 ? "0" : t.at > 0.96 ? "-100%" : "-50%"})` }}>
+              <span className="absolute top-2" style={{ left: 0, transform: `translateX(${-100 * labelShift(t.at)}%)` }}>
                 {t.year}
               </span>
             </span>
@@ -796,7 +808,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
       </div>
 
       <div ref={wrap} className="cb-lineage overflow-x-auto scrollbar-thin">
-        <div className="relative" style={{ width: canvasW, height: H + 72 }}>
+        <div className="relative" style={{ width: canvasW, height: H + 72, "--fit": fit(canvasW) } as CSSProperties}>
           <svg className="absolute inset-0" width={canvasW} height={H} aria-hidden>
             {edges.map(([a, b]) => {
               const p = at.get(a);

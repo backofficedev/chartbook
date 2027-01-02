@@ -46,6 +46,11 @@ build, so no rebuild gives its bytes again. An asset that is not in the
 lockfile is still read from the snapshot the lockfile names
 (:func:`chartbook.resolve.resolve`).
 
+The pin of a dataframe that a chart written as text is drawn from has,
+besides, what its series are called and are in (``called``), since the
+chart prints them: a review of the chart holds, or not, with none of the
+dependency's data on the computer (:func:`_with_what_charts_print`).
+
 An asset the other pipeline declares and has not built is recorded without
 a ``content_hash``. It is not pinned, and asking for it will fail.
 
@@ -113,7 +118,7 @@ from chartbook.manifest import (
     with_normal_paths,
     with_requires_chartbook,
 )
-from chartbook.refs import KIND_TABLES, AssetRef
+from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.replacing import replace_when_let, rewrite_when_let
 from chartbook.resolve import MANIFEST_NAME, _same_directory, declared_files, locate_pipeline
 from chartbook.snapshot import asset_record as _asset_record
@@ -1250,7 +1255,7 @@ def _raise_the_floor(manifest_file: Path, text: str, was: str, now: str, write: 
     return floor
 
 
-def _with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, str]]:
+def with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, str]]:
     """As :func:`floor_of`, of a manifest with no ``requires_chartbook``: its text, nothing, and what it is to say; None where it has one or cannot be read."""
     try:
         with open(manifest_file, encoding="utf-8", newline="") as f:
@@ -1264,7 +1269,7 @@ def _with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, 
 def raise_the_floor_to(project_dir: Union[str, Path], since: str) -> Optional[Floor]:
     """Have a manifest ask for *since* or later, where it admits an earlier ChartBook: for what else than a lockfile such a one cannot read. One that says nothing of versions is given the line."""
     manifest_file = Path(project_dir) / MANIFEST_NAME
-    found = floor_of(manifest_file, since) or _with_no_floor(manifest_file, since)
+    found = floor_of(manifest_file, since) or with_no_floor(manifest_file, since)
     return None if found is None else _raise_the_floor(manifest_file, *found, write=True)
 
 
@@ -1440,6 +1445,36 @@ def rows_not_hashed_now(after: Lock, before: Lock) -> list[tuple[str, str]]:
         if isinstance(record.get("not_hashed"), str) and "rows" not in had and "not_hashed" not in had:
             found.append((asset_id, record["not_hashed"]))
     return sorted(found)
+
+
+def called_otherwise(after: Lock, before: Lock, units_said: Mapping[str, str]) -> dict:
+    """What a chart written as text now prints otherwise of each dataframe it is drawn from, in a few words, by asset ID: ``the name of 'ten' was '10-year' and is '10y'``.
+
+    The pin holds these words (``called``, :func:`_with_what_charts_print`), and no hash of the data says that one changed.
+
+    :param units_said: The dataframes of which a changed unit is said already (:attr:`PinReport.units_said`).
+    """
+    from chartbook.identity import plain_line
+
+    def words(called: Mapping) -> dict:
+        series = {key: {"column": key, **one} for key, one in (called.get("series") or {}).items() if isinstance(one, Mapping)}
+        return {("date_col", None): called.get("date_col"), **{(word, key): one.get(word) for key, one in series.items() for word in ("name", "unit", "column")}}
+
+    found = {}
+    for asset_id, record in after.assets.items():
+        was, now = ((one or {}).get("called") for one in (before.assets.get(asset_id), record))
+        if not isinstance(was, Mapping) or not isinstance(now, Mapping) or was == now:
+            continue
+        then, since = words(was), words(now)
+        told = []
+        for what_of, key in dict.fromkeys([*since, *then]):
+            old, new = (of.get((what_of, key), key if what_of == "column" else None) for of in (then, since))
+            if old != new and not (what_of == "unit" and asset_id in units_said):
+                what = "its date_col" if key is None else f"the {what_of} of {plain_line(key, 60)!r}"
+                told.append(f"{what} " + " and ".join([f"was {plain_line(old, 60)!r}" if old else "was not given", f"is {plain_line(new, 60)!r}" if new else "is not given"]))
+        if told:
+            found[asset_id] = "; ".join(told[:5]) + (f"; and {len(told) - 5} more" if len(told) > 5 else "")
+    return found
 
 
 def rows_now_said(now: list) -> str:
@@ -1744,6 +1779,9 @@ class PinReport:
         units_said: For each dataframe of a dependency that moved, the
             columns whose declared unit is another than in the snapshot it
             was pinned to, by asset ID (:func:`chartbook.snapshot.units_changed`).
+        called_said: For each dataframe that a chart written as text is
+            drawn from, by asset ID, what the chart now prints of it
+            otherwise (:func:`called_otherwise`).
         floor: What was done about a manifest whose ``requires_chartbook``
             admitted a ChartBook that cannot read this lockfile
             (:func:`see_to_the_floor`); None where there was nothing to do.
@@ -1801,6 +1839,7 @@ class PinReport:
     rows_said: dict = field(default_factory=dict)
     files_said: dict = field(default_factory=dict)
     units_said: dict = field(default_factory=dict)
+    called_said: dict = field(default_factory=dict)
     floor: Optional["Floor"] = None
     without_rows: list = field(default_factory=list)
     rows_now: list = field(default_factory=list)
@@ -2663,6 +2702,43 @@ def _stays_as_pinned_from_a_store(entry: dict, was: Optional[dict], had: dict, l
     )
 
 
+def _with_what_charts_print(project_dir: Path, dependencies: dict, before: Lock, after: Lock) -> None:
+    """Give the pin of each dataframe that a chart written as text is drawn from what the chart prints of it, as ``called`` (:func:`chartbook.sourcing.called_in`), and take it from any other.
+
+    Of a pin that has not moved it stays as it is. What cannot be read here is left out, and a check then says so.
+    """
+    from chartbook import code, sourcing, textcharts
+    from chartbook.manifest import read_merged_manifest
+
+    drawn: dict[str, set] = {}
+    for name, chart in (read_merged_manifest(project_dir)[0].get("charts") or {}).items():
+        if textcharts.is_text(chart, name) and isinstance(chart.get("data"), str):
+            with contextlib.suppress(ValueError, KeyError):
+                ref = parse_asset_ref(chart["data"].strip(), require_kind=True)
+                if not ref.is_local and ref.kind == "dataframe":
+                    drawn.setdefault(locate_pipeline(ref.pipeline_id, dependencies=dependencies).id, set()).add(ref.name)
+
+    def version(entry: Mapping) -> tuple:
+        return (entry.get("location") or {}).get("commit"), entry.get("snapshot")
+
+    as_it_was = {entry["id"]: version(entry) for entry in before.dependencies}
+    for entry in after.dependencies:
+        key = entry["id"]
+        for asset_id, record in after.assets_of(key).items():
+            ref = record.get("ref") or {}
+            reads = ref.get("kind") == "dataframe" and not ref.get("rev") and ref.get("name") in drawn.get(key, ())
+            was = (before.assets.get(asset_id) or {}).get("called")
+            kept = {field: one for field, one in record.items() if field != "called"}
+            if reads and not (was is not None and as_it_was.get(key) == version(entry)):
+                was = None
+                with contextlib.suppress(sourcing.NotKnownError, OSError, ValueError, KeyError, StoreError, LockError):
+                    records = sourcing._at_its_pin(entry, locate_pipeline(key, dependencies=dependencies), project_dir)
+                    was = sourcing.called_in(sourcing._entry_among(records, AssetRef(kind="dataframe", name=ref["name"]).in_pipeline(key)))
+            if reads and was is not None:
+                code._before_its_content(kept, "called", was)
+            after.assets[asset_id] = kept
+
+
 def needs_its_repository(key: str, entry: dict, locked: Optional[Lock]) -> bool:
     """Whether pinning a ``git`` dependency asks its repository for anything: not where its pins are a snapshot's, and stay."""
     listed = _dependency_entry(key, entry)
@@ -2927,7 +3003,7 @@ def _sync_body(
         elif kept_as_it_is:
             records = dict(had)
             if _declared_elsewhere(was, listed):
-                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+                report.events.append(PinEvent("relocated", key, detail=_described_now(was, listed)))
             listed = {**was, "location": dict(was["location"])}
             report.git.add(key)
             for asset_id, record in sorted(had.items()):
@@ -2953,7 +3029,7 @@ def _sync_body(
                     )
         elif not may_move and _stays_as_pinned_from_a_store(entry, was, had, listed):
             if _declared_elsewhere(was, listed):
-                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+                report.events.append(PinEvent("relocated", key, detail=_described_now(was, listed)))
             for asset_id, record in sorted(had.items()):
                 if record.get("content_hash"):
                     _report_kept(record, key, store, report)
@@ -3202,6 +3278,8 @@ def _sync_body(
             of_it = {asset_id: record for asset_id, record in after.assets.items() if record.get("pipeline") == dependency["id"]}
             after.assets.update(_companions_as_read(of_it, dependency, snapshots_in_store, store))
     _see_to_companions(project_dir, dependencies, only, before, after, store, snapshots_in_store, report)
+    _with_what_charts_print(project_dir, dependencies, before, after)
+    report.called_said = called_otherwise(after, before, report.units_said)
 
     # Only keep chartbook.lock when either inputs or outputs is non-empty;
     # preserve existing outputs when rewriting inputs, and skip root notes on
@@ -4377,7 +4455,7 @@ def verify(
                     key,
                     None,
                     f"is pinned from {_describe_entry(entry)} and "
-                    f"[dependencies] now says {_describe_entry(listed)}. "
+                    f"[dependencies] now says {_described_now(entry, listed)}. "
                     f"`chartbook lock inputs --update {key}{there}` follows it.",
                 )
             )
@@ -4766,7 +4844,8 @@ def companions_gone(
             )
             remedy, problem = _said_of_a_snapshots(entry, folder, yours, held, moves, there), not yours and held is not False
         else:
-            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs, there)
+            lacking = in_git is not None and part["path"] not in in_git
+            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs, lacking, there)
         found.append(CompanionGone(asset_id, which, part["path"], part["content_hash"], away == "in part", remedy, problem))
     return found
 
@@ -4804,12 +4883,13 @@ def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool],
     return f"{sync}. Otherwise {', or '.join(ways)}"
 
 
-def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool, there: str) -> tuple[str, bool]:
+def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool, lacking: bool, there: str) -> tuple[str, bool]:
     """What to do about a display file pinned from git that the store cannot give, and whether a check fails for it (:func:`companions_gone`).
 
     :param asked: Whether git here has the commit pinned.
     :param held: Whether it holds the file there, with the bytes pinned.
     :param in_lfs: Whether what it holds is the file's Git LFS pointer.
+    :param lacking: Whether it has no file there at all, as where its owner has git ignore what a build draws.
     """
     from chartbook.missing import _quoted
 
@@ -4826,6 +4906,13 @@ def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool
             return f"It is kept in Git LFS: `git lfs pull` in {folder}, with {commit} checked out, and then `chartbook lock inputs{there}`, put it back", True
     elif not asked:
         return f"`chartbook lock inputs{there}`, where it can reach the repository, puts it back if git holds it at {commit}", True
+    if entry.get("mode") == "results" and lacking:
+        # No build is made with this mode: the file was in a snapshot of the commit, which is how the pin has its hash
+        return (
+            f"Git has no such file at {commit}, so it was pinned from a snapshot that this store does not have. "
+            f"If the store is in a synced folder, its sync may not have finished. Otherwise {update} pins the table with the file of a "
+            "snapshot that is here, or without one"
+        ), False
     if entry.get("mode") == "results":
         return f"Git holds another file at {commit}, so chartbook.lock was changed by hand, or merged from two: {update} pins it again", True
     return (
@@ -5474,6 +5561,15 @@ def _describe_entry(entry: dict) -> str:
     return base
 
 
+def _described_now(was: Optional[dict], listed: dict) -> str:
+    """:func:`_describe_entry` of a dependency as the manifest lists it now, and what was taken out of it since it was pinned: with the ``commit`` gone, both read ``acme/rates, from the store``."""
+    before, now = (((entry or {}).get("location") or {}) for entry in (was, listed))
+    gone = [] if now.get("at") or now.get("rev") else [f"`{name}`" for key, name in (("at", "commit"), ("rev", "rev")) if before.get(key)]
+    if (was or {}).get("mode") and not listed.get("mode"):
+        gone.append("`mode`")
+    return _describe_entry(listed) + (f" (its {' and its '.join(gone)} {'was' if len(gone) == 1 else 'were'} taken out)" if gone else "")
+
+
 def _fetch(
     key: str,
     entry: dict,
@@ -5508,7 +5604,7 @@ def _fetch(
                 # The manifest names another repository or revision now.
                 # Following it would move the pins, which is an update's job.
                 report.events.append(
-                    PinEvent("relocated", key, detail=_describe_entry(listed))
+                    PinEvent("relocated", key, detail=_described_now(was, listed))
                 )
             was_loc = (was or {}).get("location") or {}
             if was_loc.get("kind") == "git" and was_loc.get("url"):
@@ -6267,7 +6363,7 @@ def _sync_from_snapshots(
             # move the pins, which is an update's job; the lockfile keeps
             # saying where these came from.
             report.events.append(
-                PinEvent("relocated", key, detail=_describe_entry(listed))
+                PinEvent("relocated", key, detail=_described_now(was, listed))
             )
             listed = {**listed, "via": was.get("via", listed.get("via")), "location": dict(was["location"])}
         newer = newest is not None and not newest.same_moment(locked_commit, locked_made)
@@ -7251,7 +7347,7 @@ def _sync_results_only_git(
     try:
         if locked_commit and not may_move:
             if _declared_elsewhere(was, listed):
-                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+                report.events.append(PinEvent("relocated", key, detail=_described_now(was, listed)))
             was_loc = (was or {}).get("location") or {}
             if was_loc.get("kind") == "git" and was_loc.get("url"):
                 url = local_url(was_loc["url"], project_dir)
@@ -7640,7 +7736,7 @@ def _sync_results_only_path(
     if is_pinned and not may_move:
         moved = None if was is None or _declared_elsewhere(was, listed) else _results_folder_moved(was, dep_dir)
         if was is not None and (moved or _declared_elsewhere(was, listed)):
-            detail = _describe_entry(listed) + (f", now the folder {moved[1]} of its repository, not {moved[0]}" if moved else "")
+            detail = _described_now(was, listed) + (f", now the folder {moved[1]} of its repository, not {moved[0]}" if moved else "")
             report.events.append(PinEvent("relocated", key, detail=detail))
             kept_entry = {**was, "location": dict(was["location"])}
             for record in had_all.values():
@@ -7877,13 +7973,18 @@ def _sync_dependency(
             _report_kept(record, key, store, report)
         return dict(had)
 
+    from chartbook.config import reading_a_stored_version
+
     records: dict[str, dict] = {}
     # How the owner said to read each dataframe, which its record keeps;
     # and what it marks `lock = true`
     try:
         from chartbook.manifest import read_merged_manifest
 
-        raw, _ = read_merged_manifest(Path(directory))
+        # As the ChartBook that its owner used reads it: a chart of a script with a `data` or a `y` of its own, which was no
+        # key of ours before 0.9.3, is no chart written as text, and the hash of its method is the one that was reviewed
+        with reading_a_stored_version():
+            raw, _ = read_merged_manifest(Path(directory))
     except (OSError, ValueError):
         raw = {}
     not_there = _not_in_its_copy(directory, raw)
@@ -8047,7 +8148,8 @@ def _sync_dependency(
     # A record made just now, and none that was kept, has the hash of the code its asset names
     made = {asset_id.partition(":")[2]: record for asset_id, record in records.items() if record is not had.get(asset_id)}
     with contextlib.suppress(OSError):
-        code.give_the_hashes(raw, code.in_folder(raw, directory), made, directory)
+        with reading_a_stored_version():
+            code.give_the_hashes(raw, code.in_folder(raw, directory), made, directory)
     # And a model's its scores, as a pin of a snapshot has them: a review of its numbers is of them too
     for local, record in made.items():
         entry = raw["models"].get(local.partition("/")[2]) if local.startswith("model/") and record.get("content_hash") and isinstance(raw.get("models"), dict) else None
@@ -10359,7 +10461,7 @@ def _data_change_said(old_record: dict, new_record: dict, check: Optional[standi
     """How an output's data differs from what was locked, in a few words."""
     if check is not None:
         if check.status == "APPENDED":
-            through = f", through {check.actual_as_of}" if check.actual_as_of else ""
+            through = f", through {check.at(check.actual_as_of)}" if check.actual_as_of else ""
             one = check.newer == 1
             return f"{check.newer:,} new row{'' if one else 's'}{through}; earlier rows unchanged"
         if check.status in ("MISMATCH", "UNVERIFIABLE"):
@@ -10435,7 +10537,7 @@ def _annotate_sample_drift(checks: list[standins.OutputCheck], manifest: dict) -
             if anc_check is not None and anc_check.status == "APPENDED":
                 check.drift_source = anc[1]
                 check.drift_newer = anc_check.newer
-                check.drift_as_of = anc_check.actual_as_of or anc_check.as_of
+                check.drift_as_of = anc_check.at(anc_check.actual_as_of or anc_check.as_of)
                 break
             queue.extend(deps_of.get(anc, ()))
 
@@ -10677,12 +10779,27 @@ def verify_outputs(
         if check.drift_source:
             anc = by_key.get(("dataframe", check.drift_source))
             if anc is not None and anc.as_of:
-                check.drift_as_of = anc.as_of
+                check.drift_as_of = anc.at(anc.as_of)
     return report
 
 
-def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> Optional[str]:
-    """Enforce ``built.py`` link and staleness rules for ``chartbook lock outputs``."""
+def to_lock_outputs(project_dir: Union[str, Path], names: Iterable[str] = (), *, update: bool = False, as_is: Optional[bool] = None) -> str:
+    """The line that locks outputs as they are now, with the flags that it takes: without one of the two that it needs, it is refused with a line that has the other.
+
+    :param update: Whether some of them are locked already, and are others now.
+    :param as_is: Whether it is to have ``--as-is``; by default where the files are not those of a finished ``chartbook run``, for which it is refused without.
+    """
+    from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
+
+    if as_is is None:
+        as_is = _check_outputs_build_guard(Path(project_dir), _output_manifest(Path(project_dir))[0], as_is=False) is not None
+    flags = [*(["--as-is"] if as_is else []), *(["--update"] if update else [])]
+    return " ".join(["chartbook", "lock", "outputs", *flags, *(_quoted(name) for name in names)]) + in_its_folder(Path(project_dir))
+
+
+def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool, update: bool = False, names: Iterable[str] = ()) -> Optional[str]:
+    """Enforce ``built.py`` link and staleness rules for ``chartbook lock outputs``, asked with *update* and *names*."""
     from chartbook import built, links
     from chartbook.manifest import BUILD_SCRIPT, read_scripts
 
@@ -10733,7 +10850,7 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
         from chartbook.run import in_its_folder
 
         there = in_its_folder(project_dir)
-        first = f"\nBuild it first:\n  chartbook run{there}\nOr lock the files as they are now:\n  chartbook lock outputs --as-is{there}"
+        first = f"\nBuild it first:\n  chartbook run{there}\nOr lock the files as they are now:\n  {to_lock_outputs(project_dir, names, update=update, as_is=True)}"
         if error.why in ("links", "linked"):
             return (
                 f"The outputs were built from a linked folder, and are not locked ({error.detail}).\n"
@@ -10798,7 +10915,7 @@ def lock_outputs(
 
         before = read_lock(lock_path) or Lock(root=root)  # first: one that cannot be read is what is wrong, not the build
         if not auto:
-            refused = _check_outputs_build_guard(project_dir, root, as_is=as_is)
+            refused = _check_outputs_build_guard(project_dir, root, as_is=as_is, update=update, names=names or ())
             if refused:
                 report.refused = refused
                 return report
@@ -10873,7 +10990,7 @@ def lock_outputs(
                 report.events.append(
                     OutputEvent(
                         kind=kind, name=name, status="locked",
-                        new=record, detail=_describe_new_output(record), tips=tips,
+                        new=record, detail=_describe_new_output(record, table), tips=tips,
                     )
                 )
                 report.tips.extend(tips)
@@ -10887,7 +11004,7 @@ def lock_outputs(
                 )
                 continue
             if strict_dates and check is not None and check.status == "APPENDED":
-                detail = f"{check.newer:,} new row{'' if check.newer == 1 else 's'} after {check.as_of}"
+                detail = f"{check.newer:,} new row{'' if check.newer == 1 else 's'} after {check.at(check.as_of)}"
             else:
                 detail = _summarize_output_change(existing, record, check, table, lock_output)
             pending.append(
@@ -10958,7 +11075,7 @@ def lock_outputs(
         return report
 
 
-def _describe_new_output(record: dict) -> str:
+def _describe_new_output(record: dict, table: Optional["rowhash.Table"] = None) -> str:
     row_count = record.get("row_count")
     as_of = record.get("as_of")
     if isinstance(record.get("not_hashed"), str):
@@ -10966,7 +11083,9 @@ def _describe_new_output(record: dict) -> str:
     if type(row_count) is int:
         parts = [f"{row_count:,} row{'' if row_count == 1 else 's'}"]
         if as_of:
-            parts.append(f"through {as_of}")
+            from chartbook import rowhash
+
+            parts.append(f"through {rowhash.stamp_said(as_of, table.schema().get(record.get('date_col')) if table is not None and 'T' in as_of else None)}")
         return ", ".join(parts)
     size = record.get("size_bytes")
     if type(size) is int:

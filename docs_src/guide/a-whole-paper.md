@@ -12,6 +12,26 @@ The examples are from the tutorial's paper. [Open its PDF](https://backofficedev
 :align: center
 ```
 
+(paper-set-up)=
+**If you start here,** set up the paper first, as {doc}`numbers-in-a-paper` does step by step. Two lines of `chartbook.toml` name the paper, and have each build write the file of macros:
+
+```toml
+[project]
+tex_files = ["paper.tex"]
+
+[scripts]
+build = "python build.py && chartbook export tex chartbook-values.tex"
+```
+
+Put your own script in place of `python build.py`. The paper reads that file in its preamble, which gives it every `\cb…` macro on this page:
+
+```latex
+\usepackage{graphicx}
+\input{chartbook-values.tex}
+```
+
+Run `chartbook run` before you compile the paper.
+
 (paper-table-cells)=
 ## Cite a cell of a table
 
@@ -81,7 +101,7 @@ Two more macros put in what the build made:
 (paper-text-charts)=
 ## Write a chart in a few lines
 
-A chart of one or more columns over time needs no script. Put it in `chartbook.toml`, with the names and the source beside the data:
+A chart of lines or bars over the columns of a dataset needs no script. Put it in `chartbook.toml`, with the names and the source beside the data:
 
 ```toml
 [project]
@@ -110,7 +130,7 @@ Yields rose through the year (Figure~\ref{fig:yields}).
 \cbfigure{yields}
 ```
 
-`\cbfigure` needs `\usepackage{graphicx}` in the preamble. It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, and `chartbook run --check` says so when the paper has old ones. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
+`\cbfigure` needs the two lines of the preamble {ref}`above <paper-set-up>`. It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, and `chartbook run --check` says so when the paper has old ones. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
 
 You can cite any point of the chart, by its line and its date:
 
@@ -135,6 +155,21 @@ data = "dataframe/treasury_yields"
 y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
 y2.policy_rate = "effr"
 ```
+
+**A log axis, and shaded recessions.** Growth over many years is read on a log axis, where equal slopes are equal rates of growth:
+
+```toml
+[charts.gdp_chart]
+name = "Real GDP"
+data = "dataframe/fred"
+y = ["GDPC1"]
+y_scale = "log"
+shade = [{ label = "NBER recessions", data = "dataframe/nber_recessions", start = "peak", end = "trough" }]
+```
+
+`nber_recessions` is a small table with a row for each recession, from its peak to its trough, and the line of sources names where it is from. Dates can also be typed in place: `shade = [{ label = "Test sample", x = ["2015-02-26", ""] }]`, where `""` is an open end.
+
+**When to write a script instead.** For a scatter, a histogram or a map, and for a chart that looks like no other. A lag, a percent change or a join is for a script too, but only to write the column: the chart of it can still be text.
 
 **The part that a sentence is about.** A claim can show the chart with dates of its own, and the paper prints it so:
 
@@ -164,8 +199,8 @@ A number in your paper may come from another project, yours or a co-author's. Yo
 
 ```console
 $ chartbook lock inputs
-backofficedev/us_treasury_curve: fetched https://github.com/backofficedev/us-treasury-curve at e661106
-backofficedev/us_treasury_curve: 1 pinned
+backofficedev/us_treasury_curve: fetched https://github.com/backofficedev/us-treasury-curve at 9825608
+backofficedev/us_treasury_curve: 2 pinned
 Wrote chartbook.lock.
 ```
 
@@ -251,9 +286,9 @@ Each number has a line, in the order of the paper:
 
 | # | Status | Source | Written | Claim Ref | Stored Value |
 |---|---|---|---|---|---|
-| 8 | OK | `paper/main.tex:126` | `4.26\%` | `claim/forecast_band#forecast` | `4.2602` |
-| 9 | OK | `paper/main.tex:128` | `48 bps` | `claim/forecast_band#half_width` | `47.6` |
-| 10 | OK | `paper/main.tex:130` | `3.78\%` | `claim/forecast_band#low` | `3.7842` |
+| 19 | OK | `paper/main.tex:153` | `4.26\%` | `claim/forecast_band#forecast` | `4.2602` |
+| 20 | OK | `paper/main.tex:155` | `48 bps` | `claim/forecast_band#half_width` | `47.6` |
+| 21 | OK | `paper/main.tex:157` | `3.78\%` | `claim/forecast_band#low` | `3.7842` |
 
 The file also has the unit, and a fingerprint of what the number is stored in.
 

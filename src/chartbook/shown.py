@@ -162,7 +162,7 @@ def read_limit(key: str, said: str) -> tuple[str, str]:
     begins, dots, ends = said.partition("..")
     begins, ends = begins.strip(), ends.strip()
     if not dots or not (begins or ends):
-        like = f"{begins}.. for all since then" if key == "x_range" and re.fullmatch(r"\d{4}(-\d{2}){0,2}", begins) else "2024-01..2026-12" if key == "x_range" else "-1..1"
+        like = f"{begins}..{begins} for {begins} alone, or {key}={begins}.. for all since then" if key == "x_range" and re.fullmatch(r"\d{4}(-\d{2}){0,2}", begins) else "2024-01..2026-12" if key == "x_range" else "-1..1"
         raise ShownError(f"{key}={said} is not read. Write where the axis begins and ends, such as {key}={like}; one end may be left out.")
     return begins, ends
 
@@ -211,7 +211,7 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
     """Where each axis of a figure begins and ends under *limits*: ``{"xaxis": ["2024-01-01", "2026-12-31"], "yaxis": [-1, 1]}``.
 
     Where the dates are limited and a vertical axis is not, it is fitted to
-    what is left to see. Of a log axis, its ticks come with it, as ``yticks``.
+    what is left to see.
 
     :raises ShownError: Where a limit is not one of this figure, or nothing is left to see; and of a file that says it is a chart
         of ChartBook's and is not made as one, which whoever writes to a store may put there.
@@ -232,15 +232,21 @@ def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, l
         raise ShownError("a script drew this chart, and only one that is written in chartbook.toml, with `data` and `y`, can be shown with limits. Leave them out, and it is shown whole.")
     kind = (layout.get("xaxis") or {}).get("type")
     found: dict[str, list] = {}
-    timed = kind == "date" and any("T" in str(at) for trace in traces for at in trace.get("x") or [])
+    points = {at for trace in traces for at in trace.get("x") or []} if kind != "category" else set()  # the lines of a chart stand at the same ones
+    timed = kind == "date" and any("T" in str(at) for at in points)
     read = (lambda said, last: _moment(said, last=last, timed=timed)) if kind == "date" else (lambda said, last: _number(said))
-    places = [[read(str(at), False) for at in trace.get("x") or []] if kind != "category" else [] for trace in traces]
+    place = {at: read(str(at), False) for at in points}
+    places = [[place[at] for at in trace.get("x") or []] if kind != "category" else [] for trace in traces]
     seen = [list(trace.get("y") or []) for trace in traces]
-    period = next((trace.get("xperiod") for trace in traces if trace.get("xperiod")), None)
-    drawn = [[middle_of(at, period) for at in where] for where in places] if period else places  # a bar stands in the middle of its month
+    # A bar stands in the middle of its month, and a line of days beside it at its days
+    drawn = [[middle_of(at, trace["xperiod"]) for at in where] if trace.get("xperiod") else where for where, trace in zip(places, traces)]
     if "x_range" in limits:
         if kind == "category":
-            raise ShownError("its bars stand over names, which have no beginning and end, so x_range does not fit it.")
+            years = all(re.fullmatch(r"\d{4}", str(at)) for trace in traces for at in trace.get("x") or [])
+            raise ShownError(
+                "its bars stand over names, which have no beginning and end, so x_range does not fit it."
+                + (" For bars over years, give the chart an `x` of dates, such as 2024-12-31: each bar then stands over its whole year." if years else "")
+            )
         begins, ends = read_limit("x_range", limits["x_range"])
         every = [at for one in places for at in one]
         low = read(begins, False) if begins else min(every)
@@ -252,6 +258,8 @@ def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, l
             raise ShownError(f"the chart has no point in x_range={limits['x_range']}. Its points go from {first} to {last}.")
         half = _half_a_bar(drawn, traces)
         start, stop = _around_the_bars(places, drawn, traces, low, high, half) if half else (low, high)
+        if start >= stop:  # open at one end, at the first point or the last
+            raise ShownError(f"x_range={limits['x_range']} leaves the axis no width: {'the last' if begins else 'the first'} point of the chart is at {begins or ends}. Say both ends.")
         found["xaxis"] = [one.isoformat() if isinstance(one, datetime) else one for one in (start, stop)]
         # A bar that reaches into the axis from outside the limits is seen too
         seen = [
@@ -295,7 +303,7 @@ def _vertical(key: str, said: str, values: list, bars: bool, *, log: bool = Fals
         raise ShownError(f"{key}={said} goes to zero or below, which a log axis never reaches. Begin it above zero.")
     from chartbook.textcharts import even_axes, log_ends
 
-    fitted = [0.0, 1.0] if not values else log_ends(values) if log else even_axes([(values, bars)])[0]
+    fitted = ([0.1, 1.0] if log else [0.0, 1.0]) if not values else log_ends(values) if log else even_axes([(values, bars)])[0]
     low, high = fitted[0] if begins is None else begins, fitted[1] if ends is None else ends
     if low >= high:  # the limit is the highest or the lowest value there is
         raise ShownError(f"{key}={said} leaves the axis no height: the values it shows go from {min(values)} to {max(values)}. Say both ends.")
@@ -325,27 +333,105 @@ def _around_the_bars(places: list, drawn: list, traces: list, low, high, half) -
     return min([start, *lines]), max([stop, *lines])
 
 
+def _clip_indexed_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Optional[list[float]], kind: Optional[str]) -> dict[int, dict]:
+    """Clip shaded ``rect`` shapes to zoomed axis bounds, keyed by original index in *shapes*."""
+    rect_entries = [(idx, dict(one)) for idx, one in enumerate(shapes) if one.get("type") == "rect"]
+    if not rect_entries:
+        return {}
+    had_legend: set[str] = {
+        str(one.get("legendgroup") or one.get("name") or "")
+        for _, one in rect_entries
+        if one.get("showlegend") or (isinstance(one.get("meta"), Mapping) and one["meta"].get("labeled"))
+    }
+    kept: dict[int, dict] = {}
+    seen_legend: set[str] = set()
+    for idx, rect in rect_entries:
+        meta = rect.get("meta") if isinstance(rect.get("meta"), Mapping) else {}
+        raw_x = meta.get("raw_x") if x_ends is not None else None
+        if rect.get("visible") is False and raw_x is None and not (rect.get("yref") == "y" and y_ends is not None):
+            continue
+        if rect.get("xref") == "x" and x_ends is not None:
+            if isinstance(raw_x, (list, tuple)) and len(raw_x) == 2:  # its own ends, where the data cut it off; None for one that is open
+                rect["x0"], rect["x1"] = (end if own is None else own for own, end in zip(raw_x, x_ends))
+            if kind == "date":
+                x0, x1 = _moment(str(rect["x0"]), last=False), _moment(str(rect["x1"]), last=False)
+                lo, hi = _moment(str(x_ends[0]), last=False), _moment(str(x_ends[1]), last=False)
+                if x0 >= hi or x1 <= lo:
+                    continue
+                c0, c1 = max(x0, lo), min(x1, hi)
+                if c0 >= c1:
+                    continue
+                timed = any((dt.hour or dt.minute or dt.second or dt.microsecond) for dt in (c0, c1))
+                rect["x0"] = c0.isoformat() if timed else c0.date().isoformat()
+                rect["x1"] = c1.isoformat() if timed else c1.date().isoformat()
+            else:
+                x0, x1 = float(rect["x0"]), float(rect["x1"])
+                lo, hi = float(x_ends[0]), float(x_ends[1])
+                if x0 >= hi or x1 <= lo:
+                    continue
+                c0, c1 = max(x0, lo), min(x1, hi)
+                if c0 >= c1:
+                    continue
+                rect["x0"], rect["x1"] = c0, c1
+        if rect.get("yref") == "y" and y_ends is not None:
+            raw_y = meta.get("raw_y")
+            if isinstance(raw_y, (list, tuple)) and len(raw_y) == 2:
+                y0, y1 = float(raw_y[0]), float(raw_y[1])
+            else:
+                y0, y1 = float(rect["y0"]), float(rect["y1"])
+            ylo, yhi = float(y_ends[0]), float(y_ends[1])
+            if y0 >= yhi or y1 <= ylo:
+                continue
+            cy0, cy1 = max(y0, ylo), min(y1, yhi)
+            if cy0 >= cy1:
+                continue
+            rect["y0"], rect["y1"] = cy0, cy1
+        group = str(rect.get("legendgroup") or rect.get("name") or "")
+        show = bool(rect.get("name")) and group in had_legend and group not in seen_legend
+        rect["visible"] = True
+        rect["showlegend"] = show
+        if show:
+            seen_legend.add(group)
+        kept[idx] = rect
+    return kept
+
+
+def _clip_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Optional[list[float]], kind: Optional[str]) -> list[dict]:
+    """Clip shaded ``rect`` shapes to zoomed axis bounds and put ``showlegend`` on the first surviving rect per group."""
+    return list(_clip_indexed_rects(shapes, x_ends, y_ends, kind).values())
+
+
 def limited(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict:
     """The figure with its axes as *limits* say. The points are all in it still."""
     from chartbook import textcharts
 
     layout = dict(figure["layout"])
     axes = ranges(figure, limits)
-    log = axes.pop("yticks", None) is not None
+    log = axes.pop("yticks", None) is not None or textcharts.is_log(layout)
     for axis, ends in axes.items():
         layout[axis] = {**layout[axis], "range": ends, **(textcharts.vertical(ends, log=log) if axis != "xaxis" else {}), **({"zeroline": False} if axis == "yaxis2" else {})}
-        if axis == "yaxis":
-            layout["shapes"] = [*textcharts.line_at_the_top(ends, log=log), *(one for one in layout.get("shapes") or [] if one.get("name") != "top" or one.get("type") == "rect")]
+    orig_shapes = list(layout.get("shapes") or [])
+    y_linear = axes.get("yaxis") or (textcharts.ends_of(layout["yaxis"]) if "yaxis" in layout and "range" in layout["yaxis"] else None)
+    top_shapes = textcharts.line_at_the_top(axes["yaxis"], log=log) if "yaxis" in axes else [one for one in orig_shapes if one.get("type") != "rect"]
+    clipped_rects = _clip_rects(orig_shapes, axes.get("xaxis"), y_linear, (layout.get("xaxis") or {}).get("type"))
+    layout["shapes"] = [*top_shapes, *clipped_rects]
+    if any(one.get("type") == "rect" for one in orig_shapes):
+        traces = figure.get("data") or []
+        meta = layout.get("meta") if isinstance(layout.get("meta"), Mapping) else {}
+        trace_legend = bool(meta.get("trace_legend", len(traces) > 1))
+        layout["showlegend"] = trace_legend or any(one.get("showlegend") for one in clipped_rects)
     return {**figure, "layout": layout}
 
 
 def in_words(limits: Mapping[str, str]) -> str:
-    """The limits for a reader: ``2024-01 to 2026-12``, and of a vertical axis ``-1 to 1``."""
+    """The limits for a reader: ``2024-01 to 2026-12``, and of a vertical axis ``5,000 to 30,000``, as its ticks are written."""
     names = {"x_range": "", "y_range": "vertical axis ", "y2_range": "right axis "}
     said = []
     for key in LIMITS:
         if key in limits:
             begins, ends = read_limit(key, limits[key])
+            if key != "x_range":
+                begins, ends = (re.sub(r"^(-?)(\d{4,})(?=\.|$)", lambda n: f"{n[1]}{int(n[2]):,}", end or "") for end in (begins, ends))
             said.append(names[key] + (f"{begins} to {ends}" if begins and ends else f"from {begins}" if begins else f"to {ends}"))
     return ", ".join(said)
 
@@ -358,7 +444,7 @@ def said_of(query: Mapping[str, str]) -> str:
         return ""
 
 
-def in_address(axes: Mapping[str, list]) -> str:
+def in_address(axes: Mapping[str, list], *, figure: Optional[Mapping[str, Any]] = None, page: Optional[Path] = None) -> str:
     """The axes as the chart's own page reads them from its address (``textcharts._AXES_ASKED``), with the ticks and the lines that go with them."""
     from chartbook import textcharts
 
@@ -372,6 +458,42 @@ def in_address(axes: Mapping[str, list]) -> str:
         if axis == "yaxis":
             (top,) = textcharts.line_at_the_top(ends, log=log)
             asked.update({f"shapes[0].{key}": top[key] for key in ("y0", "y1", "visible")})
+    if figure is None and page is not None and page.suffix.lower() in (".html", ".htm"):
+        try:
+            figure = textcharts.figure_from_html(page.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            figure = None
+    if isinstance(figure, Mapping):
+        layout = figure.get("layout") if isinstance(figure.get("layout"), Mapping) else {}
+        orig_shapes = list(layout.get("shapes") or [])
+        if any(isinstance(one, Mapping) and one.get("type") == "rect" for one in orig_shapes):
+            y_linear = axes.get("yaxis") or (textcharts.ends_of(layout["yaxis"]) if "yaxis" in layout and "range" in layout["yaxis"] else None)
+            surviving = _clip_indexed_rects(orig_shapes, axes.get("xaxis"), y_linear, (layout.get("xaxis") or {}).get("type"))
+            for idx, orig in enumerate(orig_shapes):
+                if not isinstance(orig, Mapping) or orig.get("type") != "rect":
+                    continue
+                if idx not in surviving:
+                    asked[f"shapes[{idx}].visible"] = False
+                    if orig.get("showlegend"):
+                        asked[f"shapes[{idx}].showlegend"] = False
+                else:
+                    clipped = surviving[idx]
+                    if orig.get("visible") is False:
+                        asked[f"shapes[{idx}].visible"] = True
+                    for bound in ("x0", "x1", "y0", "y1"):
+                        if bound in clipped and clipped[bound] != orig.get(bound):
+                            asked[f"shapes[{idx}].{bound}"] = clipped[bound]
+                    if bool(clipped.get("showlegend")) != bool(orig.get("showlegend")):
+                        asked[f"shapes[{idx}].showlegend"] = bool(clipped.get("showlegend"))
+            traces = figure.get("data") or []
+            meta = layout.get("meta") if isinstance(layout.get("meta"), Mapping) else {}
+            trace_legend = bool(meta.get("trace_legend", len(traces) > 1))
+            showlegend = trace_legend or any(one.get("showlegend") for one in surviving.values())
+            if showlegend != bool(layout.get("showlegend")):
+                asked["showlegend"] = showlegend
+                orig_t = (layout.get("margin") or {}).get("t") if isinstance(layout.get("margin"), Mapping) else None
+                if isinstance(orig_t, (int, float)) and not isinstance(orig_t, bool):
+                    asked["margin.t"] = max(0, orig_t + (30 if showlegend else -30))
     return f"#axes={quote(jsonfile.dumps(asked), safe='')}"
 
 
@@ -381,6 +503,7 @@ def figure_of(asset: str, base: Path, manifest: Mapping[str, Any]) -> Optional[d
     :raises ShownError: Where it is here, and ChartBook did not draw it.
     """
     from chartbook import textcharts
+    from chartbook.hashing import escapes
     from chartbook.refs import parse_asset_ref
     from chartbook.resolve import FileLocation, resolve
     from chartbook.store import StoreError
@@ -388,8 +511,20 @@ def figure_of(asset: str, base: Path, manifest: Mapping[str, Any]) -> Optional[d
     ref = parse_asset_ref(asset, kind="chart")
     if ref.is_local:
         entry = (manifest.get("charts") or {}).get(ref.name)
-        if not textcharts.is_text(entry):
-            return {} if entry is not None else None
+        if not textcharts.is_text(entry, ref.name):
+            if entry is None:
+                return None
+            # A published text chart whose backing dataframe had publish=false is staged as a static HTML file
+            # that still carries layout.meta.chartbook == "text": read it so shown_by validation and export still work
+            path_str = entry.get("path") if isinstance(entry, Mapping) else None
+            if isinstance(path_str, str) and path_str.strip():
+                page = base / path_str
+                if escapes(page, base) is None and page.is_file() and page.suffix.lower() in (".html", ".htm"):
+                    try:
+                        return textcharts.figure_from_html(page.read_text(encoding="utf-8", errors="replace")) or {}
+                    except OSError:
+                        return {}
+            return {}
         try:
             return textcharts.figure_now(base, ref.name, manifest)
         except textcharts.TextChartError:
@@ -418,6 +553,42 @@ def problem(asset: str, query: Mapping[str, str], base: Path, manifest: Mapping[
     except ShownError as error:
         return str(error)
     return None
+
+
+def cut_off(asset: str, query: Mapping[str, str], parts: Iterable[str], base: Path, manifest: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """The points among *parts* (``slope/2022-12-30``) that the limits of an embedded chart leave out of it, each with the limit that does. Empty where the chart is not here to tell, or the limits are wrong, which is said elsewhere."""
+    from chartbook.textcharts import as_address
+
+    limits = {key: query[key] for key in LIMITS if key in query}
+    wanted = set(parts)
+    if not limits or not wanted:
+        return []
+    try:
+        figure = figure_of(asset, base, manifest)
+        axes = ranges(figure, limits) if figure is not None else {}
+    except ShownError:
+        return []
+    left_out = []
+    for trace in (figure or {}).get("data") or []:
+        about = trace.get("meta") if isinstance(trace.get("meta"), Mapping) else {}
+        at_of = {f"{about.get('series')}/{as_address(at)}": (at, value) for at, value in zip(trace.get("x") or [], trace.get("y") or []) if value is not None}
+        vertical, key = ("yaxis2", "y2_range") if trace.get("yaxis") == "y2" else ("yaxis", "y_range")
+        for part in sorted(wanted & at_of.keys()):
+            at, value = at_of[part]
+            if "x_range" in limits and not _within(at, limits["x_range"], timed="T" in str(at)):
+                left_out.append((part, "x_range"))
+            elif key in limits and not axes[vertical][0] <= value <= axes[vertical][1]:
+                left_out.append((part, key))
+    return left_out
+
+
+def _within(at: object, said: str, *, timed: bool) -> bool:
+    """Whether a place along the axis is within an ``x_range``."""
+    begins, ends = read_limit("x_range", said)
+    if isinstance(at, str):
+        here = _moment(at, last=False, timed=timed)
+        return (not begins or _moment(begins, last=False, timed=timed) <= here) and (not ends or here <= _moment(ends, last=True, timed=timed))
+    return (not begins or _number(begins) <= at) and (not ends or at <= _number(ends))  # type: ignore[operator]
 
 
 def limits_of(query: Mapping[str, str], page: Optional[Path]) -> Optional[tuple[dict, str]]:
@@ -539,9 +710,13 @@ def words_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> tupl
 def words_of(asset: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str], Optional[str]]:
     """What stands beside a chart, of this project or of another: its title, its note, and its line of sources."""
     from chartbook.refs import parse_asset_ref
-    from chartbook.sourcing import entry_of, sources_line
+    from chartbook.sourcing import NotKnownError, entry_of, sources_line
 
-    ref, entry = parse_asset_ref(asset, kind="chart"), entry_of(asset, manifest, base)
+    ref = parse_asset_ref(asset, kind="chart")
+    try:
+        entry = entry_of(asset, manifest, base)
+    except NotKnownError:
+        entry = {}  # its words are then its name alone: that it is not here is said of the link
     title, sources = entry.get("name"), None
     if ref.is_local:
         sources = sources_line("chart", ref.name, manifest, base)

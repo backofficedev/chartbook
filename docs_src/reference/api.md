@@ -21,8 +21,9 @@ chartbook
 ../apidocs/chartbook/chartbook.chartstyle
 ../apidocs/chartbook/chartbook.textcharts
 ../apidocs/chartbook/chartbook.formulas
-../apidocs/chartbook/chartbook.spans
+../apidocs/chartbook/chartbook.chartnames
 ../apidocs/chartbook/chartbook.shown
+../apidocs/chartbook/chartbook.chartwords
 ../apidocs/chartbook/chartbook.sourcing
 ../apidocs/chartbook/chartbook.texir
 ../apidocs/chartbook/chartbook.export_tex

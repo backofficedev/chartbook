@@ -35,6 +35,7 @@ import warnings
 from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Callable, Collection, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
 from chartbook import _say, _surroundings
@@ -510,6 +511,8 @@ class AssetReviewSummary:
     #: Of another pipeline, whose own reviews of it are not read here (``[policy.dependencies] reviews``): with none
     #: recorded here, it may well be reviewed there
     theirs: bool = False
+    #: Where the walk ends: the pipeline that reads it, of an asset that this project does not name and nothing here describes (:func:`is_for_this_project`)
+    read_by: Optional[str] = None
     #: The ``git diff`` that shows what became of the code a review read, where the audit is of this one asset
     see_the_change: Optional[str] = None
     #: The numbers typed in its text that are not the stored ones (:data:`chartbook.reviewed.NOT_AS_STORED`)
@@ -551,6 +554,7 @@ class AssetReviewSummary:
             "open_hole": self.open_hole,
             "unprovenanced": self.unprovenanced,
             "theirs": self.theirs,
+            "read_by": self.read_by,
         }
 
 
@@ -573,6 +577,8 @@ class LicenseIssue:
     expiration: str
     expired: bool
     message: str
+    #: Whether the asset lies behind what this project names and pins: said, and no failure here (:func:`is_for_this_project`)
+    behind: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -630,7 +636,7 @@ class ClaimAuditReport:
             and not self.made_before_pins
             and not self.older
             and not any(v.status in ("failed", "static_error") for v in self.verifiers)
-            and not any(li.expired for li in self.license_issues)
+            and not any(li.expired and not li.behind for li in self.license_issues)
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -847,6 +853,15 @@ def _by_another_id(root_id: Optional[str], made_in: Callable[[], tuple], elsewhe
     return found
 
 
+def _add_what_it_shows(record: dict[str, Any], owner: str, body: Any = None) -> None:
+    """Add to the ``inputs`` of another pipeline's claim what its text shows and cites the numbers of (:func:`chartbook.crosslinks.inputs_it_rests_on`), which the index of a snapshot from before 0.9.3 does not have."""
+    from chartbook.crosslinks import inputs_it_rests_on
+
+    inputs = inputs_it_rests_on(record, owner, body)
+    if inputs:
+        record["inputs"] = inputs
+
+
 def _add_reverse_edges(records: Iterable[Any], into: dict[str, list[tuple[str, str]]], named=None) -> None:
     """Add to *into*, for everything a record is made from or links to, that record and how it is reached.
 
@@ -1021,14 +1036,41 @@ def _shown(asset_id: str) -> str:
         return asset_id
 
 
+def is_for_this_project(named_by: Iterable[str], root: str) -> bool:
+    """Whether an asset upstream that nothing here describes is wrong here: where one of the project's own assets names it.
+
+    How far a check walks into other projects, with :func:`held_to_the_policy`: what a project names and
+    pins is checked; what lies behind what it pins is its owner's to check, in its own project, and is
+    where a tree ends here (as :func:`chartbook.sourcing.sources_behind` ends the sources of a chart).
+    """
+    return any(one.rpartition(":")[0] == root for one in named_by)
+
+
+def held_to_the_policy(own: Iterable[Mapping[str, Any]], pinned: Iterable[str], described: Mapping[str, Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The records that a policy's rules are for: a project's own, and the assets that its ``chartbook.lock`` pins.
+
+    Those are what ``chartbook review add`` takes a review of, so that the audit, ``chartbook run --check``
+    and ``chartbook review ls`` ask for no other.
+
+    :param pinned: The assets of the lockfile, by ID.
+    :param described: What is known of each asset, by ID.
+    """
+    own = list(own)
+    listed = {one.get("id") for one in own if isinstance(one, Mapping)}
+    return [*own, *(described[aid] for aid in pinned if aid not in listed and aid in described)]
+
+
 #: What to do about a repository that no command here has fetched: the pins stay where they are
-_FETCH_IT = "Run `chartbook lock inputs`."
+_FETCH_IT = "Run `chartbook lock inputs{}`."
+#: And about a snapshot that no store here has, which no command can fetch: the check of the pins says where it may be had
+_SEE_THE_PINS = "`chartbook lock inputs --check{}` says what to do."
 
 
-def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]], unfetched: Collection[str] = ()) -> str:
+def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]], unfetched: Mapping[str, str] = MappingProxyType({}), there: str = "") -> str:
     """What to say of an upstream asset a ``depends_on`` names and nothing describes.
 
-    :param unfetched: The dependencies whose repository is not on this computer: what they declare is not known here.
+    :param unfetched: The dependencies whose pinned version is not on this computer, each with that and what to do: what they declare is not known here.
+    :param there: `` --project-dir FOLDER`` for the command (:func:`chartbook.run.in_its_folder`).
     """
     named_by = [_shown(n) for n in nodes if asset_id in parents_map.get(n, ())]
     by = f" (in the depends_on of {', '.join(named_by)})" if named_by else ""
@@ -1037,11 +1079,11 @@ def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[s
     except ValueError:
         ref = None
     if ref is not None and ref.pipeline_id in unfetched:
-        return f"{_shown(asset_id)}{by}: the repository of {ref.pipeline_id} is not on this computer yet. {_FETCH_IT}"
+        return f"{_shown(asset_id)}{by}: {unfetched[ref.pipeline_id]}"
     if ref is not None and not ref.is_local:
         return (
             f"{_shown(asset_id)}{by}: {ref.pipeline_id} declares no {ref.kind} {ref.name!r} at its pin, its folder or "
-            f"its repository, or it could not be read. Correct the name, or run `chartbook lock inputs --update {ref.pipeline}`."
+            f"its repository. Correct the name, or run `chartbook lock inputs --update {ref.pipeline}{there}`."
         )
     return f"{_shown(asset_id)}{by}: not declared in this pipeline."
 
@@ -1246,12 +1288,15 @@ def evaluate_review_policies(
     reviews_by_asset: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     root: str = "",
     there: str = "",
+    not_here: Collection[str] = (),
 ) -> list[PolicyViolation]:
     """Evaluate ``[[policy.reviews]]`` and ``[policy.units]`` over *records*.
 
     :param root: The pipeline that is held to the policy: a finding about
         another pipeline's asset ends with the line that reviews it here.
     :param there: `` --project-dir FOLDER`` for that line (:func:`chartbook.run.in_its_folder`).
+    :param not_here: The dependencies whose own reviews count and are not on this computer: of an asset of theirs that
+        lacks a review, nothing is known.
 
     What a policy writes is required: every finding is an error. A review of
     a whole dependency at its pinned commit counts for each of its assets.
@@ -1307,7 +1352,13 @@ def evaluate_review_policies(
             # `reviewer` field counts on its own). By the name alone: a review from before 0.9.2 does not
             # say that a program gave it, and was counted beside the one that the program gave since
             reviewers = {_reviewer_of(r).partition(":")[2] for r in matched}
-            if len(reviewers) < min_count:
+            # Nothing is known to have changed since these: what they are of cannot be read on this computer
+            unread = [r for r in _without_withdrawn(reviews_by_asset.get(aid, ())) if r.get("status") == "unbuilt" and reviews_mod.match_review_rule({**r, "current": True}, rule)]
+            if len(reviewers) < min_count <= len(reviewers | {_reviewer_of(r).partition(":")[2] for r in unread}):
+                violations.append(PolicyViolation(rule=label, asset=aid, severity="warning", message=f"{_not_known_here(unread, rec)}."))
+            elif len(reviewers) < min_count and owner in not_here:
+                violations.append(PolicyViolation(rule=label, asset=aid, severity="warning", message=f"whether {owner} has the review that this asks for is not known here: its reviews could not be read."))
+            elif len(reviewers) < min_count:
                 # A review of the whole dependency the rule would count, were it current: said with why it is not
                 stale_whole = [
                     r for r in reviews_by_asset.get(owner, ())
@@ -1480,7 +1531,6 @@ def policy_violations(
     if not policy:
         return []
     base = Path(base_dir).resolve()
-    listed_ids = {r.get("id") for r in records if isinstance(r, Mapping)}
     by_id: dict[str, Mapping[str, Any]] = {
         r["id"]: r for r in records if isinstance(r, Mapping) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
     }
@@ -1488,10 +1538,9 @@ def policy_violations(
         locked = lock.read_lock(base)
     except lock.LockError:
         locked = None  # `chartbook run --check` says what is wrong with the lockfile
-    if locked is not None:
-        for aid, rec in locked.assets.items():
-            if isinstance(rec, Mapping):
-                by_id.setdefault(aid, rec)
+    pinned = {aid: rec for aid, rec in locked.assets.items() if isinstance(rec, Mapping)} if locked is not None else {}
+    by_id = {**pinned, **by_id}
+    not_here: set[str] = set()
     reviews_by_asset: dict[str, list[Mapping[str, Any]]] = {}
     for rec in records:
         if isinstance(rec, Mapping) and rec.get("kind") == "Review" and isinstance(rec.get("asset"), str):
@@ -1499,16 +1548,18 @@ def policy_violations(
             reviews_by_asset.setdefault(asset, []).append(rec)
     if (policy.get("dependencies") or {}).get("reviews") == "adopt":
         adopted, unread = reviews_mod.adopted_reviews(base, by_id, store=store)
+        not_here.update(one.not_here for one in unread if one.not_here)
         for line in unread:
-            warnings.warn(line, UserWarning, stacklevel=2)
+            warnings.warn(check_mod.NotLookedAt(line), stacklevel=2)
         for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
     return evaluate_review_policies(
-        [*records, *(r for aid, r in by_id.items() if aid not in listed_ids)],
+        held_to_the_policy(records, pinned, by_id),
         policy,
         reviews_by_asset=reviews_by_asset,
         root=str((manifest.get("project") or {}).get("id") or ""),
         there=in_its_folder(base_dir),
+        not_here=not_here,
     )
 
 
@@ -1570,6 +1621,7 @@ def _load_pinned_claim_records(
                             except ValueError:
                                 inputs_norm.append(str(df_ref))
                         rec_copy["inputs"] = inputs_norm
+                    _add_what_it_shows(rec_copy, lrec.get("pipeline") or asset_id.rpartition(":")[0])
                     if cdata.meta.get("provenance"):
                         rec_copy["provenance"] = cdata.meta["provenance"]
                         provenance_by_id[asset_id] = cdata.meta["provenance"]
@@ -1586,7 +1638,7 @@ def _load_pinned_claim_records(
 UPSTREAM_FIELDS = ("license_expiration", "license", "depends_on", "verified_by", "name")
 
 
-def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None, unfetched: Optional[set] = None) -> dict[str, dict[str, Any]]:
+def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None, unfetched: Optional[dict] = None) -> dict[str, dict[str, Any]]:
     """The records of other pipelines' assets an audit's cone reaches, read from where each dependency is.
 
     For each dependency, in order: the index of the snapshot its lockfile
@@ -1597,8 +1649,8 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
     trusted to run. An asset none of them describes is left out: the audit
     says what it can of it from the lockfile alone.
 
-    :param unfetched: Filled with the dependencies whose repository is not here to be read, as after a clone of a
-        project whose lockfile git keeps.
+    :param unfetched: Filled with the dependencies of whose version nothing could be read here, as after a clone of a
+        project whose lockfile git keeps, each with why and what to do.
     """
     from chartbook import snapshot as snapshot_mod
     from chartbook.manifest import read_merged_manifest, validate_dependencies
@@ -1639,11 +1691,14 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                         str(parse_asset_ref(d).in_pipeline(ref.pipeline_id)) if parse_asset_ref(d).is_local else d
                         for d in entry["depends_on"] if isinstance(d, str)
                     ]
+                if ref.kind == "claim":
+                    _add_what_it_shows(record, str(ref.pipeline_id), entry.get("body"))
                 found[str(ref)] = record
 
     for key, refs in by_dependency.items():
         declared = dependencies.get(key) or {}
         entry = entries.get(key) or {}
+        why = f"the version of {key} that is pinned is not in a store here. {_SEE_THE_PINS.format(in_its_folder(project_dir))}"
         # 1. The snapshot the lockfile names, by its index
         if entry.get("snapshot"):
             try:
@@ -1652,9 +1707,10 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                 held = with_dependencies(project_dir) if store is None else store
                 for taken in lock.read_from(entry, snapshot_mod.readable_snapshots(held)[0]):
                     records, _ = snapshot_mod.stored_index(taken, held)
+                    why = ""
                     by_ref = {
                         ((r.get("ref") or {}).get("kind"), (r.get("ref") or {}).get("name")): r
-                        for r in records if isinstance(r, dict) and isinstance(r.get("ref"), dict)
+                        for r in records if isinstance(r, dict) and isinstance(r.get("ref"), dict) and not r["ref"].get("part")  # a series is no dataframe
                     }
                     for ref in refs:
                         own = by_ref.get((ref.kind, ref.name))
@@ -1664,6 +1720,7 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                             found[str(ref)] = {**own, "id": str(ref)}
                             if isinstance(own.get("inputs"), list):
                                 found[str(ref)]["inputs"] = [f"{key}:{d[len(theirs):]}" if str(d).startswith(theirs) else d for d in own["inputs"]]
+                            _add_what_it_shows(found[str(ref)], key)
                     break
             except Exception:  # noqa: BLE001 - a store that cannot be read says nothing here; `chartbook lock inputs --check` says why
                 pass
@@ -1675,24 +1732,25 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
             try:
                 raw, _ = read_merged_manifest(Path(declared["_resolved_path"]))
                 from_entries(missing, raw)
+                why = ""
             except (OSError, ValueError):
                 pass
-            continue
         # 3. Its repository, at the commit the lockfile pins
         location = entry.get("location") if isinstance(entry.get("location"), Mapping) else {}
-        if location.get("kind") == "git" and isinstance(location.get("url"), str) and isinstance(location.get("commit"), str):
+        if not declared.get("_resolved_path") and location.get("kind") == "git" and isinstance(location.get("url"), str) and isinstance(location.get("commit"), str):
             try:
-                from chartbook import tomlfile
                 from chartbook.gitcache import default_git_cache, local_url
+                from chartbook.sourcing import manifest_in_a_commit
 
                 cache = default_git_cache()
                 url = local_url(location["url"], project_dir)
-                blobs = cache.read_blobs(url, location["commit"], ["chartbook.toml"])
-                if "chartbook.toml" in blobs:
-                    from_entries(missing, tomlfile.loads(tomlfile.text_of(blobs["chartbook.toml"], "chartbook.toml")))
+                held = cache.tree_entries(url, location["commit"])
+                from_entries(missing, manifest_in_a_commit(held, functools.partial(cache.read_blobs, url, location["commit"], entries=held)))
+                why = ""
             except Exception:  # noqa: BLE001 - a clone that is not fetched says nothing here
-                if unfetched is not None:
-                    unfetched.add(key)
+                why = why and f"the repository of {key} is not on this computer yet. {_FETCH_IT.format(in_its_folder(project_dir))}"
+        if why and entry and key in dependencies and unfetched is not None:
+            unfetched[key] = why
     return found
 
 
@@ -1715,11 +1773,14 @@ def audit_claims(
     A target is a claim's name or reference (``headline``, ``claim/headline``);
     :func:`audit_assets` audits any kind.
     """
-    return _audit(
-        project_dir, target=target, target_kind="claim", kinds=("Claim",), policy=policy, run_verifiers=run_verifiers,
-        auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
-        within_days=within_days, today=today, allow_untracked=allow_untracked,
-    )
+    from chartbook.textcharts import each_figure_once
+
+    with each_figure_once():
+        return _audit(
+            project_dir, target=target, target_kind="claim", kinds=("Claim",), policy=policy, run_verifiers=run_verifiers,
+            auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
+            within_days=within_days, today=today, allow_untracked=allow_untracked,
+        )
 
 
 def audit_assets(
@@ -1736,6 +1797,7 @@ def audit_assets(
     today: Optional[_dt.date] = None,
     allow_untracked: bool = True,
     outputs: bool = True,
+    also: Optional[Collection[str]] = None,
 ) -> AuditReport:
     """Run the Layer 1 audit over one asset of any kind, or every claim and table of a pipeline/catalog.
 
@@ -1745,12 +1807,18 @@ def audit_assets(
     :param outputs: Whether the outputs are held against ``chartbook.lock``,
         which hashes each of them. A run has just done so, and asks only
         how the reviews stand (:func:`reviews_to_see`).
+    :param also: Assets to report on besides, by their IDs: the charts a
+        paper cites. With it, even empty, each asset that one of those
+        reported on rests on has a report of its own as well.
     """
-    return _audit(
-        project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
-        auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
-        within_days=within_days, today=today, allow_untracked=allow_untracked, outputs=outputs,
-    )
+    from chartbook.textcharts import each_figure_once
+
+    with each_figure_once():
+        return _audit(
+            project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
+            auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
+            within_days=within_days, today=today, allow_untracked=allow_untracked, outputs=outputs, also=also,
+        )
 
 
 #: The faults (:data:`chartbook.units.FAULTS`) of a value that is written and is not the stored one: what to write is known
@@ -1770,7 +1838,7 @@ def _project_relative(path, base: Path) -> str:
         return str(path)
 
 
-def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) -> list:
+def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any], not_compared: list) -> list:
     """The problems of the project's links and numbers as ``chartbook run --check`` lists them: one for each mistake, in its order.
 
     *of_claims* (:func:`chartbook.check.check_claims`) with the ``cb:``
@@ -1784,8 +1852,11 @@ def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) ->
     link to an asset that is not there is said once, as the check says it.
     With them, each ``code`` that names no file, which no review would be
     told of (:func:`chartbook.check.check_code`).
+
+    *not_compared* is added each chart whose page could not be held against
+    its data, which an audit does not pass over.
     """
-    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_text_charts(manifest, base), *check_mod.check_code(manifest, base), *of_claims])
+    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_text_charts(manifest, base, not_compared), *not_compared, *check_mod.check_code(manifest, base), *of_claims])
 
 
 def _audit(
@@ -1804,6 +1875,7 @@ def _audit(
     today: Optional[_dt.date],
     allow_untracked: bool,
     outputs: bool = True,
+    also: Optional[Collection[str]] = None,
 ) -> AuditReport:
     base = Path(project_dir).resolve()
 
@@ -1839,9 +1911,10 @@ def _audit(
     lock_errors_global: list[str] = []
     #: For the text: whether there is no lockfile, and the dependencies nothing pins yet
     no_lockfile, not_pinned = 0, frozenset()
-    unfetched: set[str] = set()
+    unfetched: dict[str, str] = {}
     locked: Any = None
 
+    pinned_recs: dict[str, dict[str, Any]] = {}
     if is_pipeline:
         pinned_recs, prov_map, co_deps = _load_pinned_claim_records(base, manifest, store=store, commits=pinned_commits)
         provenance_by_id.update(prov_map)
@@ -1949,7 +2022,15 @@ def _audit(
         uncompared = [one for one in read.not_compared if target is None or f"{root_id}:{one.table.replace('claims.', 'claim/', 1)}" in target_ids]
         not_compared = len(uncompared)
         tex_warned.extend(one.format(base) for one in uncompared)
-        for prob in _as_the_check_finds(manifest, base, of_claims):
+        old_pages: list[check_mod.Problem] = []
+        found = _as_the_check_finds(manifest, base, of_claims, old_pages)
+        for prob in old_pages:
+            # A claim that cites a point of it was held against a page that nothing here says is right
+            chart = str(AssetRef(kind="chart", name=prob.table.partition(".")[2]).in_pipeline(root_id))
+            for table in dict.fromkeys(one[1] for one in read.cited if one[1].startswith("claims.") and one[4].partition("#")[0] == chart):
+                cid = str(AssetRef(kind="claim", name=table.partition(".")[2]).in_pipeline(root_id))
+                inline_problems_by_claim.setdefault(cid, []).append(f"its numbers of {_shown(chart).rpartition(':')[2]} are those of a drawn chart that was not compared with its data")
+        for prob in found:
             # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
             section, _, cname = prob.table.partition(".")
             if section in ("claims", "tables") and cname:
@@ -2011,15 +2092,19 @@ def _audit(
     # Other pipelines' assets the claims reach and nothing here describes: read from where each dependency is
     if is_pipeline:
         reached: set[str] = set()
-        frontier = [p for aid in list(records_by_id) for p in _extract_parents(aid, records_by_id, provenance_by_id)]
+        frontier = [*target_ids, *(also or ()), *(p for aid in list(records_by_id) for p in _extract_parents(aid, records_by_id, provenance_by_id))]
+        # (chartbook.lock does not say what a dataframe, a table or a chart is made from; of a claim, it is read with its text)
+        bare = {aid for aid, rec in records_by_id.items() if aid in pinned_recs and rec.get("kind") != "Claim" and "inputs" not in rec}
         for _ in range(DEEPEST):
-            unknown = {aid for aid in frontier if aid not in records_by_id and aid not in reached}
+            unknown = {aid for aid in frontier if (aid not in records_by_id or aid in bare) and aid not in reached}
             if not unknown:
                 break
             reached |= unknown
             upstream = _upstream_records(base, manifest, unknown, store=store, unfetched=unfetched)
             for aid, urec in upstream.items():
-                records_by_id.setdefault(aid, urec)
+                known = records_by_id.get(aid)
+                # To what the lockfile says of an asset, what it does not say: its hashes there are those that reviews are held to
+                records_by_id[aid] = urec if known is None else {**{key: urec[key] for key in ("inputs", "provenance", *UPSTREAM_FIELDS) if key in urec}, **known}
             frontier = [p for aid in upstream for p in _extract_parents(aid, records_by_id, provenance_by_id)]
 
     # Build parent adjacency map across all known records + provenance
@@ -2032,10 +2117,13 @@ def _audit(
 
     active_policy = policy if policy is not None else get_active_policy(manifest)
     adopts = (active_policy.get("dependencies") or {}).get("reviews") == "adopt"
+    #: The dependencies whose own reviews count and are not on this computer
+    not_here: set[str] = set()
     if adopts:
         adopted, unread = reviews_mod.adopted_reviews(base, records_by_id, store=store)
+        not_here.update(one.not_here for one in unread if one.not_here)
         for line in unread:
-            warnings.warn(line, UserWarning, stacklevel=2)
+            warnings.warn(check_mod.NotLookedAt(line), stacklevel=2)
         for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, records_by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
@@ -2044,7 +2132,10 @@ def _audit(
     older_ids = {str(parse_asset_ref(one.output).in_pipeline(root_id)): one for one in left_older}
     claim_reports: list[ClaimAuditReport] = []
     audited_ids: set[str] = set()
-    for cid in target_ids:
+    to_report = deque(dict.fromkeys([*target_ids, *(aid for aid in also or () if aid in records_by_id)]))
+    listed = set(to_report)
+    while to_report:  # with *also*, it grows by what each rests on
+        cid = to_report.popleft()
         rec = records_by_id[cid]
         # Walk transitive upstream cone (BFS, visited set, DEEPEST cap)
         cone_order: list[str] = []
@@ -2059,6 +2150,11 @@ def _audit(
             for p in _extract_parents(node, records_by_id, provenance_by_id):
                 if p not in visited:
                     queue.append((p, depth + 1))
+
+        if also is not None:
+            further = [aid for aid in cone_order if aid in records_by_id and aid not in listed]
+            listed.update(further)
+            to_report.extend(further)
 
         # Check unprovenanced mode="results" upstream claims
         unprovenanced_list: list[str] = []
@@ -2077,9 +2173,12 @@ def _audit(
         unresolved_ids: list[str] = []
         for aid in cone_order:
             arec = records_by_id.get(aid)
-            if arec is None and is_pipeline:
-                # Named by a depends_on, and described by nothing: not declared there, or not readable
-                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map, unfetched))
+            named_by = [one for one in (cid, *cone_order) if aid in parents_map.get(one, ())] if arec is None else []
+            # (That a dependency's repository is not on this computer yet is said as that)
+            elsewhere = arec is None and is_pipeline and aid.rpartition(":")[0] not in unfetched and not is_for_this_project(named_by, root_id)
+            if arec is None and is_pipeline and not elsewhere:
+                # Named here, by a depends_on or a text, and described by nothing: not declared there, or not readable
+                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map, unfetched, in_its_folder(base)))
                 unresolved_ids.append(aid)
             owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
             kind = (arec or {}).get("kind") or _guess_kind(aid)
@@ -2093,6 +2192,8 @@ def _audit(
                 unprovenanced_list.append(aid)
             asum = _summarize_reviews(aid, arec, reviews_by_asset, unprovenanced=is_unprov)
             asum.theirs = is_pipeline and not adopts and owner_pipe != root_id
+            if elsewhere:
+                asum.read_by, asum.open_hole = next((one.rpartition(":")[0] for one in named_by), owner_pipe), False
             cone_summaries.append(asum)
             if kind == "Claim":
                 cone_claim_ids.append(aid)
@@ -2159,6 +2260,9 @@ def _audit(
             within_days=within_days,
             today=today,
         )
+        for issue in lic_issues:
+            issue.behind = is_pipeline and issue.asset_id not in pinned_recs and not is_for_this_project(
+                [issue.asset_id, *(one for one in (cid, *cone_order) if issue.asset_id in parents_map.get(one, ()))], root_id)
 
         claim_reports.append(
             ClaimAuditReport(
@@ -2191,13 +2295,13 @@ def _audit(
         )
 
     # Evaluate declarative [policy.reviews] and [policy.units]
-    listed_ids = {r.get("id") for r in all_records if isinstance(r, dict)}
     policy_violations = evaluate_review_policies(
-        [*all_records, *(r for aid, r in records_by_id.items() if aid not in listed_ids)],
+        held_to_the_policy(all_records, pinned_recs, records_by_id),
         active_policy,
         reviews_by_asset=reviews_by_asset,
         root=root_id if is_pipeline else "",
         there=in_its_folder(base),
+        not_here=not_here,
     )
     for one in claim_reports:
         one.fails_policy = any(v.severity == "error" and v.asset.partition("#")[0] == one.claim_id for v in policy_violations)
@@ -2273,7 +2377,7 @@ def _audit(
                     f"on untrusted folder {base}. Run `chartbook trust` or pass --auditor explicitly."
                 )
                 report_warnings.append(msg)
-                warnings.warn(msg, UserWarning, stacklevel=2)
+                warnings.warn(check_mod.NotLookedAt(msg), stacklevel=2)
             else:
                 for aname in auto_names:
                     if aname not in requested_auditors:
@@ -2858,6 +2962,18 @@ def _stale_pipeline_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
     return said
 
 
+def _not_known_here(unread: Sequence[Mapping[str, Any]], record: Optional[Mapping[str, Any]] = None) -> str:
+    """That reviews cannot be checked on this computer, and what it takes: nobody is asked to review again for it.
+
+    :param record: The record of what they are of, where who asks has it.
+    """
+    until = "until this is built or pinned"
+    if record is not None and record.get("kind") == "Chart" and not record.get("method_hash"):
+        # Its chartbook.lock was written before the chart was, or by hand: no pin says what the dataframe's series are called
+        until = "until chartbook.lock says what its series are called. To write that down: `chartbook lock inputs`"
+    return f"the review by {_format_review_tags(unread)} cannot be checked {until}"
+
+
 def _reviews_said(of: AssetReviewSummary) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
     called = {word: reviews_mod.called(word, of.kind.lower()) for word in reviews_mod.WORDS}
@@ -2870,7 +2986,7 @@ def _reviews_said(of: AssetReviewSummary) -> str:
         for word in of.lapsed
     ]
     if not said and of.not_here:
-        return f"the review by {_format_review_tags(of.unbuilt)} cannot be checked until this is built or pinned"
+        return _not_known_here(of.unbuilt)
     return "; ".join(said) or ("not reviewed here" if of.theirs else "not reviewed")
 
 
@@ -3061,13 +3177,14 @@ def _chain_said(c, root: str) -> list[str]:
         return []
     of = {a.asset_id: a for a in c.cone_assets}
     rows: list[tuple[str, str]] = []
-    drawn: set[str] = set()
+    drawn: set[str] = {c.claim_id}  # two claims may cite each other
 
     def draw(aid: str, before: str, last: bool) -> None:
         again = aid in drawn
         drawn.add(aid)
         at = f" at {c.pinned_at[aid][:7]}" if c.pinned_at.get(aid) else ""
-        said = "above" if again else f"{_mark_of(of[aid])} {_reviews_said(of[aid])}" if aid in of else "not found"
+        ends = of[aid].read_by if aid in of else None
+        said = "above" if again else f"· read by {ends}, not by this project" if ends else f"{_mark_of(of[aid])} {_reviews_said(of[aid])}" if aid in of else "not found"
         rows.append((f"{before}{'└── ' if last else '├── '}{_here(aid, root)}{at}", said))
         below = [] if again else c.rests_on.get(aid, ())
         for position, parent in enumerate(below):
@@ -3286,7 +3403,7 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), reviewed: 
     lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors) if said not in below]
     if c.fails_policy:
         lines.append("✗ the policy asks more of it: see below")
-    lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
+    lines += [f"{'✗' if li.expired and not li.behind else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
     for v in c.verifiers:
         mark = "✓" if v.status in ("passed", "static_ok") else "✗" if v.status in ("failed", "static_error") else "-"
         lines.append(f"{mark} [{v.tool}] {v.target}: {v.status}" + (f", {v.message}" if v.message else ""))
@@ -3486,12 +3603,15 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             if aid.rpartition(":")[0] not in report.not_pinned:
                 unread.setdefault(aid, said)
     if unread:
-        typed = "Correct the name, or run `chartbook lock inputs --update "
+        typed, fetch, see = "Correct the name, or run `chartbook lock inputs --update ", _FETCH_IT.format(there), _SEE_THE_PINS.format(there)
         lines.append((f"{_say.count(len(unread), 'asset')} upstream could not be read:", 0))
-        lines += [(f"  ✗ {said.partition(f' {typed}')[0].removesuffix(f' {_FETCH_IT}')}", 4) for said in unread.values()]
-        if any(said.endswith(_FETCH_IT) for said in unread.values()):
+        lines += [(f"  ✗ {said.partition(f' {typed}')[0].removesuffix(f' {fetch}').removesuffix(f' {see}')}", 4) for said in unread.values()]
+        if any(said.endswith(fetch) for said in unread.values()):
             lines += [("To fetch it, at the commit that is pinned:", 0), (f"  chartbook lock inputs{there}", None)]
-        update = list(dict.fromkeys(said.partition(typed)[2].removesuffix("`.") for said in unread.values() if typed in said))
+        see_the_pins = f"  chartbook lock inputs --check{there}"
+        if any(said.endswith(see) for said in unread.values()) and (see_the_pins, None) not in lines:
+            lines += [("To see what to do:", 0), (see_the_pins, None)]
+        update = list(dict.fromkeys(said.partition(typed)[2].removesuffix(f"{there}`.") for said in unread.values() if typed in said))
         if update:
             lines.append(("Correct the name, or update the pin:", 0))
             lines += [(f"  chartbook lock inputs --update {one}{there}", None) for one in update]

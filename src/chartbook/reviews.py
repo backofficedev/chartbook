@@ -32,7 +32,7 @@ from typing import Any, Callable, Collection, Iterable, Mapping, Optional, Seque
 
 import tomlkit
 
-from chartbook import jsonfile, reviewed, tomlfile
+from chartbook import jsonfile, looking, reviewed, tomlfile
 from chartbook.hashing import escapes
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.replacing import rewrite_when_let
@@ -1476,7 +1476,20 @@ def _definition_now(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str
     from chartbook import hashing
 
     declared = _declared(manifest, pipeline_id, asset_id)
-    return hashing.definition_now(declared[0], declared[1], base) if declared is not None else None
+    if declared is None:
+        return None
+    return hashing.definition_now(declared[0], declared[1], base, name=parse_asset_ref(asset_id).name, manifest=manifest)
+
+
+class NotRead(str):
+    """What to say of a dependency whose own reviews could not be read, as :func:`adopted_reviews` lists it."""
+
+    #: The dependency, by its name here, where what holds its reviews is only not on this computer; else empty
+    not_here: str = ""
+
+
+class _NotHereError(LookupError):
+    """What holds the reviews of a dependency is not on this computer: with what gets it."""
 
 
 def adopted_reviews(
@@ -1485,7 +1498,7 @@ def adopted_reviews(
     *,
     git_cache=None,
     store=None,
-) -> tuple[list[ReviewEntry], list[str]]:
+) -> tuple[list[ReviewEntry], list[NotRead]]:
     """The reviews each dependency commits of its own assets, read at the commit ``chartbook.lock`` pins.
 
     For ``[policy.dependencies] reviews = "adopt"``. A dependency in a
@@ -1495,8 +1508,10 @@ def adopted_reviews(
     Each review is judged against the pinned record in *records_by_id*, so a
     review of another version than the one pinned is not current. Reviews of
     another pipeline's assets are left out: a dependency vouches for its own.
+    What is on this computer is read, and only what builds fetches the rest: a
+    list of reviews asks no network.
 
-    :returns: The reviews, and a line for each dependency whose reviews could not be read.
+    :returns: The reviews, and a line for each dependency whose reviews could not be read (:class:`NotRead`).
     """
     from chartbook import lock
 
@@ -1504,13 +1519,13 @@ def adopted_reviews(
     try:
         locked = lock.read_lock(base)
     except lock.LockError as error:
-        return [], [str(error)]
+        return [], [NotRead(error)]
     if locked is None:
         return [], []
     if isinstance(records_by_id, dict):  # of a lockfile from before 0.9.2
         records_by_id.update(lock.with_hashes_to_review(base, records_by_id, list(locked.assets), store))
     found: list[ReviewEntry] = []
-    unread: list[str] = []
+    unread: list[NotRead] = []
     for entry in locked.dependencies:
         dep_id = entry.get("id") if isinstance(entry, Mapping) else None
         location = entry.get("location") if isinstance(entry, Mapping) else None
@@ -1519,7 +1534,9 @@ def adopted_reviews(
         try:
             reviews = _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_cache, store)
         except Exception as error:  # noqa: BLE001 - another repository's files: said, never fatal
-            unread.append(f"{dep_id}: its reviews could not be read: {error}")
+            said = NotRead(f"{dep_id}: its reviews could not be read: {error}")
+            said.not_here = dep_id if isinstance(error, _NotHereError) else ""
+            unread.append(said)
             continue
         found.extend(r for r in reviews if r.asset.startswith(f"{dep_id}:"))
     return found, unread
@@ -1536,6 +1553,11 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
             if "chartbook.toml" not in entries:
                 return []
             raw = tomlfile.loads(tomlfile.text_of(read(["chartbook.toml"])["chartbook.toml"], "chartbook.toml"))
+            from chartbook import textcharts
+            from chartbook.config import reading_a_stored_version
+
+            with reading_a_stored_version():
+                textcharts.expand(raw)
             project = raw.get("project") if isinstance(raw.get("project"), Mapping) else {}
             patterns = project.get("reviews")
             said_where = isinstance(patterns, list)
@@ -1573,7 +1595,7 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                     found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=now["why"])
             return found
     if kind in ("store", "path"):
-        return _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store)
+        return _reviews_in_the_pinned_snapshot(base, dep_id, entry, records_by_id, store)
     return []
 
 
@@ -1601,11 +1623,17 @@ def _as_its_commit_has_it(raw: Mapping[str, Any], asset: str, review: ReviewEntr
     named = review.target_hash if review.scope == "definition" else review.spec_hash
     if not named or not target.get("method_hash") or target.get("spec_hash"):
         return target
+    from chartbook.config import reading_a_stored_version
+
     write_up = safe_relative(hashing.write_up_file(ref.kind, dict(entry)) or "")
     docs = tomlfile.text_of(read([write_up])[write_up], write_up) if write_up in entries else None
-    if hashing.method_hash(ref.kind, dict(entry), docs_text=docs) != target["method_hash"]:
-        return target
-    now, typed = hashing.definition_hashes(ref.kind, dict(entry), docs_text=docs)
+    with reading_a_stored_version():
+        try:
+            if hashing.method_hash(ref.kind, dict(entry), docs_text=docs, name=ref.name, manifest=raw) != target["method_hash"]:
+                return target
+            now, typed = hashing.definition_hashes(ref.kind, dict(entry), docs_text=docs, name=ref.name, manifest=raw)
+        except OSError:
+            return target  # a chart written as text, drawn from a third pipeline's data: no review from before 0.9.2 is of one
     return {**target, "spec_hash": now, reviewed.OTHER_HASH: typed}
 
 
@@ -1631,8 +1659,12 @@ def _as_text_in_a_commit(path: Any, content_hash: str, entries: Mapping[str, Any
 
 
 def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache):
-    """The files at *commit* of a dependency's repository, and a reader of their bytes; None where it is not here."""
-    from chartbook.gitcache import read_blobs_in_repo, tree_entries_in_repo
+    """The files at *commit* of a dependency's repository, and a reader of their bytes; None where its folder is not here. Only what builds fetches it (:func:`chartbook.looking.fetches`).
+
+    :raises _NotHereError: Where the repository was not fetched to this computer, or not since that commit was made.
+    """
+    from chartbook.gitcache import GitError, read_blobs_in_repo, tree_entries_in_repo
+    from chartbook.run import in_its_folder
 
     if location.get("kind") == "git" and isinstance(location.get("url"), str):
         from chartbook.gitcache import default_git_cache, local_url
@@ -1640,10 +1672,15 @@ def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache
         cache = git_cache if git_cache is not None else default_git_cache()
         url = local_url(location["url"], base)
         try:
-            entries = cache.tree_entries(url, commit)
-        except Exception:  # noqa: BLE001 - not fetched, or the commit is not in the clone yet
-            cache.fetch_commit(url, commit)
-            entries = cache.tree_entries(url, commit)
+            try:
+                entries = cache.tree_entries(url, commit)
+            except GitError:
+                if not looking.may_fetch():
+                    raise
+                cache.fetch_commit(url, commit)
+                entries = cache.tree_entries(url, commit)
+        except GitError:
+            raise _NotHereError(f"its repository is not on this computer at the commit that is pinned, {commit[:7]}.\nTo fetch it:\n  chartbook lock inputs{in_its_folder(base)}") from None
         return entries, lambda paths: cache.read_blobs(url, commit, paths, entries=entries)
     if location.get("kind") == "path" and isinstance(location.get("path"), str):
         from chartbook import snapshot
@@ -1657,16 +1694,19 @@ def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache
     return None
 
 
-def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list[ReviewEntry]:
-    """The reviews a dependency's pinned snapshot recorded in its index, judged against the pins here."""
+def _reviews_in_the_pinned_snapshot(base, dep_id, entry, records_by_id, store) -> list[ReviewEntry]:
+    """The reviews a dependency's pinned snapshot recorded in its index, judged against the pins here. :raises _NotHereError: Where the store here does not have it."""
     from chartbook import lock, snapshot
+    from chartbook.run import in_its_folder
     from chartbook.store import default_store
 
     store = store if store is not None else default_store()
     snapshots, _unreadable = snapshot.readable_snapshots(store)
     taken = next(iter(lock.read_from(entry, snapshots)), None)
     if taken is None:
-        return []
+        if not lock.names_a_snapshot(entry):
+            return []
+        raise _NotHereError(f"the snapshot that is pinned is not in the store here.\nTo see what to do:\n  chartbook lock inputs --check{in_its_folder(base)}")
     # The snapshot names its assets by its own pipeline ID; here they go by the dependency's name
     upstream = taken.pipeline or dep_id
     found: list[ReviewEntry] = []
@@ -1878,8 +1918,14 @@ def _refuse_a_wrong_number(base: Path, asset: str) -> None:
         found, whose = check.typed_otherwise_where_pinned(base, asset), f"{asset.partition(':')[0]} types it again, and then it can be approved."
     else:
         manifest = load_manifest(base)
-        found = check.typed_otherwise(manifest, base).get(f"{manifest['project']['id']}:{asset}")
-        whose = f"Type it again, and then it can be approved. To see where it is:\n  chartbook run --check{in_its_folder(base)}"
+        gone: list = []
+        wrong = check.wrong_numbers(manifest, base, uncompared=gone)
+        found = check.typed_otherwise(manifest, base, [*wrong, *gone]).get(f"{manifest['project']['id']}:{asset}")
+        # Of a value that is gone, why: its file may be damaged, and then the text is right
+        table = asset.replace("/", "s.", 1)
+        why = next((one.message for one in gone if isinstance(one, check.GoneNumber) and one.table == table), None)
+        whose = "Type it again, and then it can be approved." if why is None else f"{why.rstrip('.')}.\nCorrect that, and then it can be approved."
+        whose += f" To see where it is:\n  chartbook run --check{in_its_folder(base)}"
     if found:
         raise NotAsStored(asset, found, whose)
 
@@ -2092,20 +2138,46 @@ def _reads_this(manifest: Optional[Mapping[str, Any]] = None) -> str:
     """The first ChartBook that reads ``method`` and ``text``, and the charts of a project of this (loaded) *manifest*: :data:`SINCE`, or :data:`SINCE_TEXT_CHARTS`; or the one that runs, a development version of it."""
     from packaging.version import Version
 
-    from chartbook import textcharts
     from chartbook.__about__ import __version__
 
     since = SINCE
-    claims = ((manifest or {}).get("claims") or {}).values()
-    if textcharts.names_in(manifest or {}) or any(isinstance(one, Mapping) and "shown_by" in one for one in claims):
+    if _has_text_charts(manifest):
         since = SINCE_TEXT_CHARTS  # an earlier one reads another definition of them, and would say that the review is out of date
     return __version__ if Version(__version__) < Version(since) else since
+
+
+def admits_one_that_cannot_read(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> Optional[str]:
+    """What to say of a manifest with text charts, or claims that show one, that says nothing of an older ChartBook or admits it; None of any other.
+
+    That one says that all is well, draws none of them, and calls the links to their points broken.
+    """
+    from chartbook import lock
+
+    if not _has_text_charts(manifest):
+        return None
+    since, file = _reads_this(manifest), Path(project_dir) / lock.MANIFEST_NAME
+    found = lock.floor_of(file, since) or lock.with_no_floor(file, since)
+    if found is None:
+        return None
+    _, was, now = found
+    return f'a ChartBook from before {SINCE_TEXT_CHARTS} draws none of its charts written as text, and says nothing of it. Write requires_chartbook = "{now}" under [project]' + (f', in place of "{was}".' if was else ".")
+
+
+def _has_text_charts(manifest: Optional[Mapping[str, Any]]) -> bool:
+    from chartbook import textcharts
+
+    claims = ((manifest or {}).get("claims") or {}).values()
+    return bool(textcharts.names_in(manifest or {})) or any(isinstance(one, Mapping) and "shown_by" in one for one in claims)
 
 
 def raised_said(raised: Any, shown: str) -> str:
     """What to say of a manifest whose ``requires_chartbook`` a review asks more of (:func:`chartbook.lock.raise_the_floor_to`)."""
     since = SINCE_TEXT_CHARTS if raised.now.startswith(f">={SINCE_TEXT_CHARTS}") else SINCE
-    why = f"since a ChartBook from before {since} cannot read this review"
+    why = (
+        f"since a ChartBook from before {SINCE_TEXT_CHARTS} does not read charts written as text or claims that show them"
+        if since == SINCE_TEXT_CHARTS
+        else f"since a ChartBook from before {since} cannot read this review"
+    )
     if raised.written:
         was = f' (it was "{raised.was}")' if raised.was else ""
         return f'{shown} now has requires_chartbook = "{raised.now}"{was}, {why}. Commit it with the review.'

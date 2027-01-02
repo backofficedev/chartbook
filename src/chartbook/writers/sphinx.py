@@ -11,6 +11,7 @@ so that the two can be compared.
 
 from __future__ import annotations
 
+import html
 import importlib.resources
 import os
 import posixpath
@@ -566,6 +567,9 @@ def _from_the_store(record: dict, as_written: bool = False) -> dict:
     for key in ("contributors", "os_compatibility"):
         if _texts(record.get(key), as_written):
             shown[key] = _texts(record[key], as_written)
+    for key, kind in (("code", list), ("code_files", dict)):
+        if isinstance(record.get(key), kind):
+            shown[key] = record[key]  # what chartbook.code.shown reads, which judges each path
     if isinstance(record.get("write_up"), str):
         # Its README from the snapshot (chartbook.hubs), kept as written: a writer that shows it makes it inert first
         shown["write_up"] = record["write_up"]
@@ -1026,9 +1030,10 @@ class SphinxWriter:
         if record is None:
             return None
         drawn = self.drawn_html(record, posixpath.dirname(from_page) or ".")
-        limits = limits_of(embed.query, _page_of(record)) if record.get("kind") == "Chart" else None
+        page = _page_of(record) if record.get("kind") == "Chart" else None
+        limits = limits_of(embed.query, page) if page is not None else None
         if drawn is not None and limits:  # the chart's own page reads them (textcharts._AXES_ASKED)
-            drawn = drawn.replace('.html"', f'.html{in_address(limits[0])}"', 1)
+            drawn = drawn.replace('.html"', f'.html{in_address(limits[0], page=page)}"', 1)
         return None if drawn is None else _one_html_line(drawn)
 
     def drawn_html(self, record: dict, from_dir: str, *, structured: bool = True) -> Optional[str]:
@@ -1344,6 +1349,7 @@ class SphinxWriter:
             _freshness("Data updated", data_updated),
         ]
         depends_on_inputs = self._chart_inputs(record, self.page_path(record))
+        from chartbook import chartwords
         from chartbook.config import untrusted_source
         from chartbook.provenance import drawn_from, sources_line
         from chartbook.sitefiles import TABLE_FILES, not_built, not_built_text
@@ -1377,6 +1383,7 @@ class SphinxWriter:
             chart_sources=drawn_from(record, self.records)["sources"],
             sources_line=sources_line(record, self.records),
             caption=record.get("caption") if isinstance(record.get("caption"), str) else None,
+            lines_said=_as_text(chartwords.lines_said(record)),
             dataframe_id=dataframe_id,
             dataframe_manifest=dataframe_manifest,
             depends_on_inputs=depends_on_inputs,
@@ -2576,7 +2583,16 @@ class SphinxWriter:
             pin = entry.get("pin") or {}
             pinned = entry.get("cross") and entry.get("pinned")  # the lockfile pins this input, not only its pipeline
             entry["link"] = self._version_page(from_path, entry["id"], pin.get("commit"), pin.get("snapshot")) if pinned else ""
+        if facts:
+            facts["code"] = self._made_by(self.records[record_id])
         return facts
+
+    def _made_by(self, record: dict) -> str:
+        """The code that an asset names, as its page says it (:func:`chartbook.code.shown`)."""
+        from chartbook import code
+
+        said = ((self._in_a_cell(one["path"]), one.get("href")) for one in code.shown(record, self.records.get(record.get("pipeline")) or {}))
+        return ", ".join(f'<a href="{html.escape(address)}">{path}</a>' if address else path for path, address in said)
 
     def _chart_inputs(self, record: dict, from_path: str) -> list[dict]:
         """All ``depends_on`` inputs of a chart for display in ``chart_entry_bottom.md``."""
@@ -3375,6 +3391,7 @@ class SphinxWriter:
             "where": where,
             "content": " · ".join(content),
             "build": build.replace("|", "\\|") if isinstance(build, str) and build else None,
+            "code": self._made_by(record),
             "version": version,
             "series": record.get("series") if isinstance(record.get("series"), int) else 0,
             "inputs": inputs,
@@ -3448,8 +3465,10 @@ class SphinxWriter:
             ("Seasonal Adjustment", "seasonal_adjustment"), ("Units", "units"),
         ):
             rows.append((label, _as_text(stored.get(key))))
-        rows.append(("Data Series", ", ".join(_texts(stored.get("series")))))
+        from chartbook import chartwords
         from chartbook.provenance import sources_line
+
+        rows.append(("Data Series", ", ".join(_texts(stored.get("series"))) or _as_text(chartwords.lines_said(stored))))
 
         rows += [("Note", _as_text(stored.get("caption"))), ("Sources", _as_text(sources_line(record, self.records).removeprefix("Sources: ")))]
         held = next((e for e in record.get("snapshots") or [] if isinstance(e, dict) and e.get("present")), None)
@@ -3632,6 +3651,15 @@ class SphinxWriter:
         said = f"{WITHHELD['svg']} {PREVIEW_SHOWN}".replace("preview_path", "`preview_path`")
         return f'{said}\n\n<p><img src="{shown}" alt="{name}" style="max-width: 100%; height: auto;"></p>'
 
+    def _under_a_stored_chart(self, record: dict) -> list:
+        """What is said under a chart, its note and where its data are from, as its pipeline's own site has it."""
+        from chartbook.provenance import sources_line
+
+        note = _as_text((record.get("stored") or {}).get("caption") or record.get("caption"))
+        said = [f"Note: {note}"] if note else []
+        said += [line] if (line := _as_text(sources_line(record, self.records))) else []
+        return [part for line in said for part in (f'<p style="text-align: center;">{line}</p>', "")]
+
     def _chart_hub_embed(self, record: dict, prefix: str) -> list:
         """The chart itself on its hub, or a table's display file: the file in the newest version's site that has it, named as that version."""
         from chartbook.versions import site_path
@@ -3667,6 +3695,7 @@ class SphinxWriter:
                 "",
                 embed,
                 "",
+                *([] if is_table else self._under_a_stored_chart(record)),
                 f'<a href="{chart}">Full screen {word}</a>, as the snapshot at `{entry["commit"][:7]}` holds it.',
                 "",
             ]

@@ -36,10 +36,11 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from collections.abc import Callable, Iterable
 from typing import Optional
 from urllib.parse import quote, unquote
 
-from chartbook import chartstyle, jsonfile, textcharts
+from chartbook import chartstyle, chartwords, code, jsonfile, textcharts
 from chartbook.models import scores_said
 from chartbook.shown import limits_of, said_of
 from chartbook.snapshot import let_through_said
@@ -370,12 +371,24 @@ def _number(x) -> Optional[float]:
     return None
 
 
+def _scale(values: Iterable[float]) -> Callable[[float], float]:
+    """Each value's place between the smallest, 0, and the largest, 1. Values that are all one stand in the middle: on the bottom edge they were read as zero."""
+    values = list(values)
+    low, high = min(values), max(values)
+    # The mean of a hundred 4.33s is not 4.33 to the last digit
+    if high - low <= 1e-13 * max(abs(low), abs(high)):
+        return lambda value: 0.5
+    return lambda value: (value - low) / (high - low)
+
+
 def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     """A chart card's picture: its first lines, each as at most *points* bucket means, scaled to 0..1."""
+    import math
+
+    log_y = ((figure.get("layout") or {}).get("yaxis") or {}).get("type") == "log"
     lines = []
     categories: dict[str, int] = {}
-    logged = ((figure.get("layout") or {}).get("yaxis") or {}).get("type") == "log"
-    for trace in figure.get("data", [])[:8]:
+    for trace in [one for one in figure.get("data", []) if not textcharts.are_dots(one)][:8]:
         kind = trace.get("type", "scatter")
         if kind not in ("scatter", "scattergl", "bar"):
             continue
@@ -393,9 +406,8 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
         if all(n is None for n in num_xs) and all(isinstance(x, str) for x in xs):
             num_xs = [float(categories.setdefault(x, len(categories))) for x in xs]
         pairs = [(x, _number(y)) for x, y in zip(num_xs, ys)]
-        pairs = [(x, y) for x, y in pairs if x is not None and y is not None]
-        if logged and (trace.get("yaxis") or "y") == "y":
-            pairs = [(x, math.log10(y)) for x, y in pairs if y > 0]
+        use_log = log_y and (trace.get("yaxis") or "y") == "y" and not (kind == "bar" and trace.get("orientation") == "h")
+        pairs = [(x, math.log10(y) if use_log else y) for x, y in pairs if x is not None and y is not None and (not use_log or y > 0)]
         if len(pairs) < 2:
             continue
         mode = trace.get("mode", "lines")
@@ -409,7 +421,7 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     if not lines:
         return None
     xs = [p[0] for line in lines for p in line["pts"]]
-    x0, sx = min(xs), (max(xs) - min(xs)) or 1
+    along = _scale(xs)
     beside = [line for line in lines if line["bar"]] if (figure.get("layout") or {}).get("barmode") == "group" else []
     # Two lines by the two vertical axes of one chart are each to the scale of its own; those of several panels stand as they did
     apart = {line["axis"] for line in lines} if "overlaying" in ((figure.get("layout") or {}).get("yaxis2") or {}) else {None}
@@ -418,11 +430,11 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
         ys = [p[1] for line in mine for p in line["pts"]]
         if any(line["bar"] for line in mine):
             ys.append(0)  # a bar is drawn from zero: scaled from the smallest value, the smallest bar has no height
-        y0, sy = min(ys), (max(ys) - min(ys)) or 1
+        up = _scale(ys)
         for line in mine:
-            line["pts"] = [[round((x - x0) / sx, 4), round((y - y0) / sy, 4)] for x, y in line["pts"]]
+            line["pts"] = [[round(along(x), 4), round(up(y), 4)] for x, y in line["pts"]]
             if line["bar"]:
-                line["base"] = round((0 - y0) / sy, 4)
+                line["base"] = round(up(0), 4)
     for number, line in enumerate(beside):
         if len(beside) > 1:
             line["beside"] = [number, len(beside)]
@@ -514,8 +526,8 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
         values = [v for v in values.gather_every(max(1, len(values) // 48)).to_list() if v is not None and math.isfinite(v)]
         if len(values) < 4:
             continue
-        low, high = min(values), max(values)
-        sparks[column] = [round((v - low) / ((high - low) or 1), 3) for v in values]
+        up = _scale(values)
+        sparks[column] = [round(up(v), 3) for v in values]
     out["sparks"] = sparks
     return out
 
@@ -1327,6 +1339,7 @@ class ReactWriter(SphinxWriter):
             from chartbook.provenance import sources_line
 
             view["sources_line"] = sources_line(record, self.records)
+            view.update(chartwords.shown_of(stored or record))
         location = record.get("location") or {}
         view["location"] = {
             k: location[k]
@@ -1345,6 +1358,8 @@ class ReactWriter(SphinxWriter):
             if unpub_edges:
                 view["unpublished_inputs"] = unpub_edges
         view = _typed(view)
+        if view.get("kind") != "Pipeline" and (made_by := code.shown(record, self.records.get(record.get("pipeline")) or {})):
+            view["code"] = made_by
         if (
             view.get("kind") in REACT_SEGMENT and isinstance((record.get("ref") or {}).get("name"), str)
             and not (_is_text(view.get("name")) and view["name"].strip())
@@ -2121,6 +2136,15 @@ class ReactWriter(SphinxWriter):
                     )
                     if body_embeds:
                         view["body_cb_embeds"] = body_embeds
+                # The numbers in its words that the check holds to the value each links to: a claim with none has words only
+                said = [(record.get("stored") or record).get("body"), record.get("write_up") if "write_up" in record else self._write_up_text(record)]
+                cited = sum(
+                    crosslinks.label_is_checked(link)
+                    for words in said if isinstance(words, str)
+                    for link in crosslinks.extract_links(words, owner_claim=owner_claim, require_kind=False)
+                )
+                if cited:
+                    view["numbers_cited"] = cited
             text =self._write_up_text(record)
             if text:
                 from chartbook.config import stored_version_build
@@ -2328,12 +2352,14 @@ class ReactWriter(SphinxWriter):
         self._remembered[key] = value
         return value
 
-    def _copy(self, source: Path, target: Path, keep_time: bool = False) -> None:
+    def _copy(self, source: Path, target: Path, keep_time: bool = False, plotly: Optional[str] = None) -> None:
         """Copy a file into the site, unless the copy there is of the file as it is now.
 
         The copy is remembered by the file's size and time of change. With
         *keep_time* (the shell's files, whose times are the release's), the
         copy keeps the file's time; otherwise it is as new as the copying.
+
+        :param plotly: The address, from the copy, that a chart which ChartBook drew loads Plotly from.
         """
         stamp = _stamp(source)
         try:
@@ -2345,7 +2371,7 @@ class ReactWriter(SphinxWriter):
         # whether the copy must start with the frame policy is part of what it is: a site built from a store
         # over one built from a folder copies again
         policy = not keep_time and framepolicy.needs_policy(target)
-        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else [])], allow_nan=True)
+        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else []), *([plotly] if plotly else [])], allow_nan=True)
         if there is not None and stamp is not None:
             if keep_time and there.st_size == stamp[1] and there.st_mtime_ns == stamp[2]:
                 return
@@ -2360,6 +2386,10 @@ class ReactWriter(SphinxWriter):
         if policy:
             # an .html exhibit from a store, with the frame policy first in it: remembered by the size written
             framepolicy.copy_with_policy(source, target)
+        elif plotly:
+            from chartbook import sitefiles
+
+            target.write_bytes(source.read_bytes().replace(sitefiles.PLOTLY_ADDRESS.encode(), plotly.encode()))
         else:
             (shutil.copy2 if keep_time else shutil.copyfile)(source, target)
         if not keep_time and stamp is not None:
@@ -2378,11 +2408,13 @@ class ReactWriter(SphinxWriter):
             self._copy(source, target)
             return None
         stamp = _stamp(source)
-        found, missing = sitefiles.scripts_beside(source, root, self._memo("scripts", [stamp], lambda: sitefiles.scripts_named(source)))
+        named, ours = self._memo("scripts and Plotly", [stamp], lambda: sitefiles.scripts_and_plotly(source))
+        found, missing = sitefiles.scripts_beside(source, root, named)
         files, lacking = sitefiles.files_beside(source, root)
         missing = missing + lacking
         if not found and not files:
-            self._copy(source, target)
+            # One that ChartBook drew asks the web for Plotly, which the site has: its page by itself needs no network
+            self._copy(source, target, plotly=Path(os.path.relpath(self._html_dir / "vendor/plotly.min.js", target.parent)).as_posix() if ours else None)
             return "missing" if missing else None
         copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
         beside = [] if inside else [target.parent / copy for copy in copies.values()]
@@ -2889,7 +2921,7 @@ class ReactWriter(SphinxWriter):
             shown.pop("thumb", None)
             if figure is None:
                 return shown
-        shown["traces"] = [t.get("name") for t in figure["data"] if isinstance(t.get("name"), str)]
+        shown["traces"] = [t.get("name") for t in figure["data"] if isinstance(t.get("name"), str) and not textcharts.are_dots(t)]
         size = _script(data_file, f"chart:{key}", figure)
         if size > MAX_DATA_BYTES:
             data_file.unlink()

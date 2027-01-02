@@ -11,6 +11,7 @@ export type PlotPalette = {
   lineStrong: string;
   surface: string;
   series: string[];
+  shades?: [string, string];
 };
 
 /** A colour's red, green and blue: of `#rgb`, `#rrggbb`, `rgb(…)`, black and white. Null for one spelled otherwise. */
@@ -87,8 +88,40 @@ function ownColor(t: any): string | undefined {
   return LINES.includes(t.type ?? "scatter") && modeOf(t).includes("lines") ? line ?? marker : marker ?? line;
 }
 
+/** A copy that shares no list and no table with what it was made from: Plotly writes into both, and empties some. */
+export function apart<T>(value: T): T {
+  if (Array.isArray(value)) return (value.some((one) => typeof one === "object" && one !== null) ? value.map(apart) : value.slice()) as T;
+  if (!value || Object.prototype.toString.call(value) !== "[object Object]") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, apart(one)])) as T;
+}
+
 /**
- * The author's figure, in the site's type and grid. The data are untouched.
+ * A chart as it stands on the page, in the colours of another palette: wherever the two drawings of it, one in each
+ * (*here* and *there*), say two things, what *there* says; all else, a zoom or a hidden line, as it is *now*.
+ */
+export function relit(now: any, here: any, there: any): any {
+  const table = (v: any) => typeof v === "object" && v !== null;
+  if (!table(here) || !table(there)) return here === there || there === undefined ? now : there;
+  if (!table(now) || Array.isArray(now) !== Array.isArray(here) || Array.isArray(here) !== Array.isArray(there)) return now;
+  if (!Array.isArray(now)) return Object.fromEntries(Object.keys(now).map((k) => [k, relit(own(now, k), own(here, k), own(there, k))]));
+  if (!now.some(table)) return here.length === there.length && here.every((v: any, i: number) => v === there[i]) ? now : there;
+  // Of bands, those in view stand there alone: each is matched by its name in the legend
+  return now.map((one, i) => {
+    const group = one?.legendgroup;
+    const at = one?.type === "rect" && group !== undefined ? here.findIndex((h: any) => h?.legendgroup === group) : i;
+    return at < 0 ? one : relit(one, here.at(at), there.at(at));
+  });
+}
+
+/** A picture of it, to be read on any page: the light drawing on white. */
+export function pictureOf(now: PlotFigure, here: PlotFigure, light: PlotFigure): PlotFigure {
+  const { data, layout } = apart(relit({ data: now.data, layout: now.layout }, here, light));
+  return { data, layout: { ...layout, paper_bgcolor: "#ffffff", plot_bgcolor: "#ffffff" } };
+}
+
+/**
+ * The author's figure, in the site's type and grid. The data are untouched, and the figure given stays as it is
+ * whatever Plotly does to this one.
  *
  * A colour that says which group a trace is of, or that its author chose, still says so:
  * plotly.py's own colours become the site's one for one, so that a group has one colour in
@@ -99,7 +132,9 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
   // The colours of a chart ChartBook drew (chartbook.textcharts) are this site's, in the light: taken anew, for the dark too
   const text = fig.layout?.meta?.chartbook === "text";
-  if (text) fig = { ...fig, data: fig.data.map((t) => (t.type === "bar" ? { ...t, marker: { ...t.marker, color: undefined } } : { ...t, line: { ...t.line, color: undefined } })) };
+  // The dots on a line's lone points, which stand last among its traces, are in that line's colour
+  const dots: any[] = text ? fig.data.filter((t) => t?.meta?.dots_of !== undefined) : [];
+  if (text) fig = { ...fig, data: fig.data.filter((t) => !dots.includes(t)).map((t) => (t.type === "bar" ? { ...t, marker: { ...t.marker, color: undefined } } : { ...t, line: { ...t.line, color: undefined } })) };
   const template = fig.layout?.template;
   const given = fig.layout?.colorway ?? template?.layout?.colorway;
   const colorway: string[] | null =
@@ -191,6 +226,11 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     return out;
   });
 
+  for (const t of dots) {
+    const color = data.find((one) => one.meta?.series === t.meta.dots_of)?.line?.color;
+    data.push({ ...t, marker: { ...t.marker, color, line: { color: surface, width: 0.5 } } });
+  }
+
   // A frame changes what it names and nothing else, so only a colour it gives is translated
   const frames = Array.isArray(fig.frames) && fig.frames.length
     ? fig.frames.map((f) => ({
@@ -211,7 +251,6 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
 
   const axis = (a: any = {}, isX: boolean) => ({
     ...a,
-    ...(Array.isArray(a.range) && { range: [...a.range] }), // Plotly writes a zoom into the list it is given, and the page keeps this one
     title:
       typeof a.title === "string"
         ? { text: a.title, font: { size: 12, color: ink3 }, standoff: 8 }
@@ -234,9 +273,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     spikedash: "solid",
   });
 
-  // Plotly writes where a slider or a button stands into the layout it is given: a copy, or the next drawing starts from there
   const layout: any = { ...fig.layout };
-  for (const k of ["sliders", "updatemenus"]) if (layout[k]) layout[k] = JSON.parse(JSON.stringify(layout[k]));
   layout.colorway = colorway ?? (ours ? series : PLOTLY_COLORS);
   layout.colorscale = layout.colorscale ?? template?.layout?.colorscale;
   for (const k of Object.keys(layout)) {
@@ -275,15 +312,18 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     fig.layout?.showlegend ?? (data.filter((t) => t.showlegend !== false).length > 1 || data.some((t) => t.showlegend === true || (t.type === "pie" && t.showlegend !== false)));
   // The unit of an axis stands over it, where a legend would else make the room
   if (text && !layout.showlegend && fig.layout?.annotations?.length) layout.margin.t = 28;
+  const [shade0, shade1] = palette.shades ?? [ink3, "#d4a373"];
   layout.shapes = (fig.layout?.shapes ?? []).map((s: any) =>
-    text && s.type === "rect" ? { ...s, fillcolor: ink3, opacity: 0.18 } : // what is shaded, on a light page and a dark one
-    text ? { ...s, line: { ...s.line, color: s.y1 === 0 ? ink3 : line } } :
-    s.type === "rect" && !s.fillcolor && !oneColor(s.line?.color)
-      ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like
-      : s.fillcolor || oneColor(s.line?.color)
-        ? { ...s, line: { ...s.line, ...(oneColor(s.line?.color) ? { color: visible(s.line.color) } : { width: 0 }) } } // a colour its author chose
-        : { ...s, line: { ...s.line, color: ink3, width: s.line?.width ?? 1, dash: s.line?.dash ?? "dot" } },
+    text && s.type === "rect"
+      ? { ...s, fillcolor: s.meta?.shade === 1 ? shade1 : shade0, opacity: s.meta?.shade === 1 ? 0.22 : 0.20, line: { width: 1, color: s.meta?.shade === 1 ? shade1 : shade0 } } // an edge, or two months of forty years are none on a phone
+      : text
+        ? { ...s, line: { ...s.line, color: s.y1 === 0 ? ink3 : line } }
+        : s.type === "rect" && !s.fillcolor && !oneColor(s.line?.color)
+          ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like
+          : s.fillcolor || oneColor(s.line?.color)
+            ? { ...s, line: { ...s.line, ...(oneColor(s.line?.color) ? { color: visible(s.line.color) } : { width: 0 }) } } // a colour its author chose
+            : { ...s, line: { ...s.line, color: ink3, width: s.line?.width ?? 1, dash: s.line?.dash ?? "dot" } },
   );
   layout.annotations = (fig.layout?.annotations ?? []).map((a: any) => text ? { ...a, font: { size: 11.5, color: ink3 } } : ({ ...a, font: { ...a.font, size: a.font?.size ?? 11, color: oneColor(a.font?.color) ? visible(a.font.color) : ink3 }, bgcolor: "rgba(0,0,0,0)" }));
-  return frames ? { data, layout, frames } : { data, layout };
+  return apart(frames ? { data, layout, frames } : { data, layout });
 }

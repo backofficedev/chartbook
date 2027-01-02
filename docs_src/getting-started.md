@@ -136,7 +136,7 @@ Then take a snapshot. At the question, press **Enter**:
 ```console
 $ chartbook snapshot
 Snapshot made: my_pipeline at b99c7e7
-  2 assets; 6 files, 110.5 KB
+  2 assets; 6 files, 110.7 KB
 There was no store at ~/.chartbook/store, so a new one was made there.
 You have no catalog yet, the site that shows your snapshots.
 Make one for your store at ~/.chartbook/store? [Y/n]:
@@ -210,7 +210,7 @@ Leave the second line out if the data should not have changed, and find out why 
 
 ## Let ChartBook draw a chart
 
-A chart of lines or bars needs no script. Add this to `chartbook.toml`, and type `chartbook run` once more:
+A chart of lines or bars over the columns of a dataset needs no script. Add this to `chartbook.toml`, and type `chartbook run` once more:
 
 ```toml
 [charts.both_walks]
@@ -219,7 +219,9 @@ data = "dataframe/walks"
 y = ["walk_a", "walk_b"]
 ```
 
-On the site (`chartbook docs build`, then `chartbook docs open`), the chart can be zoomed, and a click on a point gives its address. Type that in a note, and ChartBook checks the number: `[100.3](cb:chart/both_walks#walk_a/2024-01-01)`. For a LaTeX paper, `\cbfigure{both_walks}` prints it with its caption and sources. {ref}`Formulas, a second axis and bars <config-text-charts>` take a line each.
+On the site (`chartbook docs build`, then `chartbook docs open`), the chart can be zoomed, and a click on a point gives its address. Type that in a note, and ChartBook checks the number: `[100.3](cb:chart/both_walks#walk_a/2024-01-01)`. For a LaTeX paper, `\cbfigure{both_walks}` prints it with its caption and sources. {ref}`Bars, a second axis, a log axis, a formula and shaded recessions <config-text-charts>` take a line each.
+
+Keep a script, as in step 3, for any other kind of chart, such as a scatter or a histogram. Numbers that have yet to be computed, such as a change from a year earlier, are a column for your script to write. The chart of that column can be five lines again.
 
 ## The everyday commands
 

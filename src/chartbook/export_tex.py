@@ -57,7 +57,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator, Optional, Union
 
-from chartbook import _say, shown, units
+from chartbook import _say, looking, shown, units
 from chartbook.errors import DependencyNotDeclaredError
 from chartbook.replacing import replace_when_let
 
@@ -287,7 +287,7 @@ def _draw_its_charts(base: Path, manifest: Mapping[str, Any], warnings: list[str
             textcharts.draw(base, [name], manifest=manifest)
         except (ValueError, OSError, ModuleNotFoundError) as error:
             there = isinstance(error, textcharts.DataNotThereError) and all((base / one).is_file() for one in textcharts.paths_of(name))
-            warnings.append(f"{error} The chart is exported as it was drawn before." if there else str(error))
+            warnings.append(f"{error}{chr(10) if chr(10) in str(error) else ' '}The chart is exported as it was drawn before." if there else str(error))
             if not there:
                 left_out.add(name)
     return left_out
@@ -570,20 +570,24 @@ MACROS = r"""\newif\ifcbLinks
   \ifcsname cb@chart@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@chart@\detokenize{{#2}}\endcsname{{#1}}}}%
-  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export.\MessageBreak
+  A claim's chart is in it where a paper of tex\string_files prints it}}{{Export again with chartbook export tex, or check the name.}}}}}}
 \newcommand\cbfigure[2][width=\linewidth]{{\cb@pictures
   \ifcsname cb@figure@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@figure@\detokenize{{#2}}\endcsname{{#1}}}}%
-  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export.\MessageBreak
+  A claim's chart is in it where a paper of tex\string_files prints it}}{{Export again with chartbook export tex, or check the name.}}}}}}
 \newcommand\cbnotes[1]{{%
   \ifcsname cb@notes@\detokenize{{#1}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@notes@\detokenize{{#1}}\endcsname}}%
-  {{\PackageError{{chartbook}}{{No chart \detokenize{{#1}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#1}} in the export.\MessageBreak
+  A claim's chart is in it where a paper of tex\string_files prints it}}{{Export again with chartbook export tex, or check the name.}}}}}}
 """
 
 
+@looking.fetches()
 def export_tex(
     project_dir: Union[str, Path],
     output: Union[str, Path],
@@ -739,7 +743,7 @@ def export_tex(
                 body = r"\input{" + path + "}"
             elif how == "graphic":
                 body = r"\includegraphics[#1]{" + path + "}"
-                if section == "charts" and textcharts.is_text(entry):
+                if section == "charts" and textcharts.is_text(entry, name):
                     # Drawn wider than the text of most papers: as wide as the text, unless a size is given
                     body = r"\if\relax\detokenize{#1}\relax\includegraphics[width=\linewidth]{" + path + r"}\else" + body + r"\fi"
             else:
@@ -749,8 +753,12 @@ def export_tex(
             lines.append(r"\expandafter\def" + _csname(prefix, name) + "#1{" + body + "}\n")
             if section == "charts":
                 under, sources = _notes_of(name, manifest, base)
-                if name in noted and textcharts.is_text(entry) and not entry.get("sources_line") and (unknown := sources_behind("chart", name, manifest, base)[1]):
-                    warnings.append(f"chart/{name}: {' and '.join(unknown)} does not say its sources, and the paper prints: {sources}")
+                if name in noted and textcharts.is_text(entry, name) and not entry.get("sources_line"):
+                    _, silent, not_read = sources_behind("chart", name, manifest, base)
+                    if silent:
+                        warnings.append(f"chart/{name}: {' and '.join(silent)} does not say its sources, and the paper prints: {sources}")
+                    if not_read:
+                        warnings.append(f"chart/{name}: the sources of {' and '.join(not_read)} are not known here, and the paper prints: {sources}\n{next(iter(not_read.values()))}")
                 if sources is None and name in noted:
                     warnings.append(f"chart/{name}: nothing says its sources: give its dataframe `sources`, or the chart a `sources_line`")
                 lines.append(r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n")

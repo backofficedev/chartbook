@@ -330,7 +330,9 @@ BUDGETS = [
     # Whether a merge is in progress is looked for in git's folder, by the names of the files it leaves there
     # 3 opens and 9 looks of it are for the note of the last build (did it end, is an output older than its data), whatever the project's size
     # 2 looks are for the colours of the charts in the settings, `[site] chart_style`, which the check reads as it reads the rest of a site's look
-    Budget("run --check", opens=93, each=6, stats=(387, 14), git=(11, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    # Since 0.9.3 it looks whether the store has what is pinned of each dependency, and ends in OK only then: one list of that one's
+    # snapshots and the size of each pinned file (4 opens, 26 looks here, none for another pipeline of the store)
+    Budget("run --check", opens=98, each=6, stats=(415, 14), git=(11, 0), imports=READS_AND_TEMPLATES, seconds=4),
     # On Windows a file's times do not tell a rewrite in place from no change (built._as_it_is), so a run hashes each of the
     # five source files again, three times, and reads the manifest twice more: 15 opens that no other system makes
     Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4, windows=15),
