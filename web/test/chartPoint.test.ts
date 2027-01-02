@@ -210,6 +210,21 @@ test("clipRects and withAxes expand pre-clipped horizontal y bands via meta.raw_
   assert.deepEqual([rect.y0, rect.y1], [1.5, 2.5]);
 });
 
+test("a vertical band that the data cut off goes on past them where a claim does, and a hidden one is seen there", () => {
+  const top = { name: "top", type: "line", y0: 3, y1: 3, visible: true };
+  const of = (x0: string, x1: string, raw_x: unknown[], visible?: boolean) => ({
+    data: [{ type: "scatter", name: "Rate", x: ["2020-01-01", "2020-06-01"], y: [2.1, 2.8], meta: { series: "rate" } }],
+    layout: { meta: { chartbook: "text", trace_legend: false }, showlegend: visible !== false, xaxis: { type: "date" }, yaxis: { range: [2, 3] }, shapes: [top, { name: "B", type: "rect", xref: "x", x0, x1, yref: "paper", y0: 0, y1: 1, visible, showlegend: visible !== false, legendgroup: "shade-0", meta: { shade: 0, raw_x, labeled: true } }] },
+  }) as any;
+  const seen = (fig: any) => withAxes(fig, { xaxis: ["2019-01-01", "2021-12-31"] }).layout.shapes.filter((s: any) => s.type === "rect").map((s: any) => [s.x0, s.x1, s.visible, s.showlegend]);
+  assert.deepEqual(seen(of("2020-03-01", "2020-06-01", ["2020-03-01", "2021-06-30"])), [["2020-03-01", "2021-06-30", true, true]]);
+  assert.deepEqual(seen(of("2020-03-01", "2020-06-01", ["2020-03-01", null])), [["2020-03-01", "2021-12-31", true, true]]);
+  assert.deepEqual(seen(of("2020-01-01", "2020-03-31", [null, "2020-03-31"])), [["2019-01-01", "2020-03-31", true, true]]);
+  assert.deepEqual(seen(of("2020-09-01", "2021-06-30", ["2020-09-01", "2021-06-30"], false)), [["2020-09-01", "2021-06-30", true, true]]);
+  // and it stays hidden where only the values are limited
+  assert.deepEqual(withAxes(of("2020-09-01", "2021-06-30", ["2020-09-01", "2021-06-30"], false), { yaxis: [0, 4] }).layout.shapes.filter((s: any) => s.type === "rect"), []);
+});
+
 test("shadeRelayout with useWholeTop=false preserves active shown_by top line and clips against active yEnds", () => {
   const wholeTop = { name: "top", type: "line", y0: 10, y1: 10, visible: true };
   const activeTop = { name: "top", type: "line", y0: 4, y1: 4, visible: true };

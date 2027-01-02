@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -118,7 +118,7 @@ class TestIntervalShade:
         )
         shapes = fig["layout"]["shapes"]
         assert shapes[0]["name"] == "top" and shapes[0]["type"] == "line"
-        rects = [s for s in shapes if s.get("type") == "rect"]
+        rects = [s for s in shapes if s.get("type") == "rect" and s.get("visible") is not False]
         assert len(rects) == 2
         # 2019 band is outside [2020-01-01, 2020-12-01] and dropped; 2020 band keeps showlegend=True
         assert rects[0]["xref"] == "x" and rects[0]["x0"] == "2020-02-01" and rects[0]["x1"] == "2020-04-30"
@@ -153,15 +153,15 @@ class TestIntervalShade:
         rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
         assert len(rects) == 1 and rects[0]["x0"] == 3 and rects[0]["x1"] == 5
 
-        # Open-ended intervals whose finite bound lies outside or on the edge of the data cleanly drop (no error)
+        # Open-ended intervals whose finite bound lies outside or on the edge of the data are not seen (no error)
         fig_out_num = _mk("c", {"data": "dataframe/d", "x": "epoch", "y": ["loss"], "shade": [{"label": "Later", "x": [10, ""]}]}, df_num, {})
-        assert [s for s in fig_out_num["layout"]["shapes"] if s.get("type") == "rect"] == []
+        assert [s for s in fig_out_num["layout"]["shapes"] if s.get("type") == "rect" and s.get("visible") is not False] == []
         assert fig_out_num["layout"]["showlegend"] is False
 
         df_dt = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 12, 1)], "v": [1.0, 2.0]})
         for span in (["2021-01", ""], ["", "2019-12"], ["2020-12-01", ""], ["", "2020-01-01"]):
             fig_out = _mk("c", {"data": "dataframe/d", "y": ["v"], "shade": [{"label": "Out", "x": span}]}, df_dt, {"date_col": "date"})
-            assert [s for s in fig_out["layout"]["shapes"] if s.get("type") == "rect"] == []
+            assert [s for s in fig_out["layout"]["shapes"] if s.get("type") == "rect" and s.get("visible") is not False] == []
             assert fig_out["layout"]["showlegend"] is False
 
     def test_periodic_bar_chart_clipping_keeps_full_first_and_last_month(self):
@@ -364,6 +364,66 @@ def test_horizontal_shade_expands_to_raw_y_when_shown_by_widens_y_range():
     widened = shown.limited(fig, {"y_range": "0..4"})
     w_rect = next(s for s in widened["layout"]["shapes"] if s.get("type") == "rect")
     assert (w_rect["y0"], w_rect["y1"]) == (1.5, 2.5)
+
+
+@pytest.mark.parametrize(
+    ("band", "whole", "widened"),
+    [
+        (["2020-03", "2021-06"], [("2020-03-01", "2020-06-01")], ("2020-03-01", "2021-06-30")),
+        (["2020-03", ""], [("2020-03-01", "2020-06-01")], ("2020-03-01", "2021-12-31")),
+        (["", "2020-03"], [("2020-01-01", "2020-03-31")], ("2019-01-01", "2020-03-31")),
+        (["2020-09", "2021-06"], [], ("2020-09-01", "2021-06-30")),
+        (["2020-09", ""], [], ("2020-09-01", "2021-12-31")),
+    ],
+)
+def test_a_vertical_band_goes_on_past_the_data_where_a_claim_does(band, whole, widened):
+    """It stopped at the last point of the data, where a band of values did not; and one of a forecast, all of it later, was not there."""
+    frame = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 6, 1)], "y": [2.0, 3.0]})
+    figure = _mk("c", {"data": "dataframe/d", "y": ["y"], "shade": [{"label": "B", "x": band}]}, frame, {"date_col": "date"})
+
+    def seen(of: dict) -> list:
+        return [one for one in of["layout"]["shapes"] if one.get("type") == "rect" and one.get("visible") is not False]
+
+    assert [(one["x0"], one["x1"]) for one in seen(figure)] == whole and figure["layout"]["showlegend"] is bool(whole)
+    (rect,) = seen(shown.limited(figure, {"x_range": "2019-01..2021-12"}))
+    assert (rect["x0"], rect["x1"], rect["showlegend"]) == (*widened, True)
+    (rect,) = seen(shown.limited(figure, {"x_range": "2020-02..2021-12"}))
+    assert (rect["x0"], rect["x1"]) == (max(widened[0], "2020-02-01"), widened[1])
+
+
+def test_an_interval_dataframe_goes_on_past_the_data_where_a_claim_does():
+    frame = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 6, 1)], "y": [2.0, 3.0]})
+    frames = {"dataframe/nber": (pl.DataFrame({"s": [date(2020, 3, 1)], "e": [date(2020, 9, 1)]}), {})}
+    html, pdf = textcharts.paths_of("c")
+    entry = {"data": "dataframe/d", "y": ["y"], "shade": [{"label": "B", "data": "dataframe/nber", "start": "s", "end": "e"}], "path": html, "preview_path": pdf}
+    figure = textcharts.make_figure("c", entry, frame, {"date_col": "date"}, shade_frames=frames)
+    rect = next(one for one in shown.limited(figure, {"x_range": "2020-01..2021-12"})["layout"]["shapes"] if one.get("type") == "rect")
+    assert (rect["x0"], rect["x1"]) == ("2020-03-01", "2020-09-01")
+
+
+@pytest.mark.parametrize("kind", [pl.Date, pl.Datetime("ns"), pl.Datetime("us")])
+def test_the_last_day_of_a_band_is_meant_whole_however_the_table_has_it(kind):
+    """pandas has no days, and writes one as its midnight: of a chart with times, the last day was left out."""
+    frame = pl.DataFrame({"at": [datetime(2020, 1, 1) + timedelta(hours=6 * at) for at in range(40)], "y": [1.0] * 40})
+    frames = {"dataframe/w": (pl.DataFrame({"s": [date(2020, 1, 2), date(2020, 1, 5)], "e": [date(2020, 1, 3), None]}).with_columns(pl.all().cast(kind)), {})}
+    html, pdf = textcharts.paths_of("c")
+    entry = {"data": "dataframe/d", "y": ["y"], "shade": [{"data": "dataframe/w", "start": "s", "end": "e"}], "path": html, "preview_path": pdf}
+    figure = textcharts.make_figure("c", entry, frame, {"date_col": "at"}, shade_frames=frames)
+    first, last = (one for one in figure["layout"]["shapes"] if one.get("type") == "rect")
+    assert (first["x0"], first["x1"]) == ("2020-01-02T00:00:00", "2020-01-03T23:59:59.999999")
+    assert (last["x0"], last["x1"]) == ("2020-01-05T00:00:00", "2020-01-10T18:00:00")
+
+
+@pytest.mark.parametrize(("x", "limits"), [([date(2020, 1, 1), date(2020, 6, 1)], ("2020-06-01..", "..2020-01-01", "2020-06..")), ([1, 2], ("2..", "..1"))])
+def test_an_axis_without_width_is_refused(x, limits):
+    """A claim that shows a chart since its last point had an axis from that day to that day."""
+    figure = _mk("c", {"data": "dataframe/d", "x": "k", "y": ["y"]}, pl.DataFrame({"k": x, "y": [2.0, 3.0]}), {})
+    for one in limits:
+        with pytest.raises(shown.ShownError, match="leaves the axis no width.*Say both ends"):
+            shown.ranges(figure, {"x_range": one})
+    bars = _mk("c", {"data": "dataframe/d", "x": "k", "y": ["y"], "type": "bar"}, pl.DataFrame({"k": x, "y": [2.0, 3.0]}), {})
+    start, stop = shown.ranges(bars, {"x_range": limits[0]})["xaxis"]
+    assert start < stop  # a bar is as wide as itself
 
 
 def test_react_thumbnail_handles_horizontal_script_bar_and_dual_axis_on_log_figure():

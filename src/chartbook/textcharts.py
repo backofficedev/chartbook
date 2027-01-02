@@ -39,7 +39,7 @@ import textwrap
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional, Union
@@ -1083,6 +1083,8 @@ def _interval_column(column, col_name: str, data: str, kind: str, *, last: bool,
                     return [None] * len(column)
                 return [None if one is None else _parse_date_bound(one, last=last, timed=timed) for one in column.to_list()]
             column = parsed
+        if isinstance(column.dtype, pl.Datetime) and column.dtype.time_zone is None and (column.drop_nulls().dt.time() == time()).all():
+            column = column.cast(pl.Date)  # pandas writes a day as its midnight, and the last day of a band is meant whole
         if column.dtype == pl.Date:
             out = []
             for one in column.to_list():
@@ -1154,9 +1156,7 @@ def _shaded_bands(
         if kind == "category":
             raise TextChartError('`shade` with vertical intervals is for dates or numbers, and this chart has names along its x-axis. Use `y = [low, high]` for a horizontal band.')
         assert clip_x is not None
-        x_low, x_high = clip_x
-        dt_low = x_low if isinstance(x_low, datetime) else datetime(x_low.year, x_low.month, x_low.day) if isinstance(x_low, date) else x_low
-        dt_high = x_high if isinstance(x_high, datetime) else datetime(x_high.year, x_high.month, x_high.day) if isinstance(x_high, date) else x_high
+        dt_low, dt_high = clip_x
         raw_intervals: list[tuple[Any, Any]] = []
 
         if band.x:
@@ -1173,8 +1173,8 @@ def _shaded_bands(
                     pb = dt_high if b == "" else float(b)
                 if a != "" and b != "" and pa >= pb:
                     raise TextChartError(f"`shade`: `x` interval [{a!r}, {b!r}] ends on or before it begins.")
-                if pa < pb:
-                    raw_intervals.append((pa, pb))
+                if a == "" or b == "" or pa < pb:
+                    raw_intervals.append((None if a == "" else pa, None if b == "" else pb))
         else:
             assert band.data is not None and band.start is not None and band.end is not None
             if band.data not in shade_frames:
@@ -1195,29 +1195,29 @@ def _shaded_bands(
             for row_idx, (sval, eval_) in enumerate(zip(starts, ends_vals)):
                 if sval is None:
                     raise TextChartError(f"`shade`: {start_col!r} of {band.data} is null in row {row_idx + 1}. Every shaded interval must have a start.")
-                if eval_ is None:
-                    eval_ = dt_high
-                elif sval > eval_:
+                if eval_ is not None and sval > eval_:
                     raise TextChartError(f"`shade`: {band.data} has start ({sval}) after end ({eval_}) in row {row_idx + 1}.")
-                if sval < eval_:
+                if eval_ is None or sval < eval_:
                     raw_intervals.append((sval, eval_))
 
-        clipped_x: list[tuple[Any, Any]] = []
-        for pa, pb in raw_intervals:
-            if pa < dt_high and pb > dt_low:
-                ca, cb = max(pa, dt_low), min(pb, dt_high)
-                if ca < cb:
-                    clipped_x.append((ca, cb))
-        source = "data" if band.data else "inline"
-        for idx, (ca, cb) in enumerate(clipped_x):
+        source, shown_first = "data" if band.data else "inline", False
+        for raw in raw_intervals:
+            pa, pb = dt_low if raw[0] is None else raw[0], dt_high if raw[1] is None else raw[1]
+            ca, cb = max(pa, dt_low), min(pb, dt_high)
+            seen = ca < cb
+            if not seen and source == "data":
+                continue
+            # Where the data cut it off, its own ends are kept: a claim's `x_range` may go on past the data. One beside the data is hidden till then
+            cut = {"raw_x": [None if one is None else _format_x_bound(one, timed) for one in raw], "labeled": bool(label)} if raw != (ca, cb) else {}
             rects.append({
                 "name": label, "type": "rect", "xref": "x",
-                "x0": _format_x_bound(ca, timed), "x1": _format_x_bound(cb, timed),
-                "yref": "paper", "y0": 0, "y1": 1,
+                "x0": _format_x_bound(ca if seen else pa, timed), "x1": _format_x_bound(cb if seen else pb, timed),
+                "yref": "paper", "y0": 0, "y1": 1, **({} if seen else {"visible": False}),
                 "layer": "below", "line": {"width": 0}, "fillcolor": color, "opacity": opacity,
-                "showlegend": bool(label) and idx == 0, "legendgroup": f"shade-{group_idx}",
-                "meta": {"shade": group_idx, "source": source},
+                "showlegend": bool(label) and seen and not shown_first, "legendgroup": f"shade-{group_idx}",
+                "meta": {"shade": group_idx, "source": source, **cut},
             })
+            shown_first = shown_first or seen
     return rects
 
 
@@ -1962,8 +1962,8 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
 
 def _rect_geometry(rect: Mapping[str, Any]) -> tuple:
     meta = rect.get("meta") if isinstance(rect.get("meta"), Mapping) else None
-    raw_y = meta.get("raw_y") if meta else None
-    return (rect.get("xref"), rect.get("yref"), rect.get("x0"), rect.get("x1"), rect.get("y0"), rect.get("y1"), raw_y, rect.get("visible", True))
+    raw = (meta.get("raw_x"), meta.get("raw_y")) if meta else None
+    return (rect.get("xref"), rect.get("yref"), rect.get("x0"), rect.get("x1"), rect.get("y0"), rect.get("y1"), raw, rect.get("visible", True))
 
 
 def _rect_style(rect: Mapping[str, Any]) -> tuple:

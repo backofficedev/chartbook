@@ -119,9 +119,12 @@ export function clipRects(
   const seen = new Set<string>();
   const kept: any[] = [];
   for (const raw of rects) {
-    if (raw.visible === false && !(raw.yref === "y" && yEnds)) continue;
+    const rawX = xEnds && Array.isArray(raw.meta?.raw_x) && raw.meta.raw_x.length === 2 ? raw.meta.raw_x : undefined;
+    if (raw.visible === false && !rawX && !(raw.yref === "y" && yEnds)) continue;
     const s = { ...raw };
     if (s.xref === "x" && xEnds) {
+      // Its own ends, where the data cut it off; null for one that is open
+      if (rawX) [s.x0, s.x1] = [rawX[0] ?? xEnds[0], rawX[1] ?? xEnds[1]];
       if (xType === "date") {
         const x0 = isoMs(String(s.x0));
         const x1 = isoMs(String(s.x1));
