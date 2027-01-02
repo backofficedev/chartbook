@@ -63,6 +63,7 @@ import warnings
 from pathlib import Path
 from typing import Optional, Sequence, Union
 
+from chartbook import chartwords
 from chartbook.refs import (
     DEFAULT_KIND,
     KINDS,
@@ -1130,12 +1131,11 @@ def _drawn_of(record: dict, line) -> list[tuple[str, str]]:
     if not line(record.get("drawn_from")):
         return []
     pivot = record["pivot"] if isinstance(record.get("pivot"), dict) else {}
-    bands = [one for one in record["shade"] if isinstance(one, dict)] if isinstance(record.get("shade"), list) else []
-    shaded = [line(one.get("label")) + (f" ({line(one['data'])})" if line(one.get("data")) else "") for one in bands]
     return [
         ("Drawn from", line(record["drawn_from"])),
         ("A line for each", f"{line(pivot.get('on'))} named below, of the numbers in {line(pivot.get('values'))}" if pivot else ""),
-        ("Shaded", ", ".join(one.strip() for one in shaded if one.strip())),
+        ("Scale", "logarithmic" if record.get("y_scale") == "log" else ""),
+        ("Shaded", line(chartwords.shaded_said(record))),
     ]
 
 
@@ -1145,12 +1145,10 @@ def _lines_drawn(record: dict) -> list[str]:
     called = words.get("lines") if isinstance(words.get("lines"), dict) else {}
     found = []
     for axis, side in (("y", "left"), ("y2", "right")) if isinstance(record.get("drawn_from"), str) else ():
-        given = record.get(axis)
-        for key, one in ({key: key for key in given if isinstance(key, str)} if isinstance(given, list) else given if isinstance(given, dict) else {}).items():
-            draws = (one.get("formula") or one.get("column") or key) if isinstance(one, dict) else one
+        for one in chartwords.lines_of({axis: record.get(axis)}):
+            key = one["key"]
             about = called.get(key) if isinstance(called.get(key), dict) else {}
-            label = one.get("label") if isinstance(one, dict) else None
-            cells = (key, about.get("name") or label or "", draws, about.get("unit") or "", *([side] if "y2" in record else []))
+            cells = (key, about.get("name") or one.get("label") or "", one.get("formula") or one["column"], about.get("unit") or "", *([side] if "y2" in record else []))
             found.append(f"| {' | '.join(map(_cell, cells))} |")
     heads = ["Line", "Name", "Column or formula", "Unit", *(["Axis"] if "y2" in record else [])]
     return ["## Lines", "", f"| {' | '.join(heads)} |", "|" + "---|" * len(heads), *found, ""] if found else []

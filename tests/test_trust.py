@@ -858,7 +858,7 @@ class TestInit:
         monkeypatch.setattr(scaffold, "render", render)
         return project
 
-    def test_it_records_the_new_project(self, rendered):
+    def test_it_records_the_new_project(self, rendered, a_person_types):
         result = CliRunner().invoke(main, ["init"])
         assert result.exit_code == 0, result.output
         assert "The folder is trusted, as you made it: `chartbook run` does not ask." in result.output
@@ -869,7 +869,7 @@ class TestInit:
         assert entry["repository"] is None
         assert config.trust_of(rendered) == "run"
 
-    def test_when_it_cannot_record_it_says_so_and_goes_on(self, rendered, tmp_path, monkeypatch):
+    def test_when_it_cannot_record_it_says_so_and_goes_on(self, rendered, tmp_path, monkeypatch, a_person_types):
         blocker = tmp_path / "blocker"
         blocker.write_text("a file where the home folder's .chartbook should be", encoding="utf-8", newline="\n")
         monkeypatch.setattr(config, "get_global_config_dir", lambda: blocker / ".chartbook")

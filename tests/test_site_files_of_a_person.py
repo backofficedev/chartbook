@@ -64,6 +64,7 @@ def test_a_file_a_person_put_in_the_site_stays(tmp_path, writer, words, monkeypa
     assert sorted(p.as_posix() for p in incremental.files_of_a_person(site)) == sorted(THEIRS)
 
 
+@pytest.mark.usefixtures("a_person_types")
 def test_a_site_of_another_project_is_asked_about(tmp_path):
     one, two = _project(tmp_path / "one", "acme/one"), _project(tmp_path / "two", "acme/two")
     site = one / "docs"
@@ -77,6 +78,7 @@ def test_a_site_of_another_project_is_asked_about(tmp_path):
     assert incremental.read_site_list(site)[0] == "acme/two | X"
 
 
+@pytest.mark.usefixtures("a_person_types")
 def test_a_site_with_no_list_is_asked_about_once(tmp_path):
     """As 0.8.0 left one: whose files are whose is not known."""
     folder = _project(tmp_path / "x")

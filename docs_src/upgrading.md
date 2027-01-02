@@ -78,7 +78,7 @@ Both versions read the same snapshots, stores and lockfiles, so you can go on wo
 3. Record reviews, and commit `chartbook.toml` with the first one.
 4. Write the new words in the project's rules. In the rules of a catalog that you share, write them once everyone who uses it has 0.9.2.
 
-Charts written as text and `shown_by` are read from 0.9.3 on. Before you commit the first one in a project that you share, write `requires_chartbook = ">=0.9.3"` under `[project]`: an older ChartBook then says to upgrade. Otherwise it calls the links to its points broken, and says that reviews are out of date.
+Charts written as text and `shown_by` are read from 0.9.3 on. Before you commit the first one in a project that you share, write `requires_chartbook = ">=0.9.3"` under `[project]`: an older ChartBook then says to upgrade, and `chartbook run --check` warns where the line is missing. Otherwise the older one calls the links to its points broken, and says that reviews are out of date.
 
 ## Upgrading to 0.9.0
 

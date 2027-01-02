@@ -340,17 +340,12 @@ def _as_far_as_both_say(before: dict, after: dict) -> tuple[dict, dict]:
 
 
 def _with_what_its_text_shows(before: dict, after: dict) -> dict:
-    """The earlier record of a claim, whose ``inputs`` have what its text shows and cites too, as 0.9.3 was the first to write them (:func:`chartbook.crosslinks.rests_on`)."""
+    """The earlier record of a claim, whose ``inputs`` have what its text shows and cites too, as 0.9.3 was the first to write them (:func:`chartbook.crosslinks.inputs_it_rests_on`)."""
     from chartbook import crosslinks
 
     was, now = _items(before.get("inputs")), _items(after.get("inputs"))
-    body = before.get("body")
     new = [one for one in now if isinstance(one, str) and one not in was]
-    if not new or not isinstance(body, str):
-        return before
-    owner, _, name = before["id"].rpartition(":")
-    shown = {str(ref.in_pipeline(owner) if ref.is_local else ref) for ref in crosslinks.rests_on(body, name.rpartition("/")[2])}
-    if not shown.issuperset(new) or [*was, *new] != now:
+    if not new or not {*crosslinks.inputs_it_rests_on(before, before["id"].rpartition(":")[0])}.issuperset(new) or [*was, *new] != now:
         return before
     pins = after.get("pinned_inputs") if isinstance(after.get("pinned_inputs"), dict) else {}
     pinned = {**{one: pins[one] for one in new if one in pins}, **(before.get("pinned_inputs") or {})}

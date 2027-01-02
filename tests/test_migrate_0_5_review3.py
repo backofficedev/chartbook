@@ -672,6 +672,7 @@ class TestAStoreOf05WithASignOfAMoveAndNoJournalOfThisMachine:
     every other command says: wait for the sync.
     """
 
+    @pytest.mark.usefixtures("a_person_types")
     @pytest.mark.parametrize("data_too", [False, True], ids=["its records have come and its files have not", "its files have come too"])
     def test_with_what_the_other_machine_put_aside_brought_too_it_is_still_told_to_wait_for_the_sync(self, store, work, data_too):
         _moved_elsewhere(store, work, data_too)
@@ -712,6 +713,7 @@ class TestAStoreOf05WithASignOfAMoveAndNoJournalOfThisMachine:
         assert ("looks half moved" in first) == (aside == "nothing of it") and migrate_0_5.is_moved(store) == (aside != "nothing of it")
         assert WAIT in first and "it is finished now" not in result.output
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_what_a_yes_there_does_is_said_before_the_question_and_after_it_and_nothing_is_removed(self, store, work):
         """Known, and left: the store read whole to 0.5 on this machine, and a yes against the warning puts this machine's ``pipelines/`` aside, with every file; the snapshots are then the records the sync has brought so far, until it brings their files.
 

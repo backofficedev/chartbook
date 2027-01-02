@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import calendar
 import contextlib
+import contextvars
 import io
 import json
 import keyword
@@ -45,7 +46,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, Union
 
-from chartbook import chartstyle, formulas, units
+from chartbook import chartstyle, chartwords, formulas, units
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -151,6 +152,7 @@ class Drawn:
     html: Path
     pdf: Path
     written: list[Path] = field(default_factory=list)
+    to_know: Sequence[str] = ()  #: what its author may not see of it (:func:`to_know_of`), each a sentence or two
 
 
 def is_text(entry: object, name: Optional[str] = None) -> bool:
@@ -495,6 +497,9 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
             raise TextChartError(f'{axis} = "{given}" is one word, and `{axis}` is a list. Write {axis} = ["{given}"].')
         raise TextChartError(f"A formula has a short key, by which its points are cited. {_with_a_short_key(axis, given, pivoted=allow_unit)}")
     if isinstance(given, list):
+        number = next((one for one in given if isinstance(one, int) and not isinstance(one, bool)), None)
+        if number is not None:
+            raise TextChartError(f'{listed} A name is in quotes, also where it is a number: {axis} = ["{number}"].')
         if not all(isinstance(one, str) for one in given):
             raise TextChartError(listed)
         if len(set(given)) < len(given):
@@ -583,7 +588,7 @@ def _with_a_short_key(axis: str, text: str, *, pivoted: bool = False) -> str:
 
 def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False, keys: Mapping[str, str] = {}) -> Line:
     if isinstance(said, str):
-        said = {"column" if re.fullmatch(r"\w+", said) else "formula": said}
+        said = {chartwords.drawn_from(said): said}
     at = f"{axis}.{key}"
     if not isinstance(said, Mapping):
         raise TextChartError(f'{at} takes a series, a formula or a table, such as {at} = "dgs10 - dgs2" or {at} = {{ label = "10-year" }}.')
@@ -701,7 +706,7 @@ def _x_values(column, name: str, data: str, *, bars: bool = False) -> list:
                 return column.to_list()
             raise TextChartError(f'{name!r} of {data} is text, and not a date such as 2026-12-31: a line is drawn over dates or numbers. For a bar over each name, write type = "bar".')
     if column.dtype == pl.Date:
-        return [one.isoformat() for one in column.to_list()]
+        return column.dt.strftime("%F").to_list()
     if isinstance(column.dtype, pl.Datetime):
         moments = [one.replace(tzinfo=None) for one in column.to_list()]
         if all(one.hour == one.minute == one.second == one.microsecond == 0 for one in moments):
@@ -727,14 +732,25 @@ def _numbers(column) -> list:
         column = column.cast(pl.String).cast(pl.Float64)
     elif not column.dtype.is_integer():
         column = column.cast(pl.Float64)
-    return [None if one is None or (isinstance(one, float) and math.isnan(one)) else one for one in column.to_list()]
+    return (column.fill_nan(None) if column.dtype == pl.Float64 else column).to_list()
 
 
-#: The days from one value to the next, as they mostly are, of a series with one a day, a week, a month, a quarter or a year
-_APART = {"day": (1, 4), "week": (5, 9), "month": (26, 35), "quarter": (80, 100), "year": (350, 380)}
+#: The days from one value to the next of a series with one a day, a week, a month, a quarter or a year: of business days, of 13 weeks and of a month's last Friday too
+_APART = {"day": (1, 1), "week": (6, 8), "month": (27, 35), "quarter": (88, 95), "year": (360, 371)}
 _MONTHS_IN = {"month": 1, "quarter": 3, "year": 12}
 #: How many days without a value a daily line goes on over: a week of holidays, with the weekends on both its sides
 _HOLIDAY = 10
+#: How many steps on each side of a long one say how often the series has a value there
+_NEAR = 6
+#: Two steps that are less than this many times apart are as long as each other: 28 days and 35 are, a month and two are not
+_ALIKE = 1.4
+
+
+def _day_numbers(x: list):
+    """Dates along the axis as days since 1970, in an array; None of those with a time of day."""
+    import numpy
+
+    return numpy.array(x, dtype="datetime64[D]").astype("int64") if not any("T" in one for one in x) else None
 
 
 def _days(x: list) -> Optional[list[date]]:
@@ -742,21 +758,28 @@ def _days(x: list) -> Optional[list[date]]:
     return [date.fromisoformat(one) for one in x] if _dated(x) and not any("T" in one for one in x) else None
 
 
-def _frequency(days: list[date]) -> Optional[str]:
-    """How often a series has a value, of the dates on which it has one; None where they do not say, as of two in one month of what looks monthly."""
-    if len(days) < 2:
+def _frequency(steps: list[int]) -> Optional[str]:
+    """How often a series has a value, by the days from each to the next; None of dates at no regular step, such as those of events."""
+    middle = statistics.median_low(steps) if steps else 0
+    return next((every for every, (least, most) in _APART.items() if least <= middle <= most and 2 * sum(least <= one <= most for one in steps) >= len(steps)), None)
+
+
+def _name_of_dates(days) -> Optional[str]:
+    """What the pointer calls the dates of a chart's lines, all of them together, each once and in order: a month, a quarter or a year, as Plotly names it. None where each is a day to name.
+
+    A date stands for its month where each is at the same place in its month: the 1st, the 15th, or one of its first or last days. Those of events are not.
+    """
+    import numpy
+
+    least = int(numpy.diff(days).min()) if len(days) > 1 else 0
+    if least < _APART["month"][0]:
         return None
-    apart = statistics.median_low([(b - a).days for a, b in zip(days, days[1:])])
-    found = next((every for every, (least, most) in _APART.items() if least <= apart <= most), None)
-    if found in (None, "day"):
-        return found
-    return found if len({_number_of_period(day, found) for day in days}) == len(days) else None
-
-
-def _frequency_of(traces: list[dict]) -> Optional[str]:
-    """How often there is a value in all of a chart's lines together: a month with two dates, one for each line, is no month to name."""
-    days = _days(sorted({at for trace in traces for at, one in zip(trace["x"], trace["y"]) if one is not None}))
-    return _frequency(days) if days else None
+    months = days.astype("datetime64[D]").astype("datetime64[M]")
+    after = days - months.astype("datetime64[D]").astype("int64")
+    before = (months + numpy.timedelta64(1, "M")).astype("datetime64[D]").astype("int64") - days
+    if after.min() != after.max() and after.max() > 3 and before.max() > 4:
+        return None
+    return "M12" if least >= _APART["year"][0] else "M3" if least in range(_APART["quarter"][0], _APART["quarter"][1] + 1) else "M1"
 
 
 def _few_digits(y: list) -> str:
@@ -770,54 +793,74 @@ def _number_of_period(day: date, every: str) -> int:
     return (day.toordinal() - 1) // 7 if every == "week" else (day.year * 12 + day.month - 1) // _MONTHS_IN[every]
 
 
-def _is_whole(a: date, b: date, every: str) -> bool:
-    """Whether no value is missing between two that follow each other. A quarter that ends on June 30, and the next on October 1, are two in a row too."""
-    days = (b - a).days
-    return days - 1 <= _HOLIDAY if every == "day" else days <= _APART[every][1] or _number_of_period(b, every) - _number_of_period(a, every) <= 1
+def _is_whole(a: int, b: int, every: str) -> bool:
+    """Whether no value is missing between two days that follow each other. A quarter that ends on June 30, and the next on October 1, are two in a row too."""
+    if every == "day":
+        return b - a - 1 <= _HOLIDAY
+    first, last = (date.fromordinal(one + _1970) for one in (a, b))
+    return b - a <= _APART[every][1] or _number_of_period(last, every) - _number_of_period(first, every) <= 1
 
 
-def _line_through(x: list, y: list) -> tuple[list, list]:
+_1970 = date(1970, 1, 1).toordinal()
+
+
+def _holes(days: list[int]) -> list[int]:
+    """Which steps of a series pass over a value that is missing, by the days on which it has one.
+
+    Each long step is judged by the steps near it, on both sides, since a series may be quarterly until 1977 and monthly from then on.
+    It is a hole where one side says so (:func:`_is_a_hole`) and the other does not say otherwise. Where that is not clear, the line is joined.
+    """
+    steps = [b - a for a, b in zip(days, days[1:])]
+    if not steps or max(steps) <= _HOLIDAY + 1:
+        return []
+    found = []
+    for at, step in enumerate(steps):
+        if step <= _HOLIDAY + 1:
+            continue
+        before, after = steps[max(0, at - _NEAR):at][::-1], steps[at + 1:at + 1 + _NEAR]
+        if step < _ALIKE * min(before + after, default=step):
+            continue
+        said = [_is_a_hole(days[at], days[at + 1], near) for near in (before, after)]
+        if True in said and False not in said:
+            found.append(at)
+    return found
+
+
+def _is_a_hole(a: int, b: int, near: list[int]) -> Optional[bool]:
+    """Whether a value is missing between two days, by the steps on one side of them, the nearest first; None where they do not say.
+
+    They say so where they are those of a regular series, and this is more than one of its steps. They deny it where it is one, where
+    there are three or more at no regular step, as of events or decades, and where the one or two that there are are as long as this.
+    A regular series that begins further off, past more than a lone value, says nothing of this one.
+    """
+    every = _frequency(near)
+    if every is not None:
+        least, most = _APART[every]
+        return not _is_whole(a, b, every) if any(least <= one <= most for one in near[:2]) else None
+    return False if len(near) >= 3 or near and all((b - a) / _ALIKE < one < (b - a) * _ALIKE for one in near) else None
+
+
+def _line_through(x: list, y: list, days) -> tuple[list, list]:
     """A line's points, all of them, with an empty place where the line is broken.
 
-    Over dates, a row that is empty says the same as a row that is not there,
-    and the dates on which the series has a value say how often it has one. A
-    monthly line goes from month to month over the empty days of a daily table,
-    and is broken where a month is missing. A daily one goes on over a holiday.
-    Over anything else an empty row breaks the line, unless no two rows side by
+    Over dates, a row that is empty says the same as a row that is not there, and the dates on which the series has a value
+    say where one is missing (:func:`_holes`). Over anything else an empty row breaks the line, unless no two rows side by
     side have a value: no line could be seen otherwise.
+
+    :param days: The places along the axis as day numbers (:func:`_day_numbers`), or None.
     """
     held = [i for i, one in enumerate(y) if one is not None]
     if not held:
         return [], []
-    days = _days([x[i] for i in held])
-    slower = _slower(days) if days else set()
-    every = _frequency(days) or ("day" if slower else None) if days else None
-    if days is None or every is None:
-        if len(held) > 1 and all(b - a > 1 for a, b in zip(held, held[1:])):
-            return [x[i] for i in held], [y[i] for i in held]
+    if days is None and any(b - a == 1 for a, b in zip(held, held[1:])):
         return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
-    kept_x, kept_y = [x[held[0]]], [y[held[0]]]
-    for at, (a, b) in enumerate(zip(days, days[1:])):
-        if at not in slower and not _is_whole(a, b, every):
-            kept_x.append((a + timedelta(days=1)).isoformat())
-            kept_y.append(None)
-        kept_x.append(x[held[at + 1]])
-        kept_y.append(y[held[at + 1]])
+    kept_x, kept_y = [x[i] for i in held], [y[i] for i in held]
+    if days is not None:
+        there = days[held].tolist()
+        for at in reversed(_holes(there)):
+            kept_x.insert(at + 1, date.fromordinal(there[at] + 1 + _1970).isoformat())
+            kept_y.insert(at + 1, None)
     return kept_x, kept_y
-
-
-def _slower(days: list[date]) -> set[int]:
-    """Which steps of a series that is daily for a part of its years are of another part with a value a month, a quarter or a year, and none missing. Of six steps at least, or they are holes."""
-    found: set[int] = set()
-    begun = 0
-    for at in range(len(days)):
-        if at + 1 < len(days) and not _is_whole(days[at], days[at + 1], "day"):
-            continue
-        every = _frequency(days[begun:at + 1]) if at - begun >= 6 else None
-        if every in _MONTHS_IN:
-            found |= {i for i in range(begun, at) if _is_whole(days[i], days[i + 1], every)}
-        begun = at + 1
-    return found
 
 
 def _lone(y: list) -> list[int]:
@@ -907,7 +950,8 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
             typed_wanted.append(parsed)
         on_expr = _this_column(on_col)
     else:
-        raise TextChartError(f"`pivot.on`: {on_col!r} of {spec.data} is {on_dtype}. `pivot.on` takes a text, categorical or integer entity column.")
+        raise TextChartError(f"`pivot.on`: {on_col!r} of {spec.data} is {on_dtype}. `pivot.on` takes a text, categorical or integer entity column."
+            + (" Write it as whole numbers in the script that writes the dataframe, with .cast(pl.Int64) in polars, and name them in quotes." if on_dtype.is_float() else " Write it as text in the script that writes the dataframe."))
 
     narrow = (
         frame.select(
@@ -922,8 +966,7 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
     present = set(narrow["_on"].unique().to_list())
     missing = next((said for said, typed in zip(wanted, typed_wanted) if typed not in present), None)
     if missing is not None:
-        sample = frame.select(on_expr.alias("_on")).drop_nulls().unique().head(500).collect()["_on"].to_list()
-        others = sorted(str(one) for one in sample)
+        others = [str(one) for one in frame.select(on_expr.alias("_on")).drop_nulls().unique().collect()["_on"].sort().to_list()]
         needs = {line.key: formulas.names(formulas.parse(line.formula)) for line in spec.lines if line.formula}
         whole = next((line for line in spec.lines if line.formula in others and missing in needs[line.key]), None)
         if whole is not None:
@@ -933,8 +976,9 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
             line = next(line for line in spec.lines if line.formula and missing in needs[line.key] and signs in line.formula)
             how = _names_apart(line, [signs], pivoted=True, keys={one.column: one.key for one in spec.lines if not one.formula and one.key != one.column})
             raise TextChartError(f"`pivot`: {signs!r} is in {on_col} of {spec.data}, and a formula reads the signs in its name as its own. {how or 'Name it without them in the script that writes the dataframe.'}")
-        near = [one for one in others if one.casefold() == missing.casefold()] or difflib.get_close_matches(missing, others, n=1, cutoff=0.5)
-        hint = f" Did you mean {near[0]!r}?" if near else (f" It has {', '.join(others)}." if 0 < len(others) <= 8 else "")
+        near = [one for one in others if one.casefold() == missing.casefold()] or difflib.get_close_matches(missing, others[:20_000], n=1, cutoff=0.5)
+        more = f" and {len(others) - 8:,} more" if len(others) > 8 else ""
+        hint = f" Did you mean {near[0]!r}?" if near else f" It has {', '.join(others[:8])}{more}." if others else ""
         raise TextChartError(f"`pivot`: {spec.data} has no row where {on_col} is {missing!r}.{hint}")
 
     dups = narrow.filter(pl.struct(["_x", "_on"]).is_duplicated())
@@ -1046,11 +1090,13 @@ def _render_figure(
         raise TextChartError(f"{spec.data} has no rows to draw.")
     bars = spec.type == "bar"
     x = _x_values(rows[x_col], x_name, spec.data, bars=bars)
-    named = rows[x_col].dtype in (pl.String, pl.Categorical, pl.Enum) and not _dated(x)
+    dated = _dated(x)
+    named = rows[x_col].dtype in (pl.String, pl.Categorical, pl.Enum) and not dated
     if not named:  # bars over names stand in the order of the rows, which the script chose
         # By the dates, and not by how the column has them: as text, 2020-1-10 comes before 2020-1-2
-        order = sorted(range(len(x)), key=x.__getitem__)
-        rows, x = rows[order], [x[at] for at in order]
+        if any(one > other for one, other in zip(x, x[1:])):
+            order = sorted(range(len(x)), key=x.__getitem__)
+            rows, x = rows[order], [x[at] for at in order]
     elif any(line.right for line in spec.lines):
         raise TextChartError(f"`y2` is drawn as lines, and {x_name!r} of {spec.data} has names and not dates or numbers, over which there is no line. Make two charts.")
     _refuse_two_rows_at_one_place(spec, rows[x_col], x_name, x, named, next(iter(found)))
@@ -1059,16 +1105,17 @@ def _render_figure(
         if not rows[column].dtype.is_numeric():
             raise TextChartError(f"{column!r} of {spec.data} is {rows[column].dtype}, and a {spec.type} is drawn of numbers. Write it as numbers in the script that writes the dataframe, or name another column.")
         numbers_of[said] = _numbers(rows[column])
-        endless = next((at for at, one in zip(x, numbers_of[said]) if isinstance(one, float) and math.isinf(one)), None)
+        endless = next((at for at, one in zip(x, numbers_of[said]) if isinstance(one, float) and math.isinf(one)), None) if rows[column].dtype.is_float() and rows[column].is_infinite().any() else None
         if endless is not None:
             raise TextChartError(f"{column if spec.pivot is None else said!r} of {spec.data} is infinite where {x_name} is {endless}, which cannot be drawn. Leave that row empty in the script that writes the dataframe.")
     stored = {said: _canonical(table.get("unit")) for said, (_, table) in found.items()}
-    traces, dots, unit_of = [], [], {}
+    days = _day_numbers(x) if dated else None
+    traces, dots, unit_of, drawn = [], [], {}, []
     for number, line in enumerate(spec.lines):
         y = _computed(line, numbers_of) if line.formula else numbers_of[line.column]
         what = f"{line.key!r}, {line.formula}, of {spec.data}" if line.formula else f"{found[line.column][0] if spec.pivot is None else line.column!r} of {spec.data}"
-        row = next((row for row, one in enumerate(y) if isinstance(one, float) and math.isinf(one)), None)
-        if row is not None and line.formula:
+        row = next((row for row, one in enumerate(y) if one is not None and math.isinf(one)), None) if line.formula else None
+        if row is not None:
             zero = formulas.divides_by_zero(formulas.parse(line.formula), lambda said, row=row: numbers_of[said][row])
             raise TextChartError(f"{what} {'divides by zero' if zero else 'is too large to be a number'} where {x_name} is {x[row]}, which cannot be drawn. Leave that row empty in the script that writes the dataframe.")
         if spec.log:
@@ -1079,7 +1126,8 @@ def _render_figure(
                     f"Filter non-positive rows in your build script, or use a linear axis."
                 )
         as_bars = bars and not line.right
-        kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _line_through(x, y)
+        drawn.append(y)
+        kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _line_through(x, y, days)
         if not kept_y:
             raise TextChartError(f"{what} has no value to draw." + (" No row has all of its series." if line.formula and len(wanted[line.key]) > 1 else ""))
         unit_of[line.key] = _unit_of(line, stored, found, spec.lines, pivoted=spec.pivot is not None)
@@ -1100,10 +1148,13 @@ def _render_figure(
             **({"cliponaxis": False} if len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
             "meta": meta, **few, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
+    to_know = [said for line in spec.lines if line.formula and (said := _little_of_it(spec, line, x, numbers_of, dated))]
+    if named and len(x) > MOST_NAMES:
+        to_know.append(f"It has {len(x):,} bars, one for each {x_name} of {spec.data}, of which no more than about {MOST_NAMES} can be told apart. Keep those you mean to show, in a dataframe of their own.")
     period = _stand_over_their_periods(traces) if bars else None
     title = entry.get("name")
     heading = textwrap.wrap(title if isinstance(title, str) else name, 80) or [name]  # Plotly cuts off what is wider than the page
-    kind = "category" if named else "date" if _dated(x) else "linear"
+    kind = "category" if named else "date" if dated else "linear"
     # Of what is drawn, and not of every row: a table of days may have a bar a quarter
     along = x if named else sorted({at for trace in traces for at in trace["x"]})
     places = along if kind == "date" else []
@@ -1125,7 +1176,7 @@ def _render_figure(
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
     gap = _gap(len(along if named else {middle_of(date.fromisoformat(at), period) if period else at for trace in traces if trace["type"] == "bar" for at in trace["x"]}), named) if bars else 0
     # Under the pointer a month is a month, where each of the dates is one
-    own = period or ("M" + str(_MONTHS_IN[every]) if kind == "date" and not bars and (every := _frequency_of(traces)) in _MONTHS_IN else None)
+    own = period or (_name_of_dates(days[[row for row, one in enumerate(zip(*drawn)) if any(number is not None for number in one)]]) if days is not None and not bars else None)
     return {
         "data": [*traces, *dots],
         "layout": {
@@ -1160,9 +1211,40 @@ def _render_figure(
             "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom", **({"traceorder": "normal"} if dots else {})},
             "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if legend else 85) + 22 * (len(heading) - 1), "b": 45},
             "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
-            "meta": {"chartbook": "text", "trace_legend": trace_legend},
+            "meta": {"chartbook": "text", "trace_legend": trace_legend, **({"to_know": to_know} if to_know else {})},
         },
     }
+
+
+#: Over more names than this no bar can be told from the next: a page is some thousand pixels wide
+MOST_NAMES = 500
+
+
+def _little_of_it(spec: Spec, line: Line, x: list, numbers_of: Mapping[str, list], dated: bool) -> Optional[str]:
+    """What to say of a formula that is drawn at fewer than half of the places of one of its series, as one of a weekly and a quarterly series is; None of any other.
+
+    Counted from where each of them has begun to where the first of them ends: a series that starts later,
+    and the holidays of another market, are no reason to say anything.
+    """
+    assert line.formula is not None
+    of = {said: [row for row, one in enumerate(numbers_of[said]) if one is not None] for said in dict.fromkeys(formulas.names(formulas.parse(line.formula)))}
+    if len(of) < 2 or not all(of.values()):
+        return None
+    first, last = max(rows[0] for rows in of.values()), min(rows[-1] for rows in of.values())
+    within = {said: {row for row in rows if first <= row <= last} for said, rows in of.items()}
+    shared, most = len(set.intersection(*within.values())), max(map(len, within.values()))
+    if 2 * shared >= most:
+        return None
+    counts = " and ".join(f"{len(rows):,} of {said}" for said, rows in within.items())
+    what = ("date" if dated else "place") + ("" if shared == 1 else "s")
+    how = "Bring its series to one frequency" if dated else "Give its series the same rows"
+    return f"{line.key}, {line.formula}, is drawn at {shared:,} {what}, where each of its series has a value, of {counts}. {how} in the script that writes {spec.data}."
+
+
+def to_know_of(figure: Mapping[str, Any]) -> list[str]:
+    """What the author of a chart may not see of it, and nothing that is wrong: a formula that is drawn at few dates of its series, bars too many to tell apart."""
+    meta = (figure.get("layout") or {}).get("meta")
+    return list(meta.get("to_know") or ()) if isinstance(meta, Mapping) else []
 
 
 def _period_bounds(at: date, period: str) -> tuple[datetime, datetime]:
@@ -1599,8 +1681,11 @@ def _words_of_x(x_name: str, series: Mapping[str, Any]) -> str:
     return (name if isinstance(name, str) and name.strip() else x_name) + (f" ({words[0].lower()}{words[1:]})" if words else "")
 
 
+_A_DATE = re.compile(r"\d{4}-\d{2}-\d{2}(T|$)")
+
+
 def _dated(x: list) -> bool:
-    return all(isinstance(one, str) and re.match(r"\d{4}-\d{2}-\d{2}(T|$)", one) is not None for one in x)
+    return all(isinstance(one, str) and _A_DATE.match(one) is not None for one in x)
 
 
 def _canonical(unit: object) -> Optional[str]:
@@ -1644,6 +1729,8 @@ def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, name
             f"{spec.data} has more than one row where {x_name} is {twice}, in the time of {column.dtype.time_zone}. Where the clocks were set "
             f"back, an hour comes twice: write the column in UTC."
         )
+    if twice is not None and named:
+        raise TextChartError(f"{spec.data} has more than one row where {x_name} is {twice}, and there is one bar for each name. Keep one row for each {x_name} in the script that writes the dataframe.")
     if twice is not None:
         raise TextChartError(
             f"{spec.data} has more than one row where {x_name} is {twice}, and a {spec.type} has one value there. "
@@ -2146,11 +2233,35 @@ def names_in(manifest: Mapping[str, Any]) -> list[str]:
     return sorted(name for name, entry in (manifest.get("charts") or {}).items() if is_text(entry, name))
 
 
+#: The figures made within one check (:func:`each_figure_once`), by their project, their name and what is written of them
+_kept: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar("chartbook_figures_of_a_check", default=None)
+
+
+@contextlib.contextmanager
+def each_figure_once():
+    """Make each chart's figure once for as long as one check lasts: it reads the points that the texts cite, and then holds the page against all of them."""
+    token = _kept.set({} if _kept.get() is None else _kept.get())
+    try:
+        yield
+    finally:
+        _kept.reset(token)
+
+
 def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
-    """The figure of a chart as its entry and its data make it now.
+    """The figure of a chart as its entry and its data make it now. Within a check it is not to be changed: the next that asks is given the same.
 
     :raises TextChartError: Naming the chart, and why it cannot be drawn.
     """
+    kept = _kept.get()
+    if kept is None:
+        return _figure_from_its_data(name, manifest, base)
+    by = (str(base), name, repr(manifest["charts"][name]))
+    if by not in kept:
+        kept[by] = _figure_from_its_data(name, manifest, base)
+    return kept[by]
+
+
+def _figure_from_its_data(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
     from chartbook import data
     from chartbook.errors import AssetNotPinnedError
     from chartbook.sourcing import NotKnownError, entry_of
@@ -2179,6 +2290,8 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
         raise TextChartError(f"chart/{name} is not drawn: {error}") from error
     except Exception as error:  # noqa: BLE001 - whatever stops the read of its data is said by the chart's name
         said = f"chart/{name} is not drawn: {str(error.args[0]) if isinstance(error, KeyError) and error.args else error}"
+        if isinstance(error, AssetNotPinnedError) and error.reason == "results_only":  # on no computer, until chartbook.toml says otherwise
+            raise TextChartError(said) from error
         raise (DataNotThereError if isinstance(error, (AssetNotPinnedError, OSError, StoreError)) else TextChartError)(said) from error
 
 
@@ -2226,16 +2339,17 @@ def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, 
         return None
 
 
-def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
-    """Each drawn chart held against its data and ``chartbook.toml`` as they are now: those that are not what these make now, each with what changed, and those that cannot be drawn; and those whose data are not here to tell, each with why.
+def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str], dict[str, list[str]]]:
+    """Each drawn chart held against its data and ``chartbook.toml`` as they are now: those that are not what these make now, each with what changed, and those that cannot be drawn; those whose data are not here to tell, each with why; and of any that can be drawn, what :func:`to_know_of` it.
 
-    One that is not drawn yet, and can be, is in neither.
+    One that is not drawn yet, and can be, is in neither of the first two.
     """
     found: dict[str, str] = {}
     unknown: dict[str, str] = {}
+    to_know: dict[str, list[str]] = {}
     names = list(names_in(manifest))
     if not names:
-        return found, unknown  # a project without such a chart is not looked at for them
+        return found, unknown, to_know  # a project without such a chart is not looked at for them
     base = Path(project_dir).resolve()
     for name in names:
         page = base / paths_of(name)[0]
@@ -2248,6 +2362,8 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
         except TextChartError as error:
             found[name] = f"it cannot be drawn: {str(error).partition(' is not drawn: ')[2] or error}"
             continue
+        if said := to_know_of(now):
+            to_know[name] = said
         if not page.is_file():
             continue
         drawn = figure_from_html(page.read_text(encoding="utf-8", errors="replace"))
@@ -2261,7 +2377,7 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
                 else "its data, or what chartbook.toml says of it, have changed since it was drawn." if either
                 else "what chartbook.toml says of it has changed since it was drawn."
             )
-    return found, unknown
+    return found, unknown, to_know
 
 
 def _asked_of(figure: Optional[Mapping[str, Any]]) -> Optional[str]:
@@ -2329,7 +2445,8 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
             continue
         try:
             html, pdf = (base / one for one in paths_of(name))
-            one = Drawn(name, html, pdf)
+            one = Drawn(name, html, pdf, to_know=to_know_of(figure))
+            figure["layout"]["meta"].pop("to_know", None)  # said to who draws it, and no part of the page
             element = f"chartbook-{re.sub(r'[^A-Za-z0-9_-]', '-', name)}"
             page = plotly_html(figure, element) + _AXES_ASKED.replace("ELEMENT", element)
             for path, content in ((html, page.encode("utf-8")), (pdf, pdf_of(figure))):

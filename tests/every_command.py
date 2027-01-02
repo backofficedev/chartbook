@@ -544,6 +544,9 @@ class Computer:
         args = [word.replace("{here}", str(self.here)) for word in line.args.split()]
         with pytest.MonkeyPatch.context() as patch:
             patch.chdir(self.folder(line))
+            if line.typed:  # by a person at a terminal: elsewhere nothing is asked
+                patch.setattr("chartbook.cli._needs_an_answer", lambda why, *answers: None)
+                patch.setattr("chartbook.cli._can_ask", lambda: True)
             with _warnings_said(), at_each_write(self.here, act) as wrote:
                 ended = CliRunner().invoke(main, args, input=line.typed.replace("{here}", str(self.here)))
         crash = ""

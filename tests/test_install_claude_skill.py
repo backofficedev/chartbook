@@ -94,6 +94,7 @@ class TestInstalling:
         assert result.exit_code == 0
         assert (target / "SKILL.md").read_text(encoding="utf-8") != "locally modified"
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_prompt_declined_leaves_files_untouched(self, claude_config_dir):
         runner = CliRunner()
         runner.invoke(main, ["install", "claude-skill"])

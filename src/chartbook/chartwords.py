@@ -20,6 +20,11 @@ def _text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def drawn_from(text: str) -> str:
+    """What the text of a line is, in ``y.slope = "dgs10 - dgs2"``: the name of a ``column`` where it is one word, and else a ``formula``."""
+    return "column" if re.fullmatch(r"\w+", text) else "formula"
+
+
 def lines_of(entry: Mapping[str, Any]) -> list[dict]:
     """Each line of a chart written as text: its ``key``; the ``column`` or the ``formula`` it is drawn from; its ``label`` and ``unit`` where the entry gives them."""
     found = []
@@ -29,7 +34,7 @@ def lines_of(entry: Mapping[str, Any]) -> list[dict]:
             if not _text(key):
                 continue
             if isinstance(said, str):
-                said = {"column" if isinstance(given, list) or re.fullmatch(r"\w+", said) else "formula": said}
+                said = {"column" if isinstance(given, list) else drawn_from(said): said}
             if not isinstance(said, Mapping):
                 continue
             one = {"formula": _text(said["formula"])} if _text(said.get("formula")) else {"column": _text(said.get("column")) or key}
@@ -51,6 +56,36 @@ def bands_of(entry: Mapping[str, Any]) -> list[str]:
     """The labels of a chart's shaded bands, each once."""
     shade = entry.get("shade")
     return list(dict.fromkeys(_text(one.get("label")) for one in (shade if isinstance(shade, list) else ()) if isinstance(one, Mapping) and _text(one.get("label"))))
+
+
+#: How many of a band's intervals are written out, before the rest are counted
+_INTERVALS = 5
+
+
+def shaded_said(entry: Mapping[str, Any]) -> str:
+    """A chart's shaded bands with their limits, in one row of words: ``Target (y 1.5 to 2.5), Recession (dataframe/recessions, peak to trough)``."""
+    shade, said = entry.get("shade"), []
+    for one in shade if isinstance(shade, list) else ():
+        if not isinstance(one, Mapping):
+            continue
+        axis = next((key for key in ("x", "y") if isinstance(one.get(key), list)), None)
+        pairs = one[axis] if axis else []
+        pairs = [pair for pair in (pairs if pairs and isinstance(pairs[0], list) else [pairs]) if isinstance(pair, list) and len(pair) == 2]
+        spans = [_span(*(_bound(end) for end in pair)) for pair in pairs[:_INTERVALS]]
+        limits = ("y " if axis == "y" else "") + "; ".join(spans) + (f"; and {len(pairs) - _INTERVALS} more" if len(pairs) > _INTERVALS else "") if spans else ""
+        of, between = _text(one.get("data")), [_text(one.get("start")), _text(one.get("end"))]
+        where = limits or ", ".join(filter(None, [of, " to ".join(between) if all(between) else ""]))
+        label = _text(one.get("label"))
+        said.append(f"{label} ({where})" if label and where else label or where)
+    return ", ".join(filter(None, said))
+
+
+def _bound(value: object) -> str:
+    return "" if isinstance(value, bool) or value is None else str(value).strip()
+
+
+def _span(start: str, end: str) -> str:
+    return f"{start} to {end}" if start and end else f"from {start}" if start else f"to {end}"
 
 
 def shown_of(entry: Mapping[str, Any]) -> dict:

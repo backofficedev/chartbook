@@ -1266,7 +1266,7 @@ def _asset_records(
             # Of its inputs, the one it is drawn from; and what it calls its lines, which that one may declare
             with contextlib.suppress(OSError, ValueError, TypeError):
                 record["drawn_from"] = _input_id(parse_asset_ref(entry["data"].strip()), pipeline_id, dependencies, known_pipelines)
-                record["drawn_words"] = (was or {}).get("drawn_words") or textcharts.drawn_words(name, entry, hashing._declared_of(entry["data"].strip(), manifest, base_dir))
+                record["drawn_words"] = (was or {}).get("drawn_words") or hashing.words_drawn(name, entry, manifest, base_dir)
 
     if kind == "table":
         _table_facts(record, entry, base_dir, ref, name, stored)

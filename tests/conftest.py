@@ -550,3 +550,19 @@ def invalid_project_v1_format(tmp_path):
 def invalid_project_type_conflict(tmp_path):
     """Creates a project whose explicit type contradicts its structure."""
     return create_invalid_toml_project(tmp_path / "type_conflict", "type_conflict")
+
+
+@pytest.fixture
+def a_person_types(monkeypatch):
+    """What a test gives as input is typed by a person at a terminal: a command that asks a question stops where there is none (``cli._needs_an_answer``)."""
+    from chartbook import cli
+
+    monkeypatch.setattr(cli, "_needs_an_answer", lambda why, *answers: None)
+
+
+@pytest.fixture
+def a_person_is_there(a_person_types, monkeypatch):
+    """And a command that would ask nobody, and go on, asks."""
+    from chartbook import cli
+
+    monkeypatch.setattr(cli, "_can_ask", lambda: True)

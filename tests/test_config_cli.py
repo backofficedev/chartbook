@@ -28,6 +28,7 @@ def fake_config_dir(tmp_path, monkeypatch):
     return fake_dir
 
 
+@pytest.mark.usefixtures("a_person_types")
 def test_config_prompts_and_writes(fake_config_dir, catalog_project):
     """config command prompts for path and writes settings.toml."""
     runner = CliRunner()

@@ -46,6 +46,11 @@ build, so no rebuild gives its bytes again. An asset that is not in the
 lockfile is still read from the snapshot the lockfile names
 (:func:`chartbook.resolve.resolve`).
 
+The pin of a dataframe that a chart written as text is drawn from has,
+besides, what its series are called and are in (``called``), since the
+chart prints them: a review of the chart holds, or not, with none of the
+dependency's data on the computer (:func:`_with_what_charts_print`).
+
 An asset the other pipeline declares and has not built is recorded without
 a ``content_hash``. It is not pinned, and asking for it will fail.
 
@@ -113,7 +118,7 @@ from chartbook.manifest import (
     with_normal_paths,
     with_requires_chartbook,
 )
-from chartbook.refs import KIND_TABLES, AssetRef
+from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.replacing import replace_when_let, rewrite_when_let
 from chartbook.resolve import MANIFEST_NAME, _same_directory, declared_files, locate_pipeline
 from chartbook.snapshot import asset_record as _asset_record
@@ -1250,7 +1255,7 @@ def _raise_the_floor(manifest_file: Path, text: str, was: str, now: str, write: 
     return floor
 
 
-def _with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, str]]:
+def with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, str]]:
     """As :func:`floor_of`, of a manifest with no ``requires_chartbook``: its text, nothing, and what it is to say; None where it has one or cannot be read."""
     try:
         with open(manifest_file, encoding="utf-8", newline="") as f:
@@ -1264,7 +1269,7 @@ def _with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, 
 def raise_the_floor_to(project_dir: Union[str, Path], since: str) -> Optional[Floor]:
     """Have a manifest ask for *since* or later, where it admits an earlier ChartBook: for what else than a lockfile such a one cannot read. One that says nothing of versions is given the line."""
     manifest_file = Path(project_dir) / MANIFEST_NAME
-    found = floor_of(manifest_file, since) or _with_no_floor(manifest_file, since)
+    found = floor_of(manifest_file, since) or with_no_floor(manifest_file, since)
     return None if found is None else _raise_the_floor(manifest_file, *found, write=True)
 
 
@@ -2663,6 +2668,43 @@ def _stays_as_pinned_from_a_store(entry: dict, was: Optional[dict], had: dict, l
     )
 
 
+def _with_what_charts_print(project_dir: Path, dependencies: dict, before: Lock, after: Lock) -> None:
+    """Give the pin of each dataframe that a chart written as text is drawn from what the chart prints of it, as ``called`` (:func:`chartbook.sourcing.called_in`), and take it from any other.
+
+    Of a pin that has not moved it stays as it is. What cannot be read here is left out, and a check then says so.
+    """
+    from chartbook import code, sourcing, textcharts
+    from chartbook.manifest import read_merged_manifest
+
+    drawn: dict[str, set] = {}
+    for name, chart in (read_merged_manifest(project_dir)[0].get("charts") or {}).items():
+        if textcharts.is_text(chart, name) and isinstance(chart.get("data"), str):
+            with contextlib.suppress(ValueError, KeyError):
+                ref = parse_asset_ref(chart["data"].strip(), require_kind=True)
+                if not ref.is_local and ref.kind == "dataframe":
+                    drawn.setdefault(locate_pipeline(ref.pipeline_id, dependencies=dependencies).id, set()).add(ref.name)
+
+    def version(entry: Mapping) -> tuple:
+        return (entry.get("location") or {}).get("commit"), entry.get("snapshot")
+
+    as_it_was = {entry["id"]: version(entry) for entry in before.dependencies}
+    for entry in after.dependencies:
+        key = entry["id"]
+        for asset_id, record in after.assets_of(key).items():
+            ref = record.get("ref") or {}
+            reads = ref.get("kind") == "dataframe" and not ref.get("rev") and ref.get("name") in drawn.get(key, ())
+            was = (before.assets.get(asset_id) or {}).get("called")
+            kept = {field: one for field, one in record.items() if field != "called"}
+            if reads and not (was is not None and as_it_was.get(key) == version(entry)):
+                was = None
+                with contextlib.suppress(sourcing.NotKnownError, OSError, ValueError, KeyError, StoreError, LockError):
+                    records = sourcing._at_its_pin(entry, locate_pipeline(key, dependencies=dependencies), project_dir)
+                    was = sourcing.called_in(sourcing._entry_among(records, AssetRef(kind="dataframe", name=ref["name"]).in_pipeline(key)))
+            if reads and was is not None:
+                code._before_its_content(kept, "called", was)
+            after.assets[asset_id] = kept
+
+
 def needs_its_repository(key: str, entry: dict, locked: Optional[Lock]) -> bool:
     """Whether pinning a ``git`` dependency asks its repository for anything: not where its pins are a snapshot's, and stay."""
     listed = _dependency_entry(key, entry)
@@ -3202,6 +3244,7 @@ def _sync_body(
             of_it = {asset_id: record for asset_id, record in after.assets.items() if record.get("pipeline") == dependency["id"]}
             after.assets.update(_companions_as_read(of_it, dependency, snapshots_in_store, store))
     _see_to_companions(project_dir, dependencies, only, before, after, store, snapshots_in_store, report)
+    _with_what_charts_print(project_dir, dependencies, before, after)
 
     # Only keep chartbook.lock when either inputs or outputs is non-empty;
     # preserve existing outputs when rewriting inputs, and skip root notes on
@@ -10696,8 +10739,23 @@ def verify_outputs(
     return report
 
 
-def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> Optional[str]:
-    """Enforce ``built.py`` link and staleness rules for ``chartbook lock outputs``."""
+def to_lock_outputs(project_dir: Union[str, Path], names: Iterable[str] = (), *, update: bool = False, as_is: Optional[bool] = None) -> str:
+    """The line that locks outputs as they are now, with the flags that it takes: without one of the two that it needs, it is refused with a line that has the other.
+
+    :param update: Whether some of them are locked already, and are others now.
+    :param as_is: Whether it is to have ``--as-is``; by default where the files are not those of a finished ``chartbook run``, for which it is refused without.
+    """
+    from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
+
+    if as_is is None:
+        as_is = _check_outputs_build_guard(Path(project_dir), _output_manifest(Path(project_dir))[0], as_is=False) is not None
+    flags = [*(["--as-is"] if as_is else []), *(["--update"] if update else [])]
+    return " ".join(["chartbook", "lock", "outputs", *flags, *(_quoted(name) for name in names)]) + in_its_folder(Path(project_dir))
+
+
+def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool, update: bool = False, names: Iterable[str] = ()) -> Optional[str]:
+    """Enforce ``built.py`` link and staleness rules for ``chartbook lock outputs``, asked with *update* and *names*."""
     from chartbook import built, links
     from chartbook.manifest import BUILD_SCRIPT, read_scripts
 
@@ -10748,7 +10806,7 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
         from chartbook.run import in_its_folder
 
         there = in_its_folder(project_dir)
-        first = f"\nBuild it first:\n  chartbook run{there}\nOr lock the files as they are now:\n  chartbook lock outputs --as-is{there}"
+        first = f"\nBuild it first:\n  chartbook run{there}\nOr lock the files as they are now:\n  {to_lock_outputs(project_dir, names, update=update, as_is=True)}"
         if error.why in ("links", "linked"):
             return (
                 f"The outputs were built from a linked folder, and are not locked ({error.detail}).\n"
@@ -10813,7 +10871,7 @@ def lock_outputs(
 
         before = read_lock(lock_path) or Lock(root=root)  # first: one that cannot be read is what is wrong, not the build
         if not auto:
-            refused = _check_outputs_build_guard(project_dir, root, as_is=as_is)
+            refused = _check_outputs_build_guard(project_dir, root, as_is=as_is, update=update, names=names or ())
             if refused:
                 report.refused = refused
                 return report

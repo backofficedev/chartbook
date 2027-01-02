@@ -422,6 +422,7 @@ class TestTheTwoHalves:
         skill.write_text(skill.read_text(encoding="utf-8") + "\nmine\n", encoding="utf-8", newline="\n")
         return skill
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_the_section_is_written_though_the_skill_was_declined(self, project, claude_config_dir):
         skill = self._changed_skill(claude_config_dir)
         (project / "AGENTS.md").unlink()
@@ -429,6 +430,7 @@ class TestTheTwoHalves:
         assert result.exit_code == 0, result.output
         assert skill.read_text(encoding="utf-8").endswith("\nmine\n") and (project / "AGENTS.md").is_file()
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_and_where_its_question_could_not_be_answered(self, project, claude_config_dir):
         skill = self._changed_skill(claude_config_dir)
         (project / "AGENTS.md").unlink()

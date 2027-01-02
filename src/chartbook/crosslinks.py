@@ -16,7 +16,7 @@ import re
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Iterator, NamedTuple, Optional, Union
+from typing import Any, Callable, Iterator, Mapping, NamedTuple, Optional, Union
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
@@ -1482,6 +1482,24 @@ def rests_on(body: str, claim: str) -> list[AssetRef]:
     found += [one.ref for one in extract_links(body, owner_claim=claim) if not one.error and one.ref is not None and one.ref.part is not None]
     whole = (replace(ref, part=None) for ref in found if not (ref.is_local and ref.kind == "claim" and ref.name == claim))
     return list(dict.fromkeys(whole))
+
+
+def inputs_it_rests_on(record: Mapping[str, Any], owner: str, body: Any = None) -> list[str]:
+    """The ``inputs`` of a claim's record from a store, with what its text shows and cites the numbers of (:func:`rests_on`), by their IDs.
+
+    The index of a snapshot from before 0.9.3 has its ``depends_on`` alone.
+    The audit, a catalog's pages and a comparison of two indexes read the
+    rest of it here, so that each says the same of one claim.
+
+    :param owner: The pipeline whose claim it is, by the name that the IDs are to have.
+    :param body: Its text, where the record does not hold it.
+    """
+    inputs = [one for one in record.get("inputs") or () if isinstance(one, str)] if isinstance(record.get("inputs"), list) else []
+    body = record.get("body") if body is None else body
+    if record.get("kind") != "Claim" or not isinstance(body, str):
+        return inputs
+    name = str(record.get("id") or "").rpartition("/")[2]
+    return list(dict.fromkeys([*inputs, *(str(ref.in_pipeline(owner) if ref.is_local else ref) for ref in rests_on(body, name))]))
 
 
 class EmbedBudget:

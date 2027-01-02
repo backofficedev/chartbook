@@ -889,6 +889,7 @@ def _render_site(
         except (ValueError, OSError) as e:
             _say.error(_said(e))
             raise SystemExit(1)
+        _needs_an_answer(f"{why} It is left as it is, and nothing was built.", "-f")
         try:
             go_on = click.confirm(f"{why}\nReplace it? (-f/--force-write replaces it without asking)", default=False)
         except click.Abort:
@@ -1003,6 +1004,48 @@ def _confirm(question: str, default: bool) -> bool:
     except Exception:  # noqa: BLE001 - a terminal that cannot be flushed is asked all the same
         pass
     return click.confirm(question, default=default, err=True)
+
+
+def _needs_an_answer(why: str, *answers: str) -> None:
+    """Stop where a question is next and nobody is there to answer it (:func:`_can_ask`): a program that waits for an answer on an open pipe waits for ever, with nothing shown.
+
+    With ``--json`` the question itself is refused, with a code for the program.
+
+    :param why: What was asked, and what was left as it is, as sentences.
+    :param answers: What to add to the command that was typed, which then asks nothing.
+    """
+    if _answer is not None or _can_ask():
+        return
+    _say.error(f"{why} Nobody is at a terminal here to answer.")
+    _say.to_type("To do it without a question:", _typed_with(*answers), err=True)
+    raise SystemExit(1)
+
+
+def _typed_with(*more: str) -> str:
+    """The command that is running, as it was typed, with *more* words after it."""
+    from click.core import ParameterSource
+
+    from chartbook.missing import _quoted
+
+    context = click.get_current_context()
+    options, names = [], []
+    for one in context.command.params:
+        value = context.params.get(one.name)
+        if context.get_parameter_source(one.name) is not ParameterSource.COMMANDLINE or set(one.opts) & set(more):
+            continue
+        values = value if isinstance(value, (tuple, list)) else [value]
+        if isinstance(one, click.Argument):
+            names += [str(each) for each in values]
+        elif one.is_flag:
+            options.append(one.opts[0] if value else one.secondary_opts[0])
+        else:
+            options += [word for each in values for word in (one.opts[0], str(each))]
+    path, one = [], context
+    while one.parent is not None:
+        if one is context or isinstance(one.command, click.Group):  # not `install agents`, which calls another command beside it
+            path.insert(0, str(one.info_name))
+        one = one.parent
+    return " ".join(["chartbook", *path, *(_quoted(word) for word in [*options, *names, *more])])
 
 
 def _file_said(path) -> str:
@@ -4691,8 +4734,8 @@ def _parted_from_its_command(message: str) -> tuple:
     return (message[: found.start()], found[1], bool(found[2])) if found else (message, "", False)
 
 
-def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending=False, cleared=False) -> None:
-    """Print the result of ``lock.lock_outputs`` or ``lock.clear_outputs``."""
+def _echo_output_lock_report(report, *, asked_names=(), already_shown_pending=False, cleared=False) -> None:
+    """Print the result of ``lock.lock_outputs`` or ``lock.clear_outputs``, asked of *asked_names*."""
     from chartbook import lock
 
     shown = _near(report.lockfile)
@@ -4722,7 +4765,7 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
             _say_outputs_changed(report.pending_changes, shown)
         _say.to_type(
             "They stay locked as they were. To lock what is there now:",
-            f"chartbook lock outputs --update{_in_its_folder(report.lockfile.parent)}",
+            lock.to_lock_outputs(report.lockfile.parent, asked_names, update=True),
         )
     elif report.up_to_date and not locked and not updated and not removed and not unbuilt:
         if cleared and asked_names and lock.read_lock(report.lockfile) is not None and lock.read_lock(report.lockfile).outputs:
@@ -5039,7 +5082,7 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         except (lock.LockError, ValueError, OSError, RuntimeError) as e:
             _say.error(_said(e))
             raise SystemExit(1)
-        _echo_output_lock_report(report, asked_names=bool(names), cleared=True)
+        _echo_output_lock_report(report, asked_names=names, cleared=True)
         if _answer:
             _answer.locked(folder, report)
         return
@@ -5087,7 +5130,7 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
     if report.refused:
         _say.error(report.refused)
         raise SystemExit(1)
-    _echo_output_lock_report(report, asked_names=bool(names), already_shown_pending=shown_pending)
+    _echo_output_lock_report(report, asked_names=names, already_shown_pending=shown_pending)
     if _answer:
         _answer.locked(folder, report)
     if report.events and all(event.status == "skipped_unbuilt" for event in report.events):
@@ -8021,6 +8064,8 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
             click.echo("Nothing else may use the store while this runs, on this machine or another.")
             click.echo("Afterwards every machine that uses it needs this ChartBook: an earlier one will not read it.")
             click.echo(synced)
+            if not yes:
+                _needs_an_answer("Nothing was moved.", "--yes")
             if not yes and not click.confirm("Move it?", default=False):
                 click.echo("Nothing was moved.")
                 return
@@ -8172,6 +8217,8 @@ def store_migrate(dry_run, yes):
         if _answer:
             _answer.migrated(the_store, needed=True, moved=False, snapshot_count=len(plan.records))
         return
+    if not yes:
+        _needs_an_answer("Nothing was moved. Every machine that uses this store must have ChartBook 0.3 first.", "--yes")
     if not yes and not click.confirm("Move it now? Every machine that uses this store must have ChartBook 0.3 first", default=False):
         click.echo("Nothing was moved.")
         return
@@ -9004,6 +9051,8 @@ def store_gc(dry_run, yes, verbose, undo, keep_days, keep_lineage, aggressive):
         return
     what = "the leftover files" if not going else "this snapshot" if going == 1 else f"these {going} snapshots"
     click.echo("")
+    if not yes:
+        _needs_an_answer("Nothing was moved.", "--yes")
     if not yes and not click.confirm(f"Move {what} to the trash for {snapshots.TRASH_DAYS} days?", default=False):
         click.echo("Nothing was moved.")
         return
@@ -9397,11 +9446,11 @@ def _offer_to_remove(the_store, left: list, plans: list, why: tuple[str, str], i
     if _answer:
         return  # they stay, as with a no: the answer lists them
     try:
-        yes = click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False)
+        yes = _can_ask() and click.confirm(f"Remove {'this note' if one else f'these {len(left)} notes'}? No snapshot is moved now.", default=False)
     except click.Abort:
-        if sys.stdin.isatty():
+        if _stdin_is_a_terminal():
             raise  # Ctrl-C
-        click.echo("")  # nobody there to answer
+        click.echo("")  # the end of the input
         yes = False
     if not yes:
         click.echo(f"{'It stays' if one else 'They stay'}, and still {'keeps its' if one else 'keep their'} snapshots.")
@@ -9456,6 +9505,8 @@ def store_forget(email, project, yes):
         ], indent=0):
             click.echo(line)
         one = len(found) == 1
+        if not yes:
+            _needs_an_answer("Nothing was forgotten.", "--yes")
         if not yes and not click.confirm(f"Forget {'this note' if one else f'these {len(found)} notes'}? No snapshot is moved now.", default=False):
             click.echo("Nothing was forgotten.")
             return
@@ -9558,6 +9609,8 @@ def init(use_git, use_github, public, name):
         _answer.code = "question"
         raise click.ClickException("`chartbook init` asks for the project's name, and with --json nothing is asked.\nGive it with --name.")
     use_git = use_git or use_github
+    if name is None:
+        _needs_an_answer("This asks what the project is called, and a few things more. Nothing was made.", "--name", "NAME")
     cwd = Path.cwd()
 
     def fail(error) -> NoReturn:
@@ -10005,6 +10058,10 @@ def config(catalog_path):
     elif current is None and catalog_path is None:
         click.echo("No catalog is named yet.")
 
+    if catalog_path is None and current is not None and _answer is None and not _can_ask():
+        return _say.to_type("To name another:", "chartbook config --catalog path/to/catalog.toml")
+    if catalog_path is None:
+        _needs_an_answer("This asks for your catalog.toml, or its folder.", "--catalog", "path/to/catalog.toml")
     raw_path = catalog_path if catalog_path is not None else click.prompt(
         "Another catalog.toml, or its folder" if current is not None else "Your catalog.toml, or its folder",
         type=str,
@@ -10120,6 +10177,7 @@ def install_claude_skill(force, project):
             click.echo(f"The skill in {shown} is this version's, with files changed since it was installed.")
         else:
             click.echo(f"Skill files already exist in {shown}, naming no ChartBook version.")
+        _needs_an_answer("They were left as they are.", "--force")
         _let_ctrl_c_end_a_read()  # found by review: Ctrl-C at this question did nothing until Enter
         if not click.confirm(f"Replace them with ChartBook {__version__}'s?"):
             raise SystemExit(0)
@@ -10828,6 +10886,9 @@ def charts_draw(names, style, project_dir):
         for one in () if _answer or not isinstance(error, textcharts.TextChartError) else error.drawn:
             click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
         raise click.ClickException(_said(error)) from None
+    for one in drawn:
+        for said in one.to_know:
+            _say.warning(f"chart/{one.name}: {said}")
     if _answer:
         from chartbook._answer_results import asset_id
 

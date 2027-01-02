@@ -259,6 +259,7 @@ class TestTheMove:
         assert result.output.endswith("\nDry run: nothing was moved.\n")
         assert _tree(store.root) == before and _runs(store) == []
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_no_to_the_question_moves_nothing_and_empties_nothing(self, rates, store, monkeypatch):
         _two(rates, store)
         then = time.time() - 40 * 86400

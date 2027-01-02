@@ -4003,7 +4003,7 @@ def check_text_charts(manifest: dict, base_dir: Union[str, Path], not_compared: 
 
     :param not_compared: Given a list, it is added a problem for each drawn chart whose data or shaded intervals cannot be read here, with why. Without, each is warned of (:class:`NotLookedAt`).
     """
-    from chartbook import chartstyle, textcharts
+    from chartbook import chartstyle, reviews, textcharts
     from chartbook.resolve import reads_only
     from chartbook.run import in_its_folder
 
@@ -4014,8 +4014,14 @@ def check_text_charts(manifest: dict, base_dir: Union[str, Path], not_compared: 
             chartstyle.of_project(declared, pipeline_dir)
         except chartstyle.ChartStyleError as error:
             problems.append(Problem(_manifest_file(manifest, pipeline_id, Path(base_dir)), "project.chart_style", "", str(error).partition("chart_style: ")[2]))
+        older = reviews.admits_one_that_cannot_read(pipeline_dir, declared) if not_compared is None else None
+        if older:
+            warnings.warn(f"{shown_file(_manifest_file(manifest, pipeline_id, Path(base_dir)), relative_to=Path.cwd())}: {older}", stacklevel=2)
         with reads_only():
-            changed, unknown = textcharts.against_their_data(pipeline_dir, declared)
+            changed, unknown, to_know = textcharts.against_their_data(pipeline_dir, declared)
+        if not_compared is None:  # a check says it, and an audit has only what is wrong
+            for name, said in to_know.items():
+                warnings.warn(f"[charts.{name}]: {' '.join(said)}", stacklevel=2)
         for name, why in unknown.items():
             said = Problem(_manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "", f"the drawn chart was not compared with its data: {why}")
             if not_compared is None:
@@ -4100,7 +4106,10 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_c
     if asks:
         found = audit_mod.policy_violations(manifest, base, records, policy)
         problems += [Problem(toml_file, label, "", f"{said}.") for label, said in audit_mod.rules_not_met(found, pipeline_id)]
-        problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None]
+        problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None and v.severity == "error"]
+        for v in found:
+            if v.severity == "warning":
+                warnings.warn(NotLookedAt(f"{audit_mod._here(v.asset, pipeline_id)}: {v.message}"), stacklevel=2)
 
     return problems
 
@@ -4139,9 +4148,10 @@ def run_checks(
     base_dir = Path(base_dir).resolve()
     from chartbook.refs import declared_in
     from chartbook.resolve import reads_only
+    from chartbook.textcharts import each_figure_once
 
     # A check writes no lockfile and nothing in the store; a name with no kind is said with the kinds it is declared as
-    with reads_only(), declared_in(base_dir):
+    with reads_only(), declared_in(base_dir), each_figure_once():
         return _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked)
 
 

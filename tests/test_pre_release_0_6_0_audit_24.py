@@ -351,6 +351,7 @@ class TestAudit24ANameTheSiteDoesNotTake:
         for answer, _, _, question in scaffold.SITE_TEXT_ANSWERS:
             assert asked.index(answer) == nth[question]
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_the_command_says_it_in_one_error_and_exits_1(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         result = CliRunner().invoke(main, ["init"], input=f"{self.REFUSED}\nrepo_study\n" + "\n" * 17)

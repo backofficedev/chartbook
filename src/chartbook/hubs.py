@@ -22,7 +22,7 @@ import re
 import warnings
 from typing import Optional
 
-from chartbook import reviewed, snapshot
+from chartbook import crosslinks, reviewed, snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
 from chartbook.reviews import PIPELINE_SCOPE, REVIEW_SCOPES, definitions_named, why_in_short
@@ -367,7 +367,8 @@ def enrich(records, stores, notes=None, *, unpublished_out=None, policies_out=No
                 if value is not None:
                     hub[field] = {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(value, dict) else {}
             canonical = named_in_a_catalog(pipeline.get("dependencies", []))
-            hub["inputs"] = [canonical(v) for v in (hub.get("inputs") or [])]
+            # What a claim cites, which the index of a snapshot from before 0.9.3 does not say
+            hub["inputs"] = list(dict.fromkeys(canonical(v) for v in crosslinks.inputs_it_rests_on(hub, pipeline["id"], latest.get("body"))))
             hub["pinned_inputs"] = {canonical(k): v for k, v in (hub.get("pinned_inputs") or {}).items()}
             if hub.get("links_out"):
                 # A link is written by the dependency's key too (`cb:r:claim/band#low`): the part after # is not of the name

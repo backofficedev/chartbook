@@ -149,6 +149,24 @@ def test_a_results_pin_has_no_dataframe_to_draw_and_says_so(sandbox):
     assert "chart/mine is not drawn" in said and "pins only claims and tables" in said
 
 
+@pytest.mark.parametrize("key", ["data", "shade"])
+def test_a_chart_that_no_one_can_draw_is_not_called_ok(sandbox, key):
+    """With no page drawn it was passed over, as one is whose data are not on this computer: `run --check` said OK."""
+    chart = CHART.format(at="bank/macro:")
+    if key == "shade":
+        chart = chart.replace('data = "bank/macro:dataframe/rates"', 'data = "dataframe/own"')
+    rates = _rates(sandbox / "rates", RATES + '\n[claims.level]\nname = "Level"\nbody = "At [1.5](#rate)."\ndata.rate = 1.5\n')
+    _commit(rates)
+    study = _study(sandbox, "results", "")
+    (study / "_data").mkdir()
+    shutil.copy(rates / "_data/rates.parquet", study / "_data/own.parquet")
+    own = '\n[dataframes.own]\npath = "./_data/own.parquet"\ndate_col = "date"\nseries.ten = { column = "DGS10", unit = "pct" }\nseries.two = { column = "DGS2", unit = "pct" }\nseries.jobs = { unit = "count:k" }\n'
+    _write(study / "chartbook.toml", (study / "chartbook.toml").read_text(encoding="utf-8") + own + chart)
+    _typed(study, "lock", "inputs")
+    said = _typed(study, "run", "--check", code=1)
+    assert "[charts.mine] it cannot be drawn" in said and "pins only claims and tables" in said and "OK (" not in said
+
+
 def test_what_a_dependency_declares_is_never_taken_for_nothing(sandbox, monkeypatch):
     """A chart drawn without the names and the units of its series looks right, and is not."""
     study = _study(sandbox, "git")
@@ -278,15 +296,116 @@ def test_a_chart_has_one_method_hash_by_every_way_to_pin_it(sandbox):
         assert records["bank/macro:chart/theirs"]["method_hash"] == own, how
 
 
-def test_a_review_that_cannot_be_judged_is_not_called_out_of_date(sandbox):
-    study = _study(sandbox, "store")
+POLICY = '[[policy.reviews]]\nkinds = ["chart"]\nscope = "method"\n'
+
+
+def _reviewed(sandbox: Path, how: str) -> Path:
+    """The study, with a policy that asks for a review of the chart's method, and that review."""
+    rates = _rates(sandbox / "rates", RATES[:RATES.index("[charts.theirs]")])  # a pin from its repository has its charts, which the policy covers too
+    _commit(rates)
+    _typed(rates, "snapshot", "--as-is")
+    study = _study(sandbox, how, CHART + POLICY)
     _typed(study, "run")
     _typed(study, "review", "add", "chart/mine", "--scope", "method", "--verdict", "approved", "--set", "reviewer=lee", "--set", "reviewer_type=ai")
-    (record,) = [one for one in index.build_index(load_manifest(study))["records"] if one.get("kind") == "Review"]
-    assert record["status"] == "fresh"
-    shutil.move(sandbox / "store", sandbox / "away")
-    (record,) = [one for one in index.build_index(load_manifest(study))["records"] if one.get("kind") == "Review"]
-    assert record["status"] == "unbuilt"
+    _commit(study)
+    return study
+
+
+def _reviews_of(folder: Path) -> list:
+    return [(one["status"], one["current"]) for one in index.build_index(load_manifest(folder))["records"] if one.get("kind") == "Review"]
+
+
+def _take_away(sandbox: Path, monkeypatch) -> None:
+    """Another computer: nothing of the dependency is on it."""
+    monkeypatch.setenv("CHARTBOOK_STORE", str(sandbox / "nothing"))
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(sandbox / "nothing_fetched"))
+    if (sandbox / "rates").is_dir():
+        shutil.move(sandbox / "rates", sandbox / "rates_away")
+    sourcing._read.clear()
+
+
+@pytest.mark.parametrize("how", ["path", "store", "git"])
+def test_a_review_is_judged_by_the_same_hash_with_none_of_the_data_here(sandbox, monkeypatch, how):
+    """On a computer with an empty store it was said that the chart needs a review, and the check failed."""
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(sandbox / "cache"))
+    study = _reviewed(sandbox, how)
+    here = _methods(study)["bank/study:chart/mine"]
+    _take_away(sandbox, monkeypatch)
+    assert here and _methods(study)["bank/study:chart/mine"] == here and _reviews_of(study) == [("fresh", True)]
+    assert "1 method holds" in _typed(study, "review", "ls")
+    if how != "path":  # (a folder that is gone is a problem of its own)
+        assert "needs a" not in _typed(study, "run", "--check")
+    audit = CliRunner().invoke(main, ["audit", "chart/mine", "--project-dir", str(study)]).output
+    assert "method reviewed by lee" in audit and "needs a" not in audit
+    # And one that is out of date is so here too
+    text = (study / "chartbook.toml").read_text(encoding="utf-8")
+    _write(study / "chartbook.toml", text.replace('y = ["ten", "two"]', 'y = ["ten"]'))
+    assert _reviews_of(study) == [("stale", False)]
+    assert "needs a method review" in CliRunner().invoke(main, ["run", "--check", "--project-dir", str(study)]).output
+
+
+def _without_what_is_called(study: Path) -> str:
+    """Its chartbook.lock as it is where a dataframe was pinned and the chart of it written later."""
+    lockfile = json.loads((study / "chartbook.lock").read_text(encoding="utf-8"))
+    said = [one.pop("called", None) for one in lockfile["inputs"]["records"]]
+    assert any(said)
+    _write(study / "chartbook.lock", json.dumps(lockfile, indent=2) + "\n")
+    return json.dumps(next(filter(None, said)))
+
+
+@pytest.mark.parametrize("how", ["store", "git"])
+def test_a_review_that_cannot_be_judged_is_said_to_be_that(sandbox, monkeypatch, how):
+    """It is not out of date, and nobody is asked to review the chart again; with the dependency here, the line that is said puts it right."""
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(sandbox / "cache"))
+    study, home = _reviewed(sandbox, how), os.environ["CHARTBOOK_STORE"]
+    was = _without_what_is_called(study)
+    assert _reviews_of(study) == [("fresh", True)]  # read from the dependency, where it is here
+    _take_away(sandbox, monkeypatch)
+    assert _reviews_of(study) == [("unbuilt", False)]
+    for words in (("run", "--check"), ("audit", "chart/mine"), ("review", "ls")):
+        said = CliRunner().invoke(main, [*words, "--project-dir", str(study)])
+        assert "cannot be checked until" in said.output and "needs a" not in said.output, words
+        assert said.exit_code == 0 or words[0] == "audit", said.output  # an audit asks besides that the pins hold
+        assert "chartbook lock inputs" in said.output or words[0] == "review"
+    shutil.move(sandbox / "rates_away", sandbox / "rates")
+    monkeypatch.setenv("CHARTBOOK_STORE", home)
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(sandbox / "cache"))
+    _typed(study, "lock", "inputs")
+    assert was in (json.dumps(one.get("called")) for one in json.loads((study / "chartbook.lock").read_text(encoding="utf-8"))["inputs"]["records"])
+    assert "Wrote" not in _typed(study, "lock", "inputs")
+
+
+def test_the_lockfile_says_what_is_called_only_of_what_a_chart_is_drawn_from(sandbox):
+    """Nothing is added to the chartbook.lock of a project that has no such chart, and it is gone again with the chart."""
+    study = _study(sandbox, "store")
+    _typed(study, "lock", "inputs")
+
+    def called() -> dict:
+        return {one["ref"]["name"]: one["called"] for one in lock.read_lock(study).assets.values() if "called" in one}
+
+    assert called() == {"rates": {"date_col": "date", "series": {"ten": {"column": "DGS10", "name": "10-year", "unit": "pct"}, "two": {"column": "DGS2", "name": "2-year", "unit": "pct"}, "jobs": {"name": "Jobs", "unit": "count:k"}}}}
+    text = (study / "chartbook.toml").read_text(encoding="utf-8")
+    _write(study / "chartbook.toml", text[:text.index("[charts.mine]")])
+    _typed(study, "lock", "inputs")
+    assert called() == {}
+
+
+@pytest.mark.parametrize("how", ["own", "path", "store", "git"])
+def test_a_review_of_a_chart_is_published_with_it_and_holds_there(sandbox, how):
+    """The review of a chart over a dependency was left out, as one of a chart that is published in part."""
+    if how == "own":
+        study = _study(sandbox, how, CHART.replace('name = "Yields', 'publish = true\nname = "Yields') + POLICY)
+        text = (study / "chartbook.toml").read_text(encoding="utf-8")
+        _write(study / "chartbook.toml", text.replace('name = "Rates"', 'name = "Rates"\npublish = true').replace('[charts.theirs]', '[charts.theirs]\npublish = true'))
+        _write(study / "more/recessions.toml", RECESSIONS + "publish = true\n")
+    else:
+        study = _study(sandbox, how, CHART.replace('name = "Yields', 'publish = true\nname = "Yields') + POLICY)
+    _typed(study, "run")
+    _typed(study, "review", "add", "chart/mine", "--scope", "method", "--verdict", "approved", "--set", "reviewer=lee", "--set", "reviewer_type=ai")
+    said = _typed(study, "publish", "--publish-dir", str(sandbox / "site"))
+    (staged,) = [one.parent for one in (sandbox / "site").rglob("chartbook.toml")]
+    assert "left out" not in said.lower() and [one.name for one in (staged / "reviews").iterdir()] == ["mine.toml"]
+    assert _reviews_of(staged) == [("fresh", True)]
 
 
 def test_what_changed_in_a_chart_is_said_line_by_line():
@@ -583,6 +702,8 @@ def test_two_claims_that_cite_each_other_end_the_walk(sandbox):
     _typed(folder, "run")
     for asked in (["audit"], ["audit", "claim/a"], ["docs", "build", "-f"]):
         _typed(folder, *asked)
+    tree = _typed(folder, "audit", "claim/a")
+    assert "not found" not in tree and "claim/a   above" in tree, "the claim that was asked for is not in its own tree"
 
 
 def test_a_claim_is_not_said_to_have_changed_for_what_its_index_says_more(sandbox):
@@ -595,6 +716,31 @@ def test_a_claim_is_not_said_to_have_changed_for_what_its_index_says_more(sandbo
     assert indexdiff.diff(before, now).empty
     other = {**now, "records": [{**one, "inputs": ["bank/macro:dataframe/other"]} if one.get("kind") == "Claim" else one for one in now["records"]]}
     assert {one.kind for one in indexdiff.diff(before, other).changed} == {"Claim"}
+
+
+def test_a_catalog_says_what_the_claims_of_an_older_snapshot_come_from(sandbox, monkeypatch):
+    """The index that 0.9.2 wrote has the `depends_on` of a claim alone: `audit` added what its text cites, and the catalog's page had no "Derived from"."""
+    from chartbook import hubs, snapshot
+    from chartbook.multi_store import Stores
+
+    folder = _rates(sandbox / "own", RATES + CHART.format(at="") + CLAIM + SHOWN)
+    _commit(folder)
+    _typed(folder, "run", "--snapshot")
+
+    def derived() -> dict:
+        records = [{"kind": "Pipeline", "id": "bank/macro", "ref": {"name": "bank/macro", "kind": "pipeline"}}]
+        hubs.enrich(records, Stores.configured(sandbox / "catalog.toml"))
+        return {one["id"]: one["inputs"] for one in records if one["kind"] == "Claim"}
+
+    now, stored = derived(), snapshot.stored_index
+    assert now == {"bank/macro:claim/peak": ["bank/macro:chart/mine"], "bank/macro:claim/steep": ["bank/macro:chart/mine"]}
+
+    def as_0_9_2_wrote_it(*asked) -> tuple:
+        records, why = stored(*asked)
+        return [{key: value for key, value in one.items() if one.get("kind") != "Claim" or key not in ("inputs", "pinned_inputs")} for one in records], why
+
+    monkeypatch.setattr(snapshot, "stored_index", as_0_9_2_wrote_it)
+    assert derived() == now
 
 
 def test_a_mode_that_is_gone_from_the_manifest_is_not_asked_to_be_removed(sandbox):

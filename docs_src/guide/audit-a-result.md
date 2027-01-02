@@ -258,7 +258,7 @@ Built backofficedev/us_rates_outlook.
   chartbook review ls
 ```
 
-Name one asset, and the audit is of it alone, with what it rests on drawn below: each asset upstream, the commit a dependency is pinned at, and how its reviews stand.
+Name one asset, and the audit is of it alone, with what it rests on drawn below: each asset upstream, the commit a dependency is pinned at, and how its reviews stand. The tree ends where a dependency reads a project that yours does not: `read by acme/spreads, not by this project`. That is its owner's to check.
 
 ```console
 $ chartbook audit claim/forecast_band
