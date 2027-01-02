@@ -69,7 +69,7 @@ ON_THE_RIGHT = " (right axis)"
 #: Neutral grey and subtle warm tint for up to two distinct shaded bands, translucent so overlaps remain visible
 _SHADE_STYLES = (("#cbd5e1", 0.42), ("#e5ccb0", 0.38))
 
-_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
+_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "Fraction (0.01 = 1 percent)", "ratio": "Ratio", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
 _SCALE_WORDS = {"k": "Thousands", "M": "Millions", "B": "Billions", "T": "Trillions"}
 _PERIOD_WORDS = {"yr": "year", "qtr": "quarter", "mo": "month", "wk": "week", "day": "day"}
 _INT_LIMITS = {
@@ -544,12 +544,14 @@ def unit_words(unit: Optional[str]) -> str:
     """A unit as the title of an axis: ``pct`` is Percent, ``USD:B`` is Billions of USD. One of someone's own stays as it is written."""
     if not unit:
         return ""
+    if unit == "ratio":
+        return _UNIT_WORDS[unit]
     try:
         spec = units.parse_unit(unit)
     except units.UnitError:
         return unit
     if spec.custom:
-        return unit
+        return "Index" if unit == "index" else unit
     base = spec.canonical.split("/", 1)[0]
     if spec.currency:
         scale = _SCALE_WORDS.get(base.partition(":")[2])
@@ -558,7 +560,8 @@ def unit_words(unit: Optional[str]) -> str:
         words = _UNIT_WORDS.get(base, base)
     if not spec.period:
         return words
-    return f"{words or 'Number'} per {_PERIOD_WORDS.get(spec.period, spec.period)}"
+    words, bracket, rest = (words or "Number").partition(" (")
+    return f"{words} per {_PERIOD_WORDS.get(spec.period, spec.period)}{bracket}{rest}"
 
 
 def _x_values(column, name: str, data: str, *, bars: bool = False) -> list:
@@ -824,7 +827,7 @@ def _render_figure(
         kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _without_lone_points(x, y)
         if not kept_y:
             raise TextChartError(f"{what} has no value to draw." + (" No row has all of its series." if line.formula and len(wanted[line.key]) > 1 else ""))
-        unit_of[line.key] = _unit_of(line, stored, pivoted=spec.pivot is not None)
+        unit_of[line.key] = _unit_of(line, stored, found, spec.lines, pivoted=spec.pivot is not None)
         declared = None if line.formula else found[line.column][1].get("name")
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
@@ -856,7 +859,7 @@ def _render_figure(
     seen = [([one for trace in traces if trace.get("yaxis", "y") == side for one in trace["y"] if one is not None], bars and side == "y") for side, lines in zip(("y", "y2"), sides) if lines]
     ends = [log_ends(seen[0][0])] if spec.log else even_axes(seen)
     shaded = _shaded_bands(spec, traces, kind, timed, period.get("xperiod"), ends[0], shade_frames)
-    left, right = (_axis_title(lines, unit_of, found, one_more=bool(sides[1]), pivoted=spec.pivot is not None) if lines else None for lines in sides)
+    left, right = (_axis_title(lines, unit_of, found, room=not (sides[1] or spec.log or named), pivoted=spec.pivot is not None) if lines else None for lines in sides)
     trace_legend = len(traces) > 1 or spec.lines[0].label is not None
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
     return {
@@ -1264,7 +1267,7 @@ def _few_whole_numbers(x: list) -> bool:
 def _words_of_x(x_name: str, series: Mapping[str, Any]) -> str:
     """What stands under an axis of numbers: the name and the unit of its column, or the column."""
     name, unit = series.get("name"), _canonical(series.get("unit"))
-    words = unit_words(unit) if unit else ""
+    words = unit_words(unit).partition(" (")[0] if unit else ""
     return (name if isinstance(name, str) and name.strip() else x_name) + (f" ({words[0].lower()}{words[1:]})" if words else "")
 
 
@@ -1273,6 +1276,9 @@ def _dated(x: list) -> bool:
 
 
 def _canonical(unit: object) -> Optional[str]:
+    """A unit as it is written once. ``ratio`` stays itself: to a claim it is ``decimal``, and here a price over earnings is no share."""
+    if isinstance(unit, str) and unit.strip().lower() == "ratio":
+        return "ratio"
     return units.parse_unit(unit).canonical if isinstance(unit, str) and unit.strip() else None
 
 
@@ -1328,7 +1334,30 @@ def _computed(line: Line, numbers_of: Mapping[str, list]) -> list:
     return [math.inf if one is None and here else units._without_noise(one) for one, here in zip(_numbers(result), whole)]
 
 
-def _unit_of(line: Line, stored: Mapping[str, Optional[str]], *, pivoted: bool = False) -> Optional[str]:
+def _toml_key(name: str) -> str:
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name, ensure_ascii=False)
+
+
+def _as_written(line: Line) -> str:
+    """A line as ``chartbook.toml`` has it, for a message that says what to write."""
+    said = {"formula": line.formula} if line.formula else {"column": line.column} if line.column != line.key else {}
+    said.update({key: one for key, one in (("unit", line.unit), ("label", line.label)) if one})
+    at = f"{'y2' if line.right else 'y'}.{_toml_key(line.key)}"
+    if line.formula and len(said) == 1:
+        return f"{at} = {json.dumps(line.formula, ensure_ascii=False)}"
+    return f"{at} = {{ " + ", ".join(f"{key} = {json.dumps(one, ensure_ascii=False)}" for key, one in said.items()) + " }"
+
+
+def _declared_in(said: str, found: tuple[str, Mapping[str, Any]], unit: str) -> str:
+    """How a series is declared to be in *unit*: with a table of its own, or with a word more in the one it has."""
+    column, table = found
+    if not table:
+        return f'series.{_toml_key(column)} = {{ unit = "{unit}" }}'
+    its = f"series.{_toml_key(said)}" if table.get("column") != said else f"the series whose column is {column!r}"
+    return f'add unit = "{unit}" to {its}'
+
+
+def _unit_of(line: Line, stored: Mapping[str, Optional[str]], found: Mapping[str, tuple], lines: Sequence[Line], *, pivoted: bool = False) -> Optional[str]:
     """What a line is in: what its series is declared in, or what follows from its formula, or what the chart says of that."""
     at = f"{'y2' if line.right else 'y'}.{line.key}"
     said = _canonical(line.unit)
@@ -1342,38 +1371,60 @@ def _unit_of(line: Line, stored: Mapping[str, Optional[str]], *, pivoted: bool =
                 )
             return said
         return base
+    tree = formulas.parse(line.formula)
     try:
-        follows = formulas.unit_of(formulas.parse(line.formula), stored)
+        follows = formulas.unit_of(tree, stored, said)
+    except formulas.ScaleError as error:
+        raise TextChartError(f'{at} = "{line.formula}": {error} Write {_as_written(replace(line, formula=error.formula, unit=error.unit or line.unit))}') from None
     except formulas.FormulaError as error:
         raise TextChartError(f'{at} = "{line.formula}": {error}') from None
     if said is None and follows == formulas.UNKNOWN:
-        its = "ratio" if "/" in line.formula else "bps"
-        raise TextChartError(f'What {at} = "{line.formula}" is in does not follow from its series. Say it: {at} = {{ formula = "{line.formula}", unit = "{its}" }}, with its own unit there')
+        raise TextChartError(f'What {at} = "{line.formula}" is in does not follow from its series. {_how_to_say(line, tree, stored, found, lines, pivoted)}')
     if said is not None and follows not in (None, formulas.UNKNOWN) and formulas.family(said) != formulas.family(follows):
-        raise TextChartError(f'{at} = "{line.formula}" is in {follows}, and the chart says {said}. To draw it in {said}, multiply it in the formula.')
+        raise TextChartError(f'{at} = "{line.formula}" is in {follows}, and the chart says {said}. Write {_as_written(replace(line, unit=follows))}')
     return said or follows
 
 
-def _axis_title(lines: list[Line], unit_of: Mapping[str, Optional[str]], found: Mapping[str, tuple], *, one_more: bool, pivoted: bool = False) -> str:
-    """What one axis is in, in words. :raises TextChartError: Where its lines are in two units, or one of them says none."""
+def _how_to_say(line: Line, tree, stored: Mapping[str, Optional[str]], found: Mapping[str, tuple], lines: Sequence[Line], pivoted: bool) -> str:
+    """What to write where the unit of a formula does not follow: the unit of a series that has none, or that of the formula."""
+    likely = formulas.likely_unit(tree, stored)
+    if likely is not None:
+        return f"Say it: {_as_written(replace(line, unit=likely))}"
+    its = "Say beside the formula what its numbers are in as they come out, with `unit`: pct, bps, ratio, USD:B, or a word of your own."
+    bare = next((one for one in formulas.names(tree) if stored.get(one) is None), None)
+    if bare is None:
+        return its
+    others = {stored[one] for one in formulas.names(tree)} - {None}
+    unit = others.pop() if len(others) == 1 else None
+    if not pivoted:
+        like = f"If it is in {unit} too, say so where the dataframe is declared: {_declared_in(bare, found[bare], unit)}." if unit else "Say what it is in where the dataframe is declared."
+        return f"{bare!r} has no unit. {like} Or {its[0].lower()}{its[1:]}"
+    its_line = next((one for one in lines if not one.formula and one.column == bare), None)
+    like = f" If it is in {unit} too, say so on its line: {_as_written(replace(its_line, unit=unit))}. Or {its[0].lower()}{its[1:]}" if unit and its_line else f" {its}"
+    return f"{bare!r} has no unit.{like}"
+
+
+def _axis_title(lines: list[Line], unit_of: Mapping[str, Optional[str]], found: Mapping[str, tuple], *, room: bool, pivoted: bool = False) -> str:
+    """What one axis is in, in words.
+
+    :param room: Whether the chart can have an axis on the right that it has not yet.
+    :raises TextChartError: Where its lines are in two units, or one of them says none.
+    """
     first = {formulas.family(unit_of[line.key]): line for line in reversed(lines)}
     said = [line for unit, line in first.items() if unit is not None]
     if len(said) > 1:
         a, b = sorted(said, key=lines.index)[:2]
-        other = "Make two charts" if one_more else f'Draw one of them by the axis on the right, y2 = ["{b.key}"]'
+        moved = f'y2 = ["{b.key}"]' if b == Line(b.key, b.key) else _as_written(replace(b, right=True))
+        other = f"Draw one of them by the axis on the right, {moved}" if room else "Make two charts"
         raise TextChartError(f"{a.key!r} is in {unit_of[a.key]} and {b.key!r} in {unit_of[b.key]}, and one axis has one unit. {other}, or write both in one unit.")
     bare = first.get(None)
     if said and bare is not None:
-        unit = unit_of[said[0].key]
-        if bare.formula:
-            where = f'here: {"y2" if bare.right else "y"}.{bare.key} = {{ formula = "{bare.formula}", unit = "{unit}" }}'
-        elif pivoted:
-            where = f'here: {"y2" if bare.right else "y"}.{bare.key} = {{ column = "{bare.column}", unit = "{unit}" }}'
+        unit = str(unit_of[said[0].key])
+        if bare.formula or pivoted:
+            where = f"here: {_as_written(replace(bare, unit=unit))}"
         else:
-            column = found[bare.column][0]
-            plain = _KEY.fullmatch(column) is not None
-            where = f'where the dataframe is declared: series.{column if plain else bare.key} = {{ ' + ("" if plain else f'column = "{column}", ') + f'unit = "{unit}" }}'
-        raise TextChartError(f"{said[0].key!r} is in {unit} and {bare.key!r} has no unit, and one axis has one unit. Say what it is in, {where}")
+            where = f"where the dataframe is declared: {_declared_in(bare.column, found[bare.column], unit)}"
+        raise TextChartError(f"{said[0].key!r} is in {unit} and {bare.key!r} has no unit, and one axis has one unit. If it is in {unit} too, say so {where}")
     # A difference beside the rates it is of: the axis is in percent
     drawn = [unit_of[line.key] for line in lines]
     return unit_words(next((one for one in drawn if one == formulas.family(one)), drawn[0]))

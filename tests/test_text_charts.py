@@ -208,7 +208,7 @@ def test_lines_of_two_units_are_not_put_on_one_axis(tmp_path):
 
 def test_a_line_with_no_unit_is_not_drawn_on_the_axis_of_another(tmp_path):
     head = HEAD.replace('name = "2-year Treasury yield", unit = "pct"', 'name = "2-year"')
-    assert 'Say what it is in, where the dataframe is declared: series.dgs2 = { unit = "pct" }' in _refused(_project(tmp_path, head=head))
+    assert 'If it is in pct too, say so where the dataframe is declared: add unit = "pct" to series.two' in _refused(_project(tmp_path, head=head))
 
 
 def test_an_hour_that_comes_twice_is_to_be_written_in_utc(tmp_path):
@@ -254,7 +254,7 @@ def test_the_pdf_has_its_fonts_in_it_and_no_time(tmp_path):
 
 @pytest.mark.parametrize(
     ("unit", "words"),
-    [("pct", "Percent"), ("bps", "Basis points"), ("USD:B", "Billions of USD"), ("USD", "USD"), ("pct/yr", "Percent per year"), ("index", "index"), (None, ""), ("count", "")],
+    [("pct", "Percent"), ("bps", "Basis points"), ("USD:B", "Billions of USD"), ("USD", "USD"), ("pct/yr", "Percent per year"), ("index", "Index"), ("ratio", "Ratio"), ("ROE", "ROE"), (None, ""), ("count", "")],
 )
 def test_a_unit_is_written_in_words_on_the_axis(unit, words):
     assert textcharts.unit_words(unit) == words
