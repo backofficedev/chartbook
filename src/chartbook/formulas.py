@@ -240,7 +240,11 @@ _IN_A_YEAR = (4, 12, 52, 250, 252, 260, 360, 365, 365.25, 366)
 
 def _is_a_weight(number: float) -> bool:
     """Whether a number is in a formula for its own sake, such as 2, 0.6 or 252, and does not turn one unit into another, as 100 and 1/1000 do."""
-    return 0.1 < number < 100 and not math.isclose(number, 0.1, rel_tol=1e-9) or any(math.isclose(one, number, rel_tol=1e-9) for year in _IN_A_YEAR for one in (year, 1 / year))
+    return 0.1 < number < 100 and not math.isclose(number, 0.1, rel_tol=1e-9) or _is_of_a_year(number)
+
+
+def _is_of_a_year(number: float) -> bool:
+    return any(math.isclose(one, number, rel_tol=1e-9) for year in _IN_A_YEAR for one in (year, 1 / year))
 
 
 def _without(numbers: list[float], apart: Fraction) -> Optional[list[float]]:
@@ -254,7 +258,8 @@ def _brought(numbers: list[float], apart: Fraction, share: Optional[Fraction] = 
 
     There may be others among them, such as 4 for an annual rate. So they are
     to be nearer to what it takes than to what they would be if nobody had
-    thought of it.
+    thought of it. 252 alone makes a daily rate an annual one and no fraction
+    a percentage, and 10,000 makes a fraction basis points and not percent.
 
     :param share: What a share is multiplied by in the unit that the chart says, 100 for percent; None where it says none.
     """
@@ -265,7 +270,11 @@ def _brought(numbers: list[float], apart: Fraction, share: Optional[Fraction] = 
     rest = abs(whole - takes)
     if _near(takes, 0):  # basis points over percent are in percent as they are
         return not (_near(rest, 2) or _near(rest, 4))
-    return _near(rest, 0) or rest < min(abs(whole - takes + scales), abs(whole)) - 1e-9
+    if _near(rest, 0):
+        return True
+    if _is_of_a_year(10**whole) or any(_near(abs(whole), tens) for tens in (2, 4)) or rest > 1.5 and _near(rest, round(rest)):
+        return False
+    return rest < min(abs(whole - takes + scales), abs(whole)) - 1e-9
 
 
 def _measured(node: ast.expr, root: ast.expr, of: Mapping[str, Optional[str]], said: Optional[str]) -> Optional[_Measured]:
@@ -296,7 +305,9 @@ def _of_a_sum(node: ast.BinOp, root: ast.expr, of: Mapping[str, Optional[str]], 
     if (left.thing, _period(left.unit)) != (right.thing, _period(right.unit)):
         return None
     if left.scale == right.scale:
-        return _Measured(left.thing, left.scale, left.unit, node) if not left.numbers and not right.numbers else None
+        # 2 * dgs5 - dgs2 - dgs10 is in percent as they are. 60 * a + 40 * b may be too, or have brought two fractions to it
+        weighed = all(have == 1 or have < 10 and _is_a_weight(have) for have in (math.prod(one.numbers) for one in (left, right)))
+        return _Measured(left.thing, left.scale, left.unit, node) if weighed else None
     apart, numbers = left.scale / right.scale, [*left.numbers, *(1 / one for one in right.numbers)]
     if _without(numbers, apart) is None and not _brought(numbers, apart):
         done = "adds" if isinstance(node.op, ast.Add) else "subtracts"

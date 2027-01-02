@@ -19,7 +19,7 @@ MEANT = {
     "m / B": 0.25, "m / B / 100": None, "100 * m / B": 0.25, "10000 * m / B": 0.25, "2 * m / B": 0.5, "12 * m / B": 3.0, "1200 * m / B": 3.0, "52 * m / g": 32.5, "m / 1000 / B": 0.25, "100 * (m / 1000) / B": 0.25, "1200 * (m / 1000) / B": 3.0,
     "p / a": 0.125, "100 * p / a": None, "12 * p / a": 1.5, "s / a": 1.0,
     "m": 5e9, "2 * m": 1e10, "m / 1000": 5e9, "1000 * B": 2e10, "B / 1000": 2e10, "B * 4": 8e10, "m / 1000000": 5e9, "1000 * m / 4": None,
-    "m + B": 2.5e10, "m / 1000 + B": 2.5e10, "m - 2 * B": -3.5e10, "2 * m + B": 3e10, "a + s": 0.08, "a + 100 * s": 0.08, "100 * s + p": 0.045, "p - 100 * s": -0.035, "100 * (s + p / 10000)": 0.045, "100 * a + s": 0.08, "12 * s + p": 0.485,
+    "m + B": 2.5e10, "m / 1000 + B": 2.5e10, "m - 2 * B": -3.5e10, "2 * m + B": 3e10, "252 * s - a": 10.04, "12 * s + p / 10000": 0.485, "a + s": 0.08, "a + 100 * s": 0.08, "100 * s + p": 0.045, "p - 100 * s": -0.035, "100 * (s + p / 10000)": 0.045, "100 * a + s": 0.08, "12 * s + p": 0.485,
     "pe": 18.0, "2 * pe": 36.0,
 }
 #: Of these the numbers say no one thing, and a message that gives no formula is right
@@ -90,3 +90,21 @@ def test_no_formula_is_offered_where_its_numbers_say_no_one_thing(formula, unit)
         raise AssertionError(error.formula) from None
     except formulas.FormulaError as error:
         assert "Check them" in str(error) or "two units" in str(error)
+
+
+@pytest.mark.parametrize("formula, unit, written", [
+    ("12 * s", "pct", "12 * (100 * s)"), ("2 * a - b - b", "bps", "100 * (2 * a - b - b)"), ("0.6 * a + 0.4 * b", "decimal", "(0.6 * a + 0.4 * b) / 100"), ("2 * m - m", "USD:B", "(2 * m - m) / 1000"), ("252 * s", "pct", "252 * (100 * s)"), ("252 * s", "bps", "252 * (10000 * s)"), ("252 * (a - b)", "bps", "252 * (100 * (a - b))"), ("p / 365", "decimal", "p / 10000 / 365"), ("52 * B", "USD:M", "52 * (1000 * B)"),
+    ("12 * (m / 1000) / B", "pct", "100 * (12 * (m / 1000) / B)"), ("10000 * s", "pct", "10000 * s / 100"), ("m / 1000000", "USD:B", "1000 * (m / 1000000)"), ("100 * m / B", "bps", "100 * (100 * (m / 1000) / B)"), ("252 * s - a", None, "252 * s - a / 100"),
+])
+def test_a_number_that_turns_nothing_into_the_unit_of_the_chart_is_not_taken_for_one_that_does(formula, unit, written):
+    """252 times a daily return, a fraction, was drawn as percent: 10 percent for 1,008. And a butterfly of yields in percent, 2 * dgs5 - dgs2 - dgs10, as basis points."""
+    with pytest.raises(formulas.ScaleError) as error:
+        formulas.unit_of(formulas.parse(formula), STORED, unit)
+    assert error.value.formula == written
+    assert formulas.unit_of(formulas.parse(written), STORED, unit or error.value.unit) is not None
+
+
+@pytest.mark.parametrize("formula, unit", [("50 * (s + s)", "pct"), ("25 * (s + s + s + s)", "pct"), ("1200 * s", "pct"), ("400 * (a - b)", "bps"), ("100 * a / 252", "bps"), ("60 * s", "pct"), ("60 * s + 40 * s", "pct"), ("2 * a - b - b", "pp"), ("500 * (B + B)", "USD:M"), ("m / 2000", "USD:B")])
+def test_and_one_that_does_it_with_a_weight_is(formula, unit):
+    """Half of a hundred times two shares is their mean, in percent."""
+    formulas.unit_of(formulas.parse(formula), STORED, unit)
