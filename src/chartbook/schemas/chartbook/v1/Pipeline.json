@@ -279,6 +279,10 @@
             "type": "string",
             "description": "The version's folder name: the commit's first seven digits and when the snapshot was made."
           },
+          "subdirectory": {
+            "type": "string",
+            "description": "The pipeline's folder in its repository; absent where that is the top."
+          },
           "built_by_run": {
             "type": "boolean",
             "description": "True when `chartbook run --snapshot` built the bytes in the same command."
@@ -313,6 +317,10 @@
         },
         "made_at": {
           "type": "string"
+        },
+        "subdirectory": {
+          "type": "string",
+          "description": "The pipeline's folder in its repository; absent where that is the top."
         }
       }
     },

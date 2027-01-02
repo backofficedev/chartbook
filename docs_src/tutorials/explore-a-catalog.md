@@ -386,7 +386,7 @@ chartbook snapshot
 chartbook catalog open
 ```
 
-**From a sentence to its data.** Open **Claims**, then **The rise of the federal funds rate, 2022 to 2023**. The sentence cites two points of a chart, and under it is the part of the chart that it is about. Click `5.33%`: the whole chart opens, with that point marked. Under **Made from** is the dataset, `fred`, with what each column means and where it was downloaded. The project's `chartbook.toml` names the code that did it, `src/pull_fred.py`, and the snapshot's commit says which version of it ran.
+**From a sentence to its data.** Open **Claims**, then **The rise of the federal funds rate, 2022 to 2023**. The sentence cites two points of a chart, and under it is the part of the chart that it is about. Click `5.33%`: the whole chart opens, with that point marked. Under **Made from** is the dataset, `fred`, with what each column means and where it was downloaded. Its page names the code that did it too, `src/pull_fred.py`, with a link to that file on GitHub as it was at the snapshot's commit.
 
 The sentence is an entry of `chartbook.toml` too:
 

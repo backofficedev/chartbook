@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, clipRects, findPoint, formatMs, hiddenBands, inRows, isoMs, shadeRelayout, ticksOf, unitWords, upright, withAxes, withHidden, withPoint } from "../src/chartPoint.ts";
+import { addressOf, clipRects, findPoint, formatMs, hiddenBands, inRows, isoMs, shadeRelayout, ticksOf, unitWords, upright, withAxes, withHidden, withPoint, withWordsUnderThePointer } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -65,6 +65,10 @@ test("a bar over a name has an address of its words, and is marked by paling the
 test("the dot of a point that is read on the right stands by that axis", () => {
   const right = { ...fig(), data: [fig().data[0], { ...fig().data[1], yaxis: "y2" }] };
   assert.equal(withPoint(right, findPoint(right, "dgs2/2026-12-31")!, "#fff").data[2].yaxis, "y2");
+  // A line beside bars of months goes through the middle of them, and the dot with it
+  const beside = { ...right, data: right.data.map((t: any) => ({ ...t, xperiod: "M1", xperiodalignment: "middle" })) };
+  const dot = withPoint(beside, findPoint(beside, "dgs2/2026-12-31")!, "#fff").data[2];
+  assert.deepEqual([dot.xperiod, dot.xperiodalignment], ["M1", "middle"]);
   assert.equal("yaxis" in withPoint(right, findPoint(right, "dgs10/2026-12-31")!, "#fff").data[2], false);
 });
 
@@ -182,19 +186,44 @@ test("shadeRelayout clips and restores shading on normal chart pages (without me
     },
   } as any;
 
-  // Clicking 1Y on a normal chart page (no meta.whole) drops Recession and hides legend -> margin.t becomes 28
+  // Clicking 1Y on a normal chart page (no meta.whole) drops Recession and keeps the legend, and its room over the chart
   const oneYear = shadeRelayout(normalChart, ["2021-01-01", "2022-01-01"])!;
   assert.equal(oneYear.shapes.length, 1);
-  assert.equal(oneYear.showlegend, false);
+  assert.equal(oneYear.showlegend, true); // it opened with a legend, which names its line: without it the drawing would move up
   const themed1Y = themeFigure({ ...normalChart, layout: { ...normalChart.layout, ...oneYear } }, false, palette);
-  assert.equal(themed1Y.layout.margin.t, 28);
+  assert.equal(themed1Y.layout.margin.t, 8);
 
-  // Clicking "All" restores Recession and showlegend -> margin.t returns to 8
+  // Clicking "All" restores Recession
   const backAll = shadeRelayout(normalChart)!;
   assert.equal(backAll.shapes.length, 2);
   assert.equal(backAll.showlegend, true);
   const themedAll = themeFigure({ ...normalChart, layout: { ...normalChart.layout, ...backAll } }, false, palette);
   assert.equal(themedAll.layout.margin.t, 8);
+});
+
+test("under the pointer a value has its unit, and digits that say something", () => {
+  const chart = (y: unknown[], unit: string, words: string, more: object = {}) =>
+    ({ data: [{ type: "scatter", x: y.map((_, i) => `202${i}-01-01`), y, meta: { series: "a", unit }, ...more }], layout: { meta: { chartbook: "text" }, annotations: [{ name: "unit of yaxis", text: words }] } }) as any;
+  const said = (...of: Parameters<typeof chart>) => {
+    const t = withWordsUnderThePointer(chart(...of)).data[0];
+    return [t.hovertemplate, t.yhoverformat];
+  };
+  assert.deepEqual(said([0.595324485325, null, 1.2], "pp", "Percentage points"), ["%{y} percentage points", ",.5~r"]);
+  assert.deepEqual(said([4.18, 5.33, 0.1 + 0.2], "pct", "Percent"), ["%{y} percent", undefined]);
+  assert.deepEqual(said([31442.48366013072], "USD:B", "Billions of USD"), ["%{y} billions of USD", ",.5~r"]);
+  assert.deepEqual(said([1234567.8901234], "USD:B", "Billions of USD"), ["%{y} billions of USD", ",.7~r"]);
+  assert.deepEqual(said([1.485895664], "pct", "Percent", { yhoverformat: ",.6~r", hovertemplate: "%{x}: %{y}" }), ["%{x}: %{y} percent", ",.6~r"]);
+  const script = { data: [{ y: [0.595324485325] }], layout: {} } as any;
+  assert.equal(withWordsUnderThePointer(script), script);
+  const dots = { mode: "markers", y: [1], meta: { dots_of: "a" }, hoverinfo: "skip" };
+  const both = chart([1], "pct", "Percent");
+  assert.equal(withWordsUnderThePointer({ ...both, data: [...both.data, dots] }).data[1], dots);
+});
+
+test("the dot on a point hides with its line: they are one group of the legend", () => {
+  const fig = { data: [{ type: "scatter", x: ["2020-01-01"], y: [1], meta: { series: "a" }, line: { color: "#123456" } }, { type: "scatter", x: ["2020-01-01"], y: [2], meta: { series: "b" } }], layout: { meta: { chartbook: "text" } } } as any;
+  const drawn = withPoint(fig, findPoint(fig, "a/2020-01-01")!, "#fff");
+  assert.deepEqual(drawn.data.map((t: any) => t.legendgroup), ["a", undefined, "a"]);
 });
 
 test("clipRects and withAxes expand pre-clipped horizontal y bands via meta.raw_y when y_range widens", () => {

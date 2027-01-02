@@ -195,6 +195,8 @@ export interface Rec {
   traces?: string[];
   pivot?: { on: string; values: string };
   y_scale?: "log";
+  /** The files, folders and globs that its `code` names, and its project's; each with its address at the snapshot's commit, where that is known (chartbook.code.shown) */
+  code?: { path: string; href?: string }[];
   /** Of a chart: the note under it */
   caption?: string;
   /** Of a chart: the line that says where its data are from, whole, or "" (chartbook.provenance.sources_line) */

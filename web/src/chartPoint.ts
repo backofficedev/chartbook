@@ -53,8 +53,11 @@ export function withPoint(drawn: PlotFigure, point: ChartPoint, surface: string)
     return { ...drawn, data: drawn.data.map(paler) };
   }
   const color = trace?.line?.color;
-  const dot = { type: "scatter", mode: "markers", x: [point.x], y: [point.y], marker: { size: 12, color, line: { color: surface, width: 2 } }, showlegend: false, hoverinfo: "skip", cliponaxis: false, ...(trace?.yaxis && { yaxis: trace.yaxis }) };
-  return { ...drawn, data: [...drawn.data, dot] };
+  // In one group of the legend with its line: a click there hides both, and a dot of no line says nothing
+  const legendgroup = trace?.legendgroup ?? trace?.meta?.series;
+  const over = trace?.xperiod ? { xperiod: trace.xperiod, xperiodalignment: trace.xperiodalignment } : {};
+  const dot = { type: "scatter", mode: "markers", legendgroup, ...over, meta: { mark: true }, x: [point.x], y: [point.y], marker: { size: 12, color, line: { color: surface, width: 2 } }, showlegend: false, hoverinfo: "skip", cliponaxis: false, ...(trace?.yaxis && { yaxis: trace.yaxis }) };
+  return { ...drawn, data: [...drawn.data.map((t, i) => (i === point.trace ? { ...t, legendgroup } : t)), dot] };
 }
 
 /** How many steps of 1, 2 or 5 an axis from *low* to *high* has (`steps_of` in chartbook.textcharts); null where its ends are on no ticks. */
@@ -101,6 +104,32 @@ export function unitWords(fig: PlotFigure, trace: number): string {
   const alone = fig.data.every((t) => axisOf(t) !== axis || areDots(t) || t.meta?.unit === unit);
   if (typeof words !== "string" || !words || !alone || words === unit) return unit;
   return /^[A-Z][a-z]/.test(words) ? words[0].toLowerCase() + words.slice(1) : words;
+}
+
+/** How many digits a value has that say something: 4.18 has three, and a mean of three rates that is 4.17333333333 twelve. */
+const digitsIn = (v: number): number => Number(v.toPrecision(12)).toExponential().replace(/e.*$/, "").replace(/\D/g, "").length;
+
+/**
+ * With how many digits the values of a trace are said; undefined where each is said whole. Data that were worked out
+ * have ten digits and more, of which a reader has use for five, or for as many as stand before the point.
+ */
+export function digitsSaid(trace: any): number | undefined {
+  const asked = /\.(\d+)~r$/.exec(trace?.yhoverformat ?? "");
+  if (asked) return Number(asked[1]);
+  const values = (Array.isArray(trace?.y) ? trace.y : []).filter((v: unknown): v is number => typeof v === "number" && Number.isFinite(v));
+  if (!values.some((v: number) => digitsIn(v) > 8)) return undefined;
+  return values.reduce((most: number, v: number) => Math.max(most, String(Math.trunc(Math.abs(v))).length), 5);
+}
+
+/** The figure with each value under the pointer said in its unit, and with no more digits than {@link digitsSaid}. */
+export function withWordsUnderThePointer(fig: PlotFigure): PlotFigure {
+  if (!hasPoints(fig)) return fig;
+  const data = fig.data.map((t, i) => {
+    if (areDots(t)) return t;
+    const [digits, unit] = [digitsSaid(t), unitWords(fig, i).replaceAll("%{", "% {")];
+    return { ...t, ...(digits && { yhoverformat: `,.${digits}~r` }), ...(unit && { hovertemplate: `${t.hovertemplate ?? "%{y}"} ${unit}` }) };
+  });
+  return { ...fig, data };
 }
 
 /** What Plotly is told for a vertical axis to go from *low* to *high*: its ticks, the line at 0, and the grid's line at the top, which is a shape (`line_at_the_top` in chartbook.textcharts). */
@@ -227,7 +256,9 @@ export function shadeRelayout(
   const rects = clipNow ? clipRects(wholeShapes, xEnds, yLinear, fig.layout?.xaxis?.type) : wholeShapes.filter((s: any) => s?.type === "rect");
   const traceLegend = Boolean(fig.layout?.meta?.trace_legend ?? fig.data.length > 1);
   const wholeShowLegend = typeof saved?.showlegend === "boolean" ? saved.showlegend : fig.layout?.showlegend;
-  const showlegend = clipNow ? traceLegend || rects.some((s: any) => s.showlegend) : wholeShowLegend;
+  // A chart that opened with a legend keeps it where no band is in sight: it names the line, and the drawing would move without it
+  const opened = useWholeTop ? wholeShowLegend : fig.layout?.showlegend;
+  const showlegend = clipNow ? traceLegend || opened === true || rects.some((s: any) => s.showlegend) : wholeShowLegend;
   return { shapes: [...topShapes, ...rects], ...(typeof showlegend === "boolean" ? { showlegend } : {}) };
 }
 

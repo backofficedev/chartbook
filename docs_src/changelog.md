@@ -29,6 +29,7 @@ If your project has charts, read the first list. Snapshots, stores, pins and rev
 - **The line of sources under a chart is written from its data:** each source once, then `sources_last` of `[project]`, such as `Authors' analysis`. `sources_line` on a chart replaces it. ({ref}`config-chart-sources`)
 - **One look for the charts that ChartBook draws, or your own:** `chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }` under `[project]`. In a `catalog.toml`, or under `[site]` in your settings, it gives every chart the same colours. ({ref}`config-chart-style`)
 - **`chartbook charts draw` draws these charts without a build,** and `chartbook charts get` prints a point. In Python: `chartbook.charts.get`.
+- **An asset's page says the code that makes it,** as its `code` names it, and a chart's page the code of its data too. In a catalog each path is a link to the file on GitHub, at the snapshot's commit. ({ref}`config-code`)
 - A chart that a claim, a note or a README shows has its note and its sources under it, and it may be a chart of another project that you pin.
 
 ### Changed
@@ -38,12 +39,13 @@ If your project has charts, read the first list. Snapshots, stores, pins and rev
 - `chartbook run --check` no longer says OK where something could not be looked at, as where a dependency's snapshot is not on this computer. It says what was not checked, and why.
 - A claim whose sentence cites numbers says how many, "Cites 3 numbers", and no longer "Words only".
 - What you zoomed to on a chart's page, and what you hid in its legend, stay when you go between light and dark.
-- The picture that a chart's page downloads is the light drawing on white, whatever theme the page is in.
+- The picture that a chart's page downloads is the light drawing on white, whatever theme the page is in. It is named by the chart's title, and has the title, the note and the sources.
 - A catalog with no policy lists in Diagnostics the charts that do not name their data.
 
 ### Fixed
 
 - `1Y`, `5Y` and `10Y` over a chart show the newest observation whole, and begin no earlier than the data. The newest bar was cut off.
+- A page that is printed or saved as a PDF has each chart whole and in its place, in dark ink on white. A chart was as wide as on the screen, and lay over what followed.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 - On a Sphinx site the name of a file, such as `dodo.py`, is no longer made a link to a site of that name. An address is written with its `https://`.
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.

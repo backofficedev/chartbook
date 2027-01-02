@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isoMs } from "../src/chartPoint.ts";
-import { lastYears } from "../src/chartSpan.ts";
+import { lastYears, standsAt } from "../src/chartSpan.ts";
 
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -68,4 +68,10 @@ test("the newest date is found wherever it stands, and a date that is not read c
   assert.deepEqual(ends(trace("scatter", ["2026-06-01", null, "2020-01-01"]), trace("scatter", ["2026-09-01", "2019-01-01"])), ["2025-09-01", "2026-09-01"]);
   assert.deepEqual(ends(trace("scatter", ["2024-01", "2026-03"])), ["2025-03-01", "2026-03-01"]);
   for (const none of [[], [trace("scatter", [])], [trace("scatter", ["x"])], [trace("scatter", ["2026-01-01"])], [{ type: "pie" }]]) assert.equal(ends(...none), undefined);
+});
+
+test("a point of a line beside bars stands in the middle of its month, and any other at its date", () => {
+  assert.equal(standsAt({ xperiod: "M12", xperiodalignment: "middle" }, "2025-12-31"), "2025-07-02T12:00:00");
+  assert.equal(standsAt({}, "2025-12-31"), "2025-12-31");
+  assert.equal(standsAt(undefined, 2.5), 2.5);
 });

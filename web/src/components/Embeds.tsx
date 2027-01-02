@@ -5,6 +5,7 @@
 import { own } from "../own";
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
+import { ChartFrame } from "./ChartFrame";
 import { MathBox } from "./MathBox";
 import { boxedMath, byId, pipelineOf, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
 import { pdfShown, tableDisplayKind, titleOf, withheldWords } from "../exhibit";
@@ -254,8 +255,8 @@ export function tableDisplay(r: Rec, height: number): ReactNode {
 function drawn(r: Rec, axes?: CbEmbed["axes"], all?: ReactNode): ReactNode {
   if (r.kind === "Chart") {
     if (r.file && (r.file_kind === "image" || r.file_kind === "pdf")) return <ExhibitFile r={r} height={380} />;
-    if (r.file && !useNativePlot(r)) return <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[420px] w-full rounded-lg" />;
-    if (r.figure) return <Plot chartKey={r.key} height={380} axes={axes} />;
+    if (r.file && !useNativePlot(r)) return <ChartFrame src={r.file} title={r.name} height={420} />;
+    if (r.figure) return <Plot chartKey={r.key} height={380} axes={axes} words={{ title: r.name, note: r.caption, sources: r.sources_line }} />;
     if (r.preview_file) return <ExhibitFile r={r} height={380} preview />;
     return r.withheld ? <p className="text-[13px] text-ink-3">{withheldWords(r)}</p> : null;
   }
@@ -307,7 +308,7 @@ export function CbEmbedView({ embed, alt, inline = false }: { embed: CbEmbed; al
   // a claim cited at an earlier snapshot says what it said there; its links lead to what it says now, so they are left out
   const r = newest && embed.held ? { ...newest, body: undefined, values: undefined, table: undefined, body_cb_links: undefined, ...embed.held } : newest;
   // another project's chart, which this site has no page of, or one as an older snapshot had it: the writer put its figure beside the site's own
-  const theirs = embed.chart && <Plot chartKey={embed.chart} height={380} axes={embed.axes} />;
+  const theirs = embed.chart && <Plot chartKey={embed.chart} height={380} axes={embed.axes} words={{ title: embed.name ?? newest?.name, note: embed.caption ?? newest?.caption, sources: embed.sources_line ?? newest?.sources_line }} />;
   const body = !inline && embed.block ? theirs || (r && drawn(r, embed.axes, !embed.held && <ToPage embed={embed}>See all</ToPage>)) : null;
   const note = r ? r.kind === "Chart" && r.caption : embed.caption;
   const sources = r ? r.kind === "Chart" && r.sources_line : embed.sources_line;

@@ -12,6 +12,7 @@ the index says what the site has.
 from __future__ import annotations
 
 import base64
+import contextlib
 import html
 import json
 import math
@@ -255,7 +256,8 @@ def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) 
     the frame policy first in it (:mod:`chartbook.framepolicy`), and a chart
     that the policy leaves undrawn has a page in its place that says why
     (:func:`withheld_chart_page`); in the pipeline's own site, with the
-    scripts, styles and pictures it loads from files beside it.
+    scripts, styles and pictures it loads from files beside it. A chart that
+    ChartBook drew has Plotly put into it, in both (:func:`with_plotly_inside`).
 
     :param folders: The folders of the pipelines, which a script is taken from (:func:`scripts_beside`).
     """
@@ -274,10 +276,7 @@ def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) 
             # _static/<pipeline>/<chart>.html and cb/download_chart/<pipeline>/<chart>.html; a table's is in tables/
             is_chart = destination.parent.parent.name in ("_static", "download_chart")
             page = withheld_chart_page(source, previews.get((destination.parent.name, destination.stem))) if is_chart else None
-            if page is None:
-                framepolicy.copy_with_policy(source, destination)
-            else:
-                destination.write_bytes(framepolicy.with_policy(page.encode("utf-8")))
+            destination.write_bytes(framepolicy.with_policy(with_plotly_inside(Path(source).read_bytes()) if page is None else page.encode("utf-8")))
         elif destination.suffix.lower() in (".html", ".htm"):
             root = next((folder for folder in folders if Path(source).is_relative_to(folder)), None)
             scripts = scripts_beside(source, root)[0]
@@ -285,9 +284,51 @@ def copy_files(plan: Iterable[tuple[Path, Path]], folders: Iterable[Path] = ()) 
                 # In the file: a page frames it, and Sphinx gives it alone as a download
                 copy_with_scripts(source, destination, scripts, inside=True, root=root)
             else:
-                shutil.copyfile(source, destination)
+                destination.write_bytes(with_plotly_inside(Path(source).read_bytes()))
         else:
             shutil.copyfile(source, destination)
+
+
+#: Where a page that ChartBook writes for a Plotly figure loads Plotly from, and by what it is known as ChartBook's (:func:`plotly_html`)
+PLOTLY_ADDRESS = "https://cdn.plot.ly/plotly-4.3.1.min.js"
+_LOADS_PLOTLY = "data-chartbook-plotly"
+
+
+def plotly_script() -> Optional[Path]:
+    """ChartBook's own copy of Plotly's script, which the React site's pages draw with; else the one of plotly.py, where that is installed; else None."""
+    import importlib.util
+
+    from chartbook.writers.react import shell_path
+
+    places = [shell_path() / "vendor" / "plotly.min.js"]
+    with contextlib.suppress(ImportError, ValueError):
+        found = importlib.util.find_spec("plotly")
+        places += [Path(folder) / "package_data" / "plotly.min.js" for folder in (found.submodule_search_locations if found is not None else None) or ()]
+    return next((place for place in places if place.is_file()), None)
+
+
+def waits_for_plotly(data: bytes) -> bool:
+    """Whether an HTML file is the page of a chart that ChartBook drew, which loads Plotly from the web."""
+    return _LOADS_PLOTLY.encode() in data and PLOTLY_ADDRESS.encode() in data
+
+
+def with_plotly_inside(data: bytes) -> bytes:
+    """The page of a chart that ChartBook drew with Plotly in it, for a site; any other page as it is.
+
+    The page in the pipeline's folder loads Plotly from the web, or each would
+    be five megabytes. A site's page needs no network, and the frame of a site
+    made from a store lets none of its scripts ask for any (:mod:`chartbook.framepolicy`).
+    """
+    script = plotly_script() if waits_for_plotly(data) else None
+    if script is None:
+        return data
+    # Its characters are said before the script, which would else be what a browser guesses them from
+    return b'<meta charset="utf-8">\n<script>' + _as_an_element(script.read_bytes()) + b"</script>\n" + data
+
+
+def _as_an_element(script: bytes) -> bytes:
+    """A script as the text of an element: no text in it ends the element, for `<\\/script` is the same string in JavaScript."""
+    return re.sub(rb"</(script)", rb"<\\/\1", script, flags=re.IGNORECASE)
 
 
 #: Why a chart is not drawn in a site made from a store, as the React site says it (``web/src/exhibit.ts``), by what it is
@@ -323,7 +364,8 @@ def withheld_chart_page(source: Path, preview: Optional[Path] = None) -> Optiona
     from chartbook.writers.react import draws_with_blocked_scripts
 
     text = Path(source).read_text(encoding="utf-8", errors="replace")
-    if not draws_with_blocked_scripts(_SCRIPT_TAG.sub(lambda tag: "<script>" if _SETS_FORMULAS.search(tag[0]) else tag[0], text)):
+    lacks_plotly = waits_for_plotly(text.encode("utf-8", "replace")) and plotly_script() is None
+    if not lacks_plotly and not draws_with_blocked_scripts(_SCRIPT_TAG.sub(lambda tag: "<script>" if _SETS_FORMULAS.search(tag[0]) else tag[0], text)):
         return None
     picture = ""
     if preview is not None and Path(preview).is_file():
@@ -588,8 +630,7 @@ def copy_with_scripts(source: Path, destination: Path, scripts: dict, copies: Op
                         rb"""(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)""",
                         lambda src: src[1] + b'"data:text/javascript;base64,' + base64.b64encode(content) + b'"', found[0], count=1, flags=re.IGNORECASE,
                     )
-                # no text of a script ends its element: `<\/script` is the same string in JavaScript
-                return b"<script>" + re.sub(rb"</(script)", rb"<\\/\1", content, flags=re.IGNORECASE)
+                return b"<script>" + _as_an_element(content)
 
             head = tag.sub(put, head)
             continue
@@ -811,7 +852,7 @@ def plotly_html(figure: dict, element_id: str) -> str:
     # Without Plotly's button that uploads the chart, with its data, to its servers, unless the figure asks for it
     config = {"responsive": True, "showSendToCloud": False, **(figure.get("config") if isinstance(figure.get("config"), dict) else {})}
     frames = figure.get("frames") if isinstance(figure.get("frames"), list) else []
-    source = "https://cdn.plot.ly/plotly-4.3.1.min.js"
+    source = PLOTLY_ADDRESS
     then = f".then(function () {{ return Plotly.addFrames({as_script(element_id)}, {as_script(frames)}); }})" if frames else ""
     return (
         f'<div id="{element_id}" class="plotly-graph-div" style="height:{int(height)}px; width:100%;"></div>\n'
@@ -824,11 +865,11 @@ def plotly_html(figure: dict, element_id: str) -> str:
         f"    require([{as_script(source)}], function (Plotly) {{ window.Plotly = window.Plotly || Plotly; draw(); }});\n"
         "    return;\n"
         "  }\n"
-        "  var loading = document.querySelector('script[data-chartbook-plotly]');\n"
+        f"  var loading = document.querySelector('script[{_LOADS_PLOTLY}]');\n"
         "  if (!loading) {\n"
         "    loading = document.createElement('script');\n"
         f"    loading.src = {as_script(source)};\n"
-        "    loading.setAttribute('data-chartbook-plotly', '');\n"
+        f"    loading.setAttribute('{_LOADS_PLOTLY}', '');\n"
         "    document.head.appendChild(loading);\n"
         "  }\n"
         "  loading.addEventListener('load', draw);\n"

@@ -555,3 +555,19 @@ def test_site_catalog_url_layers_and_pipeline_site_emission(pipeline_project, sh
     monkeypatch.setenv("CHARTBOOK_SITE_CATALOG_URL", "ftp://bad.example.com")
     with pytest.raises(ValueError, match="CHARTBOOK_SITE_CATALOG_URL"):
         get_site_catalog_url()
+
+
+def test_a_chart_of_text_says_why_it_is_not_drawn_where_no_copy_of_plotly_is_there(tmp_path, monkeypatch):
+    """A site made from a store lets a frame ask the web for nothing; ChartBook puts Plotly into the page, where it has it."""
+    from chartbook import sitefiles
+
+    page = tmp_path / "c.html"
+    page.write_text(sitefiles.plotly_html({"data": []}, "c"), encoding="utf-8", newline="\n")
+    (tmp_path / "plotly.min.js").write_text("window.Plotly = '</script>'", encoding="utf-8", newline="\n")
+    monkeypatch.setattr(sitefiles, "plotly_script", lambda: tmp_path / "plotly.min.js")
+    assert sitefiles.withheld_chart_page(page) is None
+    inside = sitefiles.with_plotly_inside(page.read_bytes())
+    assert inside.startswith(b"<meta charset=\"utf-8\">\n<script>window.Plotly = '<\\/script>'</script>\n") and inside.endswith(page.read_bytes())
+    assert sitefiles.with_plotly_inside(b"<p>anyone's page</p>") == b"<p>anyone's page</p>"
+    monkeypatch.setattr(sitefiles, "plotly_script", lambda: None)
+    assert "does not run" in sitefiles.withheld_chart_page(page)
