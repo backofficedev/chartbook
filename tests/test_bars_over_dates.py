@@ -136,3 +136,25 @@ def test_the_axis_names_nothing_shorter_than_the_period_of_a_bar(which, named):
     days = SERIES[which][:2]
     axis = _figure({"date": days, "a": [1.0, 2.0]})["layout"]["xaxis"]
     assert axis["ticklabelmode"] == "period" and axis["tickformatstops"][0] == {"dtickrange": [None, "M11"], "value": named}
+
+
+def test_so_many_bars_that_they_touch_have_no_seams(monkeypatch):
+    """Three hundred quarters had white stripes between some of them, on the page and in a PDF seen small."""
+    from matplotlib.colors import to_hex
+
+    figure = _figure({"date": [_month(date(1945, 1, 1), 3 * at) for at in range(316)], "a": [1.0] * 316})
+    assert (figure["layout"]["bargap"], figure["layout"]["bargroupgap"]) == (0, 0)
+    bar = _in_the_pdf(figure, monkeypatch)[0].patches[0]
+    assert bar.get_linewidth() > 0 and to_hex(bar.get_edgecolor()) == to_hex(bar.get_facecolor())
+
+
+@pytest.mark.parametrize("kind", ["line", "bar"])
+def test_the_line_at_zero_of_a_pdf_is_behind_the_data(monkeypatch, kind):
+    """It was drawn over them, as it is not on the page: a grey stroke through each line that crosses it."""
+    figure = _figure({"date": SERIES["months"], "a": [float(at % 5 - 2) for at in range(36)]}, type=kind, shade=[{"y": [-1, 1]}])
+    (axes,) = _in_the_pdf(figure, monkeypatch)
+    lines = axes.get_lines()
+    (zero,) = [one for one in lines if list(one.get_ydata()) == [0, 0]]
+    data = [one.get_zorder() for one in (axes.containers[0].patches if kind == "bar" else [one for one in lines if one is not zero])]
+    shaded = [one.get_zorder() for one in axes.patches if one.get_alpha()]
+    assert shaded and max(shaded) < zero.get_zorder() < min(data)

@@ -950,6 +950,7 @@ def _render_figure(
     left, right = (_axis_title(lines, unit_of, found, room=not (sides[1] or spec.log or named), pivoted=spec.pivot is not None) if lines else None for lines in sides)
     trace_legend = len(traces) > 1 or spec.lines[0].label is not None
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
+    gap = _gap(len(along if named else {middle_of(date.fromisoformat(at), period) if period else at for trace in traces if trace["type"] == "bar" for at in trace["x"]}), named) if bars else 0
     return {
         "data": [*traces, *dots],
         "layout": {
@@ -980,7 +981,7 @@ def _render_figure(
             # Of bars, the one under the pointer: a click on it is for its own address
             "hoverlabel": {"namelength": -1},
             "hovermode": "closest" if bars else "x unified", "showlegend": legend,
-            **({"barmode": "group", "bargap": _gap(len(along if named else {middle_of(date.fromisoformat(at), period) if period else at for trace in traces if trace["type"] == "bar" for at in trace["x"]}), named), "bargroupgap": 0.06} if bars else {}),
+            **({"barmode": "group", "bargap": gap, "bargroupgap": 0.06 if gap else 0} if bars else {}),
             "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom", **({"traceorder": "normal"} if dots else {})},
             "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if legend else 85) + 22 * (len(heading) - 1), "b": 45},
             "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
@@ -1699,7 +1700,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
         for number, trace in enumerate(traces):
             side, x = sides[trace.get("yaxis", "y")], _places(kind, named, trace.get("xperiod"))(trace["x"])
             if trace["type"] == "bar":
-                shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width * (1 - layout["bargroupgap"] if len(bars) > 1 else 1), color=trace["marker"]["color"], linewidth=0))
+                shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width * (1 - layout["bargroupgap"] if len(bars) > 1 else 1), color=trace["marker"]["color"], edgecolor=trace["marker"]["color"], linewidth=0 if layout["bargap"] else 0.3))  # bars that touch overlap a little, or a viewer shows the paper between them
                 continue
             y = [float("nan") if one is None else one for one in trace["y"]]
             shown += side.plot(
@@ -1732,7 +1733,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             # Bars that hang below stand on a line at zero, and the chart's foot has none
             over_zero = side is axes and low < 0 and (high > 0 or bool(bars))
             if over_zero:
-                side.axhline(0, color="#6b7280", linewidth=0.8)
+                side.axhline(0, color="#6b7280", linewidth=0.8, zorder=0.9)  # over the grid, and behind the data, as on the page
             for edge in ("top", "left", "right", *(("bottom",) if bars and axes.get_ylim()[0] < 0 else ())):
                 side.spines[edge].set_visible(False)
         axes.grid(axis="y", color=_RULE, linewidth=0.5)
