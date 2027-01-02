@@ -1026,9 +1026,10 @@ class SphinxWriter:
         if record is None:
             return None
         drawn = self.drawn_html(record, posixpath.dirname(from_page) or ".")
-        limits = limits_of(embed.query, _page_of(record)) if record.get("kind") == "Chart" else None
+        page = _page_of(record) if record.get("kind") == "Chart" else None
+        limits = limits_of(embed.query, page) if page is not None else None
         if drawn is not None and limits:  # the chart's own page reads them (textcharts._AXES_ASKED)
-            drawn = drawn.replace('.html"', f'.html{in_address(limits[0])}"', 1)
+            drawn = drawn.replace('.html"', f'.html{in_address(limits[0], page=page)}"', 1)
         return None if drawn is None else _one_html_line(drawn)
 
     def drawn_html(self, record: dict, from_dir: str, *, structured: bool = True) -> Optional[str]:

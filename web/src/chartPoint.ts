@@ -146,8 +146,9 @@ export function clipRects(
       }
     }
     if (s.yref === "y" && yEnds) {
-      const y0 = Number(s.y0);
-      const y1 = Number(s.y1);
+      const rawY = Array.isArray(s.meta?.raw_y) && s.meta.raw_y.length === 2 ? s.meta.raw_y : [s.y0, s.y1];
+      const y0 = Number(rawY[0]);
+      const y1 = Number(rawY[1]);
       const ylo = Number(yEnds[0]);
       const yhi = Number(yEnds[1]);
       if (![y0, y1, ylo, yhi].every(Number.isFinite)) continue;
@@ -165,6 +166,27 @@ export function clipRects(
     kept.push(s);
   }
   return kept;
+}
+
+/** Re-clipped or restored shaded shapes + showlegend for range buttons, "All", and theme/point replays (with or without `meta.whole`). */
+export function shadeRelayout(
+  fig: PlotFigure,
+  xEnds?: [string | number, string | number],
+): { shapes: any[]; showlegend?: boolean } | null {
+  const saved = fig.layout?.meta?.whole;
+  const wholeShapes = Array.isArray(saved?.shapes) ? saved.shapes : fig.layout?.shapes;
+  if (!Array.isArray(wholeShapes) || !wholeShapes.some((s: any) => s?.type === "rect")) return null;
+  const isLog = fig.layout?.yaxis?.type === "log";
+  const yRaw = Array.isArray(saved?.yaxis) ? saved.yaxis : fig.layout?.yaxis?.range;
+  const yLinear: [number, number] | undefined = Array.isArray(yRaw)
+    ? (isLog ? [10 ** Number(yRaw[0]), 10 ** Number(yRaw[1])] : [Number(yRaw[0]), Number(yRaw[1])])
+    : undefined;
+  const topShapes = wholeShapes.filter((s: any) => s?.type !== "rect");
+  const rects = xEnds ? clipRects(wholeShapes, xEnds, yLinear, fig.layout?.xaxis?.type) : wholeShapes.filter((s: any) => s?.type === "rect");
+  const traceLegend = Boolean(fig.layout?.meta?.trace_legend ?? fig.data.length > 1);
+  const wholeShowLegend = typeof saved?.showlegend === "boolean" ? saved.showlegend : fig.layout?.showlegend;
+  const showlegend = xEnds ? traceLegend || rects.some((s: any) => s.showlegend) : wholeShowLegend;
+  return { shapes: [...topShapes, ...rects], ...(typeof showlegend === "boolean" ? { showlegend } : {}) };
 }
 
 /** The figure with its axes where a claim that shows it has them (chartbook.shown); its points are all in it still. */

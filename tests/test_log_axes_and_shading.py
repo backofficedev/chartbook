@@ -296,7 +296,7 @@ shade = [{ data = "dataframe/missing_rec", start = "peak", end = "trough" }]
         rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
         assert len(rects) == 1 and rects[0]["x0"].startswith("2020-02-02T00:00:00") and rects[0]["x1"].startswith("2020-02-03T23:59:59")
 
-    def test_shown_limited_clips_shades_and_suppresses_ghost_legend(self):
+    def test_shown_limited_clips_shades_and_suppresses_ghost_legend(self, tmp_path: Path):
         df = pl.DataFrame({
             "date": [date(2020, m, 1) for m in range(1, 13)],
             "v": [float(m) for m in range(1, 13)],
@@ -324,3 +324,81 @@ shade = [{ data = "dataframe/missing_rec", start = "peak", end = "trough" }]
         rects2 = [s for s in lim2["layout"]["shapes"] if s.get("type") == "rect"]
         assert len(rects2) == 1 and rects2[0]["x0"] == "2020-03-01" and rects2[0]["x1"] == "2020-04-30"
         assert rects2[0]["showlegend"] is True and lim2["layout"]["showlegend"] is True
+
+        # Sphinx iframe in_address() clips rects and hides ghost legends too, using keys accepted by _AXES_ASKED
+        import json
+        import re
+        from urllib.parse import unquote
+
+        from chartbook.sitefiles import plotly_html
+
+        page = tmp_path / "yields.html"
+        page.write_text(plotly_html(fig, "chartbook-c") + textcharts._AXES_ASKED.replace("ELEMENT", "chartbook-c"), encoding="utf-8")
+        axes_out = shown.ranges(fig, {"x_range": "2020-07..2020-12"})
+        asked_out = json.loads(unquote(shown.in_address(axes_out, page=page)).partition("=")[2])
+        assert asked_out["showlegend"] is False
+        assert any(k.endswith(".visible") and asked_out[k] is False for k in asked_out if k.startswith("shapes["))
+        assert any(k.endswith(".showlegend") and asked_out[k] is False for k in asked_out if k.startswith("shapes["))
+        allowlist = re.compile(r"^(xaxis|yaxis2?)\.(range|nticks|tickvals|zeroline)$|^shapes\[[0-9]+\]\.(x0|x1|y0|y1|visible|showlegend)$|^showlegend$")
+        assert all(allowlist.fullmatch(k) for k in asked_out)
+
+        axes_in = shown.ranges(fig, {"x_range": "2020-03..2020-08"})
+        asked_in = json.loads(unquote(shown.in_address(axes_in, figure=fig)).partition("=")[2])
+        assert "showlegend" not in asked_in  # unchanged (still True)
+        assert any(k.endswith(".x0") and asked_in[k] == "2020-03-01" for k in asked_in)
+        assert all(allowlist.fullmatch(k) for k in asked_in)
+
+
+def test_horizontal_shade_expands_to_raw_y_when_shown_by_widens_y_range():
+    df = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 6, 1)], "y": [2.1, 2.8]})
+    fig = _mk(
+        "rate",
+        {"data": "dataframe/rates", "y": ["y"], "shade": [{"label": "Target", "y": [1.5, 2.5]}]},
+        df,
+        {"date_col": "date"},
+    )
+    raw_rect = next(s for s in fig["layout"]["shapes"] if s.get("type") == "rect")
+    assert raw_rect["meta"]["raw_y"] == [1.5, 2.5]
+    # Widening y_range restores the full 1.5..2.5 band instead of stopping at the auto-range clip
+    widened = shown.limited(fig, {"y_range": "0..4"})
+    w_rect = next(s for s in widened["layout"]["shapes"] if s.get("type") == "rect")
+    assert (w_rect["y0"], w_rect["y1"]) == (1.5, 2.5)
+
+
+def test_react_thumbnail_handles_horizontal_script_bar_and_dual_axis_on_log_figure():
+    from chartbook.writers import react as react_writer
+
+    # Horizontal script bar chart with log yaxis must not crash thumbnail()
+    hbar_fig = {
+        "data": [{"type": "bar", "orientation": "h", "x": [10, 20], "y": ["Alpha", "Beta"]}],
+        "layout": {"yaxis": {"type": "log"}},
+    }
+    thumb = react_writer.thumbnail(hbar_fig)
+    assert thumb is None or isinstance(thumb, list)
+
+    # Dual-axis script chart where y2 has <= 0 values on a log left axis must not crash thumbnail()
+    dual_fig = {
+        "data": [
+            {"type": "scatter", "x": [1, 2, 3], "y": [10, 100, 1000]},
+            {"type": "scatter", "yaxis": "y2", "x": [1, 2, 3], "y": [-5, 0, 5]},
+        ],
+        "layout": {"yaxis": {"type": "log", "range": [1, 3]}},
+    }
+    thumb2 = react_writer.thumbnail(dual_fig)
+    assert isinstance(thumb2, list) and len(thumb2) >= 1
+
+
+def test_expand_strips_shade_data_whitespace_and_vertical_log_empty_fallback():
+    raw = {
+        "charts": {
+            "c": {
+                "name": "C",
+                "data": "  dataframe/rates  ",
+                "y": ["v"],
+                "shade": [{"label": "R", "data": "  dataframe/rec  ", "start": "s", "end": "e"}],
+            }
+        }
+    }
+    textcharts.expand(raw)
+    assert raw["charts"]["c"]["depends_on"] == ["dataframe/rates", "dataframe/rec"]
+    assert shown._vertical("y_range", "0.5..", [], bars=False, log=True) == [0.5, 1.0]

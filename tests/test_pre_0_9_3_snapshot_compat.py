@@ -9,7 +9,7 @@ from pathlib import Path
 import polars as pl
 from click.testing import CliRunner
 
-from chartbook import audit, config, hashing, manifest as manifest_mod, reviews, textcharts
+from chartbook import audit, code, config, hashing, index, manifest as manifest_mod, reviews, snapshot, store, textcharts
 from chartbook.cli import main
 
 
@@ -55,11 +55,15 @@ caption = "Monthly."
         assert "caption" in hashing.method_in(spec)
 
         # Even if the pre-0.9.3 script chart sits under ./_output/charts/ with a different filename
+        # OR even at the exact path ./_output/charts/<name>.html!
         custom_entry = {"name": "Custom", "path": "./_output/charts/custom_curve.html", "data": "FRED H.15", "caption": "Monthly."}
+        exact_entry = {"name": "Exact", "path": "./_output/charts/curve.html", "data": "FRED H.15", "caption": "Monthly."}
         assert not textcharts.is_text(custom_entry, "curve2")
-        spec2 = hashing.asset_spec_dict("chart", custom_entry, tmp_path, name="curve2")
-        assert "drawn_from" not in spec2
-        assert "caption" in hashing.method_in(spec2)
+        assert not textcharts.is_text(exact_entry, "curve")
+        for nm, ent in (("curve2", custom_entry), ("curve", exact_entry)):
+            spec_n = hashing.asset_spec_dict("chart", ent, tmp_path, name=nm)
+            assert "drawn_from" not in spec_n
+            assert "caption" in hashing.method_in(spec_n)
 
     # Reading as a local working manifest still refuses `path` + `data`/`y`
     try:
@@ -68,6 +72,116 @@ caption = "Monthly."
         assert "path" in str(err)
     else:
         raise AssertionError("Expected local working manifest to refuse path + data/y")
+
+
+def test_pre_0_9_3_stored_snapshot_hash_parity_across_snapshot_index_code_and_reviews(tmp_path: Path):
+    """All hash callers agree on pre-0.9.3 script charts (even under ./_output/charts/<name>.html) and 0.9.3+ text charts."""
+    (tmp_path / "_output/charts").mkdir(parents=True)
+    for rel in ("_output/curve.html", "_output/charts/custom_curve.html", "_output/charts/same_name.html"):
+        (tmp_path / rel).write_text("<html><body>script chart</body></html>", encoding="utf-8")
+    (tmp_path / "_data").mkdir()
+    pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 1, 2)], "v": [1.0, 2.0]}).write_parquet(tmp_path / "_data/d.parquet")
+    (tmp_path / "chartbook.toml").write_text(
+        """
+[project]
+id = "acme/legacy"
+name = "Legacy"
+
+[dataframes.d]
+path = "./_data/d.parquet"
+date_col = "date"
+series.v = { name = "V", unit = "pct" }
+
+[charts.curve]
+name = "Yield curve"
+path = "./_output/curve.html"
+data = "FRED H.15"
+caption = "Monthly."
+
+[charts.custom]
+name = "Custom"
+path = "./_output/charts/custom_curve.html"
+data = "FRED H.15"
+caption = "Monthly."
+
+[charts.same_name]
+name = "Same name"
+path = "./_output/charts/same_name.html"
+data = "FRED H.15"
+caption = "Monthly."
+
+[charts.modern_text]
+name = "Modern text"
+data = "dataframe/d"
+y = ["v"]
+caption = "Modern."
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+
+    with config.reading_a_stored_version():
+        loaded = manifest_mod.load_manifest(tmp_path)
+        for script_name in ("curve", "custom", "same_name"):
+            assert not textcharts.is_text(loaded["charts"][script_name], script_name)
+        assert textcharts.is_text(loaded["charts"]["modern_text"], "modern_text")
+
+        built = index.build_index(loaded)
+        by_id = {r["id"]: r for r in built["records"] if isinstance(r, dict)}
+        for script_name in ("curve", "custom", "same_name"):
+            cid = f"acme/legacy:chart/{script_name}"
+            rec = by_id[cid]
+            expected_spec, _ = hashing.definition_hashes("chart", loaded["charts"][script_name], tmp_path, name=script_name)
+            expected_method = hashing.method_hash("chart", loaded["charts"][script_name], tmp_path, name=script_name)
+            assert rec["spec_hash"] == expected_spec
+            assert rec["method_hash"] == expected_method
+            assert "drawn_from" not in (reviews._definition_now(loaded, "acme/legacy", cid, tmp_path) or {})
+            made = {f"chart/{script_name}": {}}
+            code.give_the_hashes(loaded, {}, made, tmp_path)
+            assert made[f"chart/{script_name}"]["method_hash"] == expected_method
+
+        # Modern 0.9.3+ text chart still keeps drawn_from in stored snapshots
+        modern_def = reviews._definition_now(loaded, "acme/legacy", "acme/legacy:chart/modern_text", tmp_path)
+        assert modern_def is not None and modern_def.get("drawn_from") == "dataframe/d"
+
+    # End-to-end snapshot.hashes_to_review + snapshot._declared_definitions on a simulated pre-0.9.3 snapshot
+    local_store = store.FolderStore(tmp_path / "store")
+    doc_dir = tmp_path / "snap_docs"
+    doc_dir.mkdir()
+    (doc_dir / "chartbook.toml").write_text(
+        (tmp_path / "chartbook.toml").read_text(encoding="utf-8").split("[charts.modern_text]")[0],
+        encoding="utf-8",
+    )
+    doc_obj = local_store.put(doc_dir)
+    html_obj = local_store.put(tmp_path / "_output/curve.html")
+    taken = snapshot.Snapshot(
+        pipeline="acme/legacy",
+        commit="0" * 40,
+        subdirectory="",
+        made_at="2026-01-01T00:00:00Z",
+        documents={"content_hash": doc_obj.content_hash, "size_bytes": doc_obj.size_bytes},
+        assets={
+            "chart/curve": {"kind": "chart", "content_hash": html_obj.content_hash, "size_bytes": html_obj.size_bytes, "location": {"kind": "file", "path": "./_output/curve.html"}},
+            "chart/custom": {"kind": "chart", "content_hash": html_obj.content_hash, "size_bytes": html_obj.size_bytes, "location": {"kind": "file", "path": "./_output/charts/custom_curve.html"}},
+            "chart/same_name": {"kind": "chart", "content_hash": html_obj.content_hash, "size_bytes": html_obj.size_bytes, "location": {"kind": "file", "path": "./_output/charts/same_name.html"}},
+        },
+    )
+    recovered = snapshot.hashes_to_review(taken, local_store, ["chart/curve", "chart/custom", "chart/same_name"])
+    laid_dir = tmp_path / "laid"
+    laid_dir.mkdir()
+    declared = snapshot._declared_definitions(
+        taken,
+        local_store,
+        {f"chart/{n}": {} for n in ("curve", "custom", "same_name")},
+        snapshot.document_files(taken, local_store),
+        laid_dir,
+    )
+    with config.reading_a_stored_version():
+        for script_name in ("curve", "custom", "same_name"):
+            expected_method = hashing.method_hash("chart", loaded["charts"][script_name], tmp_path, name=script_name)
+            expected_spec, _ = hashing.definition_hashes("chart", loaded["charts"][script_name], tmp_path, name=script_name)
+            assert recovered[f"chart/{script_name}"]["method_hash"] == expected_method
+            assert declared[f"chart/{script_name}"][0] == expected_spec
 
 
 def test_chart_only_project_needs_no_script_trust_and_has_clean_run(tmp_path: Path, monkeypatch):
@@ -99,12 +213,17 @@ y = ["dgs10"]
         )
         _git_init(proj)
         _git_commit(proj)
+        # Even a broken .venv in a chart-only project must not produce script-env warnings or fail
+        broken_py = proj / ".venv/bin/python"
+        broken_py.parent.mkdir(parents=True)
+        broken_py.symlink_to("/nonexistent/python")
         # Note: folder is NOT trusted! Yet `chartbook run` should NOT ask for script trust or say build script wasn't run
         monkeypatch.chdir(proj)
         res = CliRunner().invoke(main, ["run"])
         assert res.exit_code == 0, res.output
         assert "not trusted" not in res.output.lower()
         assert "script was not run" not in res.output.lower()
+        assert ".venv" not in res.output
         assert (proj / "_output/charts/yields.html").is_file()
         assert (proj / "_output/charts/yields.pdf").is_file()
 
@@ -232,3 +351,110 @@ def test_chart_only_run_frozen_ignores_chartbook_links(tmp_path: Path, monkeypat
         fig = textcharts.figure_from_html((down / "_output/charts/yields.html").read_text(encoding="utf-8"))
         assert fig is not None
         assert textcharts.points(fig)["dgs10"].values["2026-01-01"] == 4.1
+
+
+def test_run_frozen_ignores_linked_shade_dataframe(tmp_path: Path, monkeypatch):
+    from tests.fixtures import kept_out_of_home
+
+    with kept_out_of_home(tmp_path / "home"):
+        up = tmp_path / "up"
+        up.mkdir()
+        (up / "_data").mkdir()
+        pl.DataFrame({"peak": [date(2026, 2, 1)], "trough": [date(2026, 4, 1)]}).write_parquet(up / "_data/rec.parquet")
+        (up / "chartbook.toml").write_text(
+            '[project]\nid = "acme/up"\nname = "Up"\n\n[dataframes.rec]\npath = "./_data/rec.parquet"\n',
+            encoding="utf-8",
+        )
+        _git_init(up)
+        _git_commit(up)
+        monkeypatch.chdir(up)
+        assert CliRunner().invoke(main, ["snapshot", "--as-is"]).exit_code == 0
+
+        down = tmp_path / "down"
+        down.mkdir()
+        (down / "_data").mkdir()
+        pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 12, 1)], "v": [1.0, 2.0]}).write_parquet(down / "_data/y.parquet")
+        (down / "chartbook.toml").write_text(
+            """
+[project]
+id = "acme/down"
+name = "Down"
+
+[dependencies]
+"acme/up" = {}
+
+[dataframes.y]
+path = "./_data/y.parquet"
+date_col = "date"
+series.v = { name = "V", unit = "pct" }
+
+[charts.c]
+name = "C"
+data = "dataframe/y"
+y = ["v"]
+shade = [{ label = "Rec", data = "acme/up:dataframe/rec", start = "peak", end = "trough" }]
+""".strip()
+            + "\n",
+            encoding="utf-8",
+        )
+        _git_init(down)
+        _git_commit(down)
+        monkeypatch.chdir(down)
+        assert CliRunner().invoke(main, ["run"]).exit_code == 0
+
+        # Mutate upstream shade dataframe and link to it
+        pl.DataFrame({"peak": [date(2026, 7, 1)], "trough": [date(2026, 9, 1)]}).write_parquet(up / "_data/rec.parquet")
+        (down / "chartbook.links.toml").write_text(f'[links]\n"acme/up" = "{up.as_posix()}"\n', encoding="utf-8")
+
+        res = CliRunner().invoke(main, ["run", "--frozen"])
+        assert res.exit_code == 0, res.output
+        fig = textcharts.figure_from_html((down / "_output/charts/c.html").read_text(encoding="utf-8"))
+        assert fig is not None
+        rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
+        assert len(rects) == 1 and rects[0]["x0"] == "2026-02-01" and rects[0]["x1"] == "2026-04-01"
+
+
+def test_draw_attaches_prior_drawn_charts_on_unexpected_write_failure(tmp_path: Path, monkeypatch):
+    (tmp_path / "_data").mkdir()
+    pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 1, 2)], "v": [1.0, 2.0]}).write_parquet(tmp_path / "_data/y.parquet")
+    (tmp_path / "chartbook.toml").write_text(
+        """
+[project]
+id = "acme/p"
+name = "P"
+
+[dataframes.y]
+path = "./_data/y.parquet"
+date_col = "date"
+series.v = { name = "V", unit = "pct" }
+
+[charts.a_first]
+name = "First"
+data = "dataframe/y"
+y = ["v"]
+
+[charts.b_second]
+name = "Second"
+data = "dataframe/y"
+y = ["v"]
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    orig_pdf = textcharts.pdf_of
+    calls = {"n": 0}
+
+    def boom_on_second(fig):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("synthetic render error")
+        return orig_pdf(fig)
+
+    monkeypatch.setattr(textcharts, "pdf_of", boom_on_second)
+    try:
+        textcharts.draw(tmp_path)
+    except textcharts.TextChartError as err:
+        assert "b_second" in str(err)
+        assert [d.name for d in err.drawn] == ["a_first"]
+    else:
+        raise AssertionError("Expected TextChartError on second chart failure")

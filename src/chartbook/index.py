@@ -1249,13 +1249,13 @@ def _asset_records(
         from chartbook import code
 
         try:
-            spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir)
+            spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir, name=name)
             # A version laid out from the store has the hash that was recorded of it, by the ChartBook of its day
             other = {spec_hash: typed, typed: spec_hash}.get(record.setdefault("spec_hash", spec_hash))
             if other and spec_hash != typed:
                 record[reviewed.OTHER_HASH] = other
             if kind not in code.TEXTS:
-                record.setdefault("method_hash", hashing.method_hash(kind, entry, base_dir))
+                record.setdefault("method_hash", hashing.method_hash(kind, entry, base_dir, name=name))
         except OSError:
             pass
 

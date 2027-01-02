@@ -75,8 +75,8 @@ class TestPivotBasicAndTypes:
         pts = textcharts.points(fig)
         assert pts["aapl"].values["2026-01-02"] == 1.2
         assert pts["msft"].values["2026-01-03"] == 1.1
-        # Reject leading zeros, plus sign, underscores, and negative values on UInt32
-        for bad in ("014593", "+14593", "14_593", "abc"):
+        # Reject leading zeros, plus sign, underscores, "-0", and negative values on UInt32
+        for bad in ("014593", "+14593", "14_593", "-0", "abc"):
             with pytest.raises(textcharts.TextChartError, match="not a plain integer"):
                 _mk("rets", {"data": "dataframe/crsp", "pivot": {"on": "permno", "values": "ret"}, "y": {"a": {"column": bad}}}, df, {"date_col": "date"})
         with pytest.raises(textcharts.TextChartError, match="outside the range"):

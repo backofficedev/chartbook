@@ -1476,7 +1476,9 @@ def _definition_now(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str
     from chartbook import hashing
 
     declared = _declared(manifest, pipeline_id, asset_id)
-    return hashing.definition_now(declared[0], declared[1], base) if declared is not None else None
+    if declared is None:
+        return None
+    return hashing.definition_now(declared[0], declared[1], base, name=parse_asset_ref(asset_id).name)
 
 
 def adopted_reviews(

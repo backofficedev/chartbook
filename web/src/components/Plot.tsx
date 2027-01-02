@@ -1,6 +1,6 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, clipRects, findPoint, hasPoints, inRows, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
+import { addressOf, findPoint, hasPoints, inRows, shadeRelayout, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
@@ -80,26 +80,32 @@ function viewOf(node: HTMLElement): Record<string, unknown> {
   return Object.fromEntries(held.map(([name, axis]) => [`${name}.range`, [...axis.range]]));
 }
 
-/** Restored or re-clipped shaded shapes + legend state for a range button or replay after "All". */
+/** The full x-axis range of a chart, without running theme/shape relayout work. */
+function wholeXEnds(fig: Figure): unknown[] | undefined {
+  return withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
+}
+
+/** Restored or re-clipped shaded shapes + legend/margin state for a range button or replay after "All". */
 function shapesFor(fig: Figure, compact: boolean, xEnds?: [string | number, string | number]): Record<string, unknown> {
-  const saved = fig.layout?.meta?.whole;
-  if (!Array.isArray(saved?.shapes) || !saved.shapes.length) return {};
-  const isLog = fig.layout?.yaxis?.type === "log";
-  const yRaw = Array.isArray(saved.yaxis) ? saved.yaxis : fig.layout?.yaxis?.range;
-  const yLinear: [number, number] | undefined = Array.isArray(yRaw)
-    ? (isLog ? [10 ** Number(yRaw[0]), 10 ** Number(yRaw[1])] : [Number(yRaw[0]), Number(yRaw[1])])
-    : undefined;
-  const topShapes = saved.shapes.filter((s: any) => s?.type !== "rect");
-  const rects = xEnds ? clipRects(saved.shapes, xEnds, yLinear, fig.layout?.xaxis?.type) : saved.shapes.filter((s: any) => s?.type === "rect");
-  const themedShapes = themed({ ...fig, layout: { ...fig.layout, shapes: [...topShapes, ...rects] } }, compact).layout.shapes;
-  const traceLegend = Boolean(fig.layout?.meta?.trace_legend ?? fig.data.length > 1);
-  const showlegend = xEnds ? traceLegend || rects.some((s: any) => s.showlegend) : (typeof saved.showlegend === "boolean" ? saved.showlegend : fig.layout?.showlegend);
-  return { shapes: themedShapes, ...(typeof showlegend === "boolean" ? { showlegend } : {}) };
+  const patch = shadeRelayout(fig, xEnds);
+  if (!patch) return {};
+  const out = themed(
+    { ...fig, layout: { ...fig.layout, shapes: patch.shapes, ...(typeof patch.showlegend === "boolean" ? { showlegend: patch.showlegend } : {}) } },
+    compact,
+  );
+  const shapes = hasPoints(fig)
+    ? (out.layout.shapes ?? []).map((s: any) => (s?.type === "rect" && s.showlegend && s.name ? { ...s, name: inRows(String(s.name), letters()).join("<br>") } : s))
+    : out.layout.shapes;
+  return {
+    shapes,
+    ...(typeof patch.showlegend === "boolean" ? { showlegend: patch.showlegend } : {}),
+    ...(out.layout.margin?.t != null ? { "margin.t": out.layout.margin.t } : {}),
+  };
 }
 
 /** What a chart is told to show the whole of itself. */
 function whole(fig: Figure, compact = false): Record<string, unknown> {
-  const ends = withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
+  const ends = wholeXEnds(fig);
   return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...shapesFor(fig, compact), ...fitted(fig) };
 }
 
@@ -191,7 +197,14 @@ export function Plot({
       if (!live) return;
       const plain = themed(fig, compact);
       // On a phone a long name goes on in a second row: what it ends with is what tells it from the next
-      if (hasPoints(fig)) plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters()).join("<br>") }));
+      if (hasPoints(fig)) {
+        plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters()).join("<br>") }));
+        if (Array.isArray(plain.layout.shapes)) {
+          plain.layout.shapes = plain.layout.shapes.map((s: any) =>
+            s?.type === "rect" && s.showlegend && s.name ? { ...s, name: inRows(String(s.name), letters()).join("<br>") } : s,
+          );
+        }
+      }
       // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
       if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - taller(fig), 120) };
       // Down to the left: as Plotly slants them, the last one leaves a band free at the right of the chart
@@ -207,9 +220,13 @@ export function Plot({
       // With the lines, ticks, and restored shading that go with the whole of a chart, where a claim shows a part of it and that was left
       const atWholeY = Array.isArray(all["yaxis.range"]) && String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]);
       const viewX = seen.current.view["xaxis.range"] as [string | number, string | number] | undefined;
+      const wholeX = wholeXEnds(fig);
+      const isWholeX = !viewX || (wholeX && String(viewX) === String(wholeX));
       const before = atWholeY
-        ? { ...seen.current.view, ...shapesFor(fig, compact, viewX), ...all }
-        : seen.current.view;
+        ? { ...seen.current.view, ...shapesFor(fig, compact, isWholeX ? undefined : viewX), ...all }
+        : viewX
+          ? { ...seen.current.view, ...shapesFor(fig, compact, isWholeX ? undefined : viewX) }
+          : seen.current.view;
       if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
       if (!live) return;
       // A link to a point of a line that was hidden, or outside what is shown, has it seen
@@ -236,14 +253,15 @@ export function Plot({
       (node as any).removeAllListeners?.("plotly_doubleclick");
       if (hasPoints(fig) && Array.isArray(fig.layout.yaxis?.range)) (node as any).on?.("plotly_doubleclick", () => setTimeout(() => {
         if (!live) return;
-        const backShapes = fig.layout.shapes ? { shapes: themed(fig, compact).layout.shapes, showlegend: fig.layout.showlegend } : {};
+        const back = fig.layout.shapes ? themed(fig, compact) : null;
+        const backShapes = back ? { shapes: back.layout.shapes, showlegend: fig.layout.showlegend, ...(back.layout.margin?.t != null ? { "margin.t": back.layout.margin.t } : {}) } : {};
         Plotly.relayout(node, { ...backShapes, ...upright("yaxis", fig.layout.yaxis.range, fig.layout.yaxis.tickvals) });
         setRange(axes?.xaxis ? "" : "All");
       }));
       // Zoomed by hand, no button says what is seen
       (node as any).removeAllListeners?.("plotly_relayout");
       (node as any).on?.("plotly_relayout", (change: any) => {
-        const ends = whole(fig)["xaxis.range"] as unknown[] | undefined;
+        const ends = wholeXEnds(fig);
         seen.current = { of: fig, view: viewOf(node) };
         const along = seen.current.view["xaxis.range"];
         if (change?.["xaxis.autorange"] === true || (ends && along && String(along) === String(ends))) setRange("All");
@@ -271,7 +289,7 @@ export function Plot({
     if (!years) return window.Plotly.relayout(el.current, whole(fig, compact));
     const end = lastX(fig) ?? new Date();
     const start = new Date(end);
-    start.setFullYear(end.getFullYear() - years);
+    start.setUTCFullYear(end.getUTCFullYear() - years);
     const xEnds: [string, string] = [start.toISOString(), end.toISOString()];
     window.Plotly.relayout(el.current, { "xaxis.range": xEnds, ...shapesFor(fig, compact, xEnds), ...fitted(fig) });
   }

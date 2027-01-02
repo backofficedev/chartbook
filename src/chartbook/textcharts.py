@@ -154,7 +154,7 @@ def is_text(entry: object, name: Optional[str] = None) -> bool:
     """Whether a chart's entry is one that ChartBook draws: it says what to draw (``y``, ``y2``) or of which dataframe (``data``).
 
     When reading a stored snapshot from an earlier ChartBook (:func:`~chartbook.config.stored_version_build`),
-    a chart that declares a ``path`` of its own (outside ``_output/charts``) is left as a script chart so
+    a chart that declares a ``path`` of its own in ``chartbook.toml`` is left as a script chart so
     historical manifests with author-defined ``data`` or ``y`` fields still render.
     """
     if not isinstance(entry, Mapping):
@@ -163,12 +163,8 @@ def is_text(entry: object, name: Optional[str] = None) -> bool:
         return False
     from chartbook.config import stored_version_build
 
-    if stored_version_build() and isinstance(entry.get("path"), str):
-        if name is not None:
-            if entry["path"] != paths_of(name)[0]:
-                return False
-        elif not entry["path"].startswith(f"{DRAWN_IN}/"):
-            return False
+    if stored_version_build() and isinstance(entry.get("path"), str) and not entry.get("_text_chart"):
+        return False
     return True
 
 
@@ -219,19 +215,20 @@ def expand(raw_manifest: dict) -> None:
     for name, entry in charts.items():
         if not isinstance(name, str) or not is_text(entry, name):
             continue
+        entry["_text_chart"] = True
         html, pdf = paths_of(name)
         entry.setdefault("path", html)
         entry.setdefault("preview_path", pdf)
         deps: list[str] = []
         data = entry.get("data")
-        if isinstance(data, str) and data.strip():
+        if isinstance(data, str) and (data := data.strip()):
             deps.append(data)
         shade = entry.get("shade")
         if isinstance(shade, list):
             for item in shade:
                 if isinstance(item, Mapping):
                     sdata = item.get("data")
-                    if isinstance(sdata, str) and sdata.strip() and sdata not in deps:
+                    if isinstance(sdata, str) and (sdata := sdata.strip()) and sdata not in deps:
                         deps.append(sdata)
         declared = entry.get("depends_on", [])
         if isinstance(declared, list):
@@ -672,7 +669,7 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
         limits = _INT_LIMITS.get(str(on_dtype))
         typed_wanted = []
         for one in wanted:
-            if not re.fullmatch(r"-?(?:0|[1-9]\d*)", one):
+            if not re.fullmatch(r"0|-?[1-9]\d*", one):
                 raise TextChartError(f"`pivot.on`: {on_col!r} of {spec.data} is {on_dtype}, and {one!r} is not a plain integer.")
             parsed = int(one)
             if limits is not None and not (limits[0] <= parsed <= limits[1]):
@@ -917,7 +914,7 @@ def _x_clip_bounds(traces: list[dict], kind: str, timed: bool, period: Optional[
         if bars:
             half = (min(b - a for a, b in zip(as_dt, as_dt[1:])) / 2) if len(as_dt) > 1 else timedelta(hours=12)
             low, high = as_dt[0] - half, as_dt[-1] + half
-            return (low, high) if timed else (low, high)
+            return low, high
         return (as_dt[0], as_dt[-1]) if timed else (as_dt[0].date(), as_dt[-1].date())
     low_n, high_n = float(xs[0]), float(xs[-1])
     if bars:
@@ -1010,19 +1007,19 @@ def _shaded_bands(
         color, opacity = _SHADE_STYLES[group_idx % len(_SHADE_STYLES)]
         label = band.label or ""
         if band.y:
-            clipped_y: list[tuple[float, float]] = []
+            clipped_y: list[tuple[float, float, float, float]] = []
             for lo, hi in band.y:
                 if lo < y_high and hi > y_low:
                     clo, chi = max(lo, y_low), min(hi, y_high)
                     if clo < chi:
-                        clipped_y.append((clo, chi))
-            for idx, (lo, hi) in enumerate(clipped_y):
+                        clipped_y.append((clo, chi, lo, hi))
+            for idx, (lo, hi, raw_lo, raw_hi) in enumerate(clipped_y):
                 rects.append({
                     "name": label, "type": "rect", "xref": "paper", "x0": 0, "x1": 1,
                     "yref": "y", "y0": units._without_noise(lo), "y1": units._without_noise(hi),
                     "layer": "below", "line": {"width": 0}, "fillcolor": color, "opacity": opacity,
                     "showlegend": bool(label) and idx == 0, "legendgroup": f"shade-{group_idx}",
-                    "meta": {"shade": group_idx, "source": "inline"},
+                    "meta": {"shade": group_idx, "source": "inline", "raw_y": [units._without_noise(raw_lo), units._without_noise(raw_hi)]},
                 })
             continue
 
@@ -1662,7 +1659,12 @@ _AXES_ASKED = """<script>(function () {
   var asked = /^#axes=(.+)$/.exec(window.location.hash), axes, to = {}, tries = 0;
   if (!asked) { return; }
   try { axes = JSON.parse(decodeURIComponent(asked[1])); } catch (error) { return; }
-  Object.keys(axes || {}).forEach(function (key) { if (/^(xaxis|yaxis2?)[.](range|nticks|tickvals|zeroline)$|^shapes[[]0][.](y0|y1|visible)$/.test(key)) { to[key] = axes[key]; } });
+  Object.keys(axes || {}).forEach(function (key) {
+    var val = axes[key];
+    if (/^(xaxis|yaxis2?)[.](range|nticks|tickvals|zeroline)$|^shapes[[][0-9]+][.](x0|x1|y0|y1|visible|showlegend)$|^showlegend$/.test(key) && val !== null && (typeof val !== 'object' || Array.isArray(val))) {
+      to[key] = val;
+    }
+  });
   var waiting = setInterval(function () {
     var chart = document.getElementById('ELEMENT');
     if (window.Plotly && chart && chart._fullLayout) { clearInterval(waiting); window.Plotly.relayout(chart, to); }

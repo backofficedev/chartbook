@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, clipRects, findPoint, inRows, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
+import { addressOf, clipRects, findPoint, inRows, shadeRelayout, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -153,4 +153,48 @@ test("clipRects handles space-separated timestamps, midnight dates, and invalid 
   // Non-finite numeric bounds are skipped without crashing
   const nanRect = { name: "BadY", type: "rect", xref: "paper", x0: 0, x1: 1, yref: "y", y0: "nope", y1: 5, showlegend: true, legendgroup: "shade-0" };
   assert.deepEqual(clipRects([nanRect], undefined, [0, 10], "linear"), []);
+});
+
+test("shadeRelayout clips and restores shading on normal chart pages (without meta.whole) and updates margin.t via themeFigure", () => {
+  const palette = { ink: "#000", ink2: "#333", ink3: "#666", line: "#ddd", lineStrong: "#aaa", surface: "#fff", series: Array(8).fill("#123456"), shades: ["#94a3b8", "#d4a373"] as [string, string] };
+  const top = { name: "top", type: "line", y0: 5, y1: 5, visible: true };
+  const rec = { name: "Recession", type: "rect", xref: "x", x0: "2020-02-01", x1: "2020-04-30", yref: "paper", y0: 0, y1: 1, showlegend: true, legendgroup: "shade-0", meta: { shade: 0 } };
+  const normalChart = {
+    data: [{ type: "scatter", name: "Rate", x: ["2020-01-01", "2022-01-01"], y: [1, 4], meta: { series: "rate" } }],
+    layout: {
+      meta: { chartbook: "text", trace_legend: false },
+      showlegend: true,
+      annotations: [{ name: "unit of yaxis", text: "Percent" }],
+      xaxis: { type: "date" },
+      yaxis: { range: [0, 5] },
+      shapes: [top, rec],
+    },
+  } as any;
+
+  // Clicking 1Y on a normal chart page (no meta.whole) drops Recession and hides legend -> margin.t becomes 28
+  const oneYear = shadeRelayout(normalChart, ["2021-01-01", "2022-01-01"])!;
+  assert.equal(oneYear.shapes.length, 1);
+  assert.equal(oneYear.showlegend, false);
+  const themed1Y = themeFigure({ ...normalChart, layout: { ...normalChart.layout, ...oneYear } }, false, palette);
+  assert.equal(themed1Y.layout.margin.t, 28);
+
+  // Clicking "All" restores Recession and showlegend -> margin.t returns to 8
+  const backAll = shadeRelayout(normalChart)!;
+  assert.equal(backAll.shapes.length, 2);
+  assert.equal(backAll.showlegend, true);
+  const themedAll = themeFigure({ ...normalChart, layout: { ...normalChart.layout, ...backAll } }, false, palette);
+  assert.equal(themedAll.layout.margin.t, 8);
+});
+
+test("clipRects and withAxes expand pre-clipped horizontal y bands via meta.raw_y when y_range widens", () => {
+  const top = { name: "top", type: "line", y0: 3, y1: 3, visible: true };
+  const band = { name: "Target", type: "rect", xref: "paper", x0: 0, x1: 1, yref: "y", y0: 2.1, y1: 2.5, showlegend: true, legendgroup: "shade-0", meta: { shade: 0, raw_y: [1.5, 2.5] } };
+  const chart = {
+    data: [{ type: "scatter", name: "Rate", x: ["2020-01-01", "2020-06-01"], y: [2.1, 2.8], meta: { series: "rate" } }],
+    layout: { meta: { chartbook: "text", trace_legend: false }, showlegend: true, xaxis: { type: "date" }, yaxis: { range: [2, 3] }, shapes: [top, band] },
+  } as any;
+
+  const widened = withAxes(chart, { yaxis: [0, 4] });
+  const rect = widened.layout.shapes.find((s: any) => s.type === "rect");
+  assert.deepEqual([rect.y0, rect.y1], [1.5, 2.5]);
 });

@@ -297,9 +297,9 @@ def test_a_log_chart_with_interval_shading_and_pivot_renders_and_clips_on_zoom(t
         folder = tmp_path / "vis"
         (folder / "_data").mkdir(parents=True)
         pl.DataFrame({
-            "date": [date(2020, m, 1) for m in range(1, 13) for _ in range(2)],
-            "country": ["Italy", "Spain"] * 12,
-            "spread": [float(10 * m) if i == 0 else float(20 * m) for m in range(1, 13) for i in range(2)],
+            "date": [date(y, m, 1) for y in (2020, 2021) for m in range(1, 13) for _ in range(2)],
+            "country": ["Italy", "Spain"] * 24,
+            "spread": [float(10 * m) if i == 0 else float(20 * m) for _ in (2020, 2021) for m in range(1, 13) for i in range(2)],
         }).write_parquet(folder / "_data/cds.parquet")
         _text(
             folder / "chartbook.toml",
@@ -350,6 +350,12 @@ shown_by = [{ asset = "chart/cds_log", x_range = ["2020-07", "2020-12"] }]
         }""")
         assert full["ytype"] == "log"
         assert ["Recession", True] in full["rects"] and ["High zone", True] in full["rects"]
+
+        # Clicking 1Y on the normal chart page (no shown_by) clips out the 2020 Recession; clicking All restores it
+        page.get_by_role("button", name="1Y", exact=True).click()
+        page.wait_for_function("!(document.querySelector('.js-plotly-plot').layout.shapes || []).some((s) => s.type === 'rect' && s.name === 'Recession')", timeout=10_000)
+        page.get_by_role("button", name="All", exact=True).click()
+        page.wait_for_function("(document.querySelector('.js-plotly-plot').layout.shapes || []).some((s) => s.type === 'rect' && s.name === 'Recession' && s.showlegend === true)", timeout=10_000)
 
         # Claim page zoomed to H2 2020: Recession rect is clipped out (no ghost legend!), High zone remains
         _open(page, site, "/p/acme--vis/claim/late_year")

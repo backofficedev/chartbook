@@ -9734,6 +9734,8 @@ def hashes_to_review(taken: Snapshot, store: Store, names: Iterable[str]) -> dic
     """
     import tempfile
 
+    from chartbook.config import reading_a_stored_version
+
     def lacks(name: str, record: Optional[dict]) -> bool:
         return isinstance(record, dict) and bool(record.get("content_hash")) and not record.get("method_hash") and parse_asset_ref(name).kind not in code_of_assets.TEXTS
 
@@ -9749,7 +9751,8 @@ def hashes_to_review(taken: Snapshot, store: Store, names: Iterable[str]) -> dic
             or ((write_up := hashing.write_up_file(ref.kind, entry)) is not None and not (Path(folder) / write_up).is_file())
         }
         made: dict[str, dict] = {name: {} for name in entries if name not in unknown}
-        code_of_assets.give_the_hashes(manifest, {}, made, folder)
+        with reading_a_stored_version():
+            code_of_assets.give_the_hashes(manifest, {}, made, folder)
     for name, record in asked.items():
         kept_as = (record.get("location") or {}).get("kind")
         if name in unknown:

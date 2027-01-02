@@ -295,7 +295,7 @@ def _vertical(key: str, said: str, values: list, bars: bool, *, log: bool = Fals
         raise ShownError(f"{key}={said} goes to zero or below, which a log axis never reaches. Begin it above zero.")
     from chartbook.textcharts import even_axes, log_ends
 
-    fitted = [0.0, 1.0] if not values else log_ends(values) if log else even_axes([(values, bars)])[0]
+    fitted = ([0.1, 1.0] if log else [0.0, 1.0]) if not values else log_ends(values) if log else even_axes([(values, bars)])[0]
     low, high = fitted[0] if begins is None else begins, fitted[1] if ends is None else ends
     if low >= high:  # the limit is the highest or the lowest value there is
         raise ShownError(f"{key}={said} leaves the axis no height: the values it shows go from {min(values)} to {max(values)}. Say both ends.")
@@ -325,15 +325,15 @@ def _around_the_bars(places: list, drawn: list, traces: list, low, high, half) -
     return min([start, *lines]), max([stop, *lines])
 
 
-def _clip_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Optional[list[float]], kind: Optional[str]) -> list[dict]:
-    """Clip shaded ``rect`` shapes to zoomed axis bounds and put ``showlegend`` on the first surviving rect per group."""
-    rects = [dict(one) for one in shapes if one.get("type") == "rect"]
-    if not rects:
-        return []
-    had_legend: set[str] = {str(one.get("legendgroup") or one.get("name") or "") for one in rects if one.get("showlegend")}
-    kept: list[dict] = []
+def _clip_indexed_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Optional[list[float]], kind: Optional[str]) -> dict[int, dict]:
+    """Clip shaded ``rect`` shapes to zoomed axis bounds, keyed by original index in *shapes*."""
+    rect_entries = [(idx, dict(one)) for idx, one in enumerate(shapes) if one.get("type") == "rect"]
+    if not rect_entries:
+        return {}
+    had_legend: set[str] = {str(one.get("legendgroup") or one.get("name") or "") for _, one in rect_entries if one.get("showlegend")}
+    kept: dict[int, dict] = {}
     seen_legend: set[str] = set()
-    for rect in rects:
+    for idx, rect in rect_entries:
         if rect.get("xref") == "x" and x_ends is not None:
             if kind == "date":
                 x0, x1 = _moment(str(rect["x0"]), last=False), _moment(str(rect["x1"]), last=False)
@@ -356,7 +356,12 @@ def _clip_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Optional[lis
                     continue
                 rect["x0"], rect["x1"] = c0, c1
         if rect.get("yref") == "y" and y_ends is not None:
-            y0, y1 = float(rect["y0"]), float(rect["y1"])
+            meta = rect.get("meta") if isinstance(rect.get("meta"), Mapping) else None
+            raw_y = meta.get("raw_y") if meta else None
+            if isinstance(raw_y, (list, tuple)) and len(raw_y) == 2:
+                y0, y1 = float(raw_y[0]), float(raw_y[1])
+            else:
+                y0, y1 = float(rect["y0"]), float(rect["y1"])
             ylo, yhi = float(y_ends[0]), float(y_ends[1])
             if y0 >= yhi or y1 <= ylo:
                 continue
@@ -369,8 +374,13 @@ def _clip_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Optional[lis
         rect["showlegend"] = show
         if show:
             seen_legend.add(group)
-        kept.append(rect)
+        kept[idx] = rect
     return kept
+
+
+def _clip_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Optional[list[float]], kind: Optional[str]) -> list[dict]:
+    """Clip shaded ``rect`` shapes to zoomed axis bounds and put ``showlegend`` on the first surviving rect per group."""
+    return list(_clip_indexed_rects(shapes, x_ends, y_ends, kind).values())
 
 
 def limited(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict:
@@ -414,7 +424,7 @@ def said_of(query: Mapping[str, str]) -> str:
         return ""
 
 
-def in_address(axes: Mapping[str, list]) -> str:
+def in_address(axes: Mapping[str, list], *, figure: Optional[Mapping[str, Any]] = None, page: Optional[Path] = None) -> str:
     """The axes as the chart's own page reads them from its address (``textcharts._AXES_ASKED``), with the ticks and the lines that go with them."""
     from chartbook import textcharts
 
@@ -428,6 +438,39 @@ def in_address(axes: Mapping[str, list]) -> str:
         if axis == "yaxis":
             (top,) = textcharts.line_at_the_top(ends, log=log)
             asked.update({f"shapes[0].{key}": top[key] for key in ("y0", "y1", "visible")})
+    if figure is None and page is not None and page.suffix.lower() in (".html", ".htm"):
+        try:
+            figure = textcharts.figure_from_html(page.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            figure = None
+    if isinstance(figure, Mapping):
+        layout = figure.get("layout") if isinstance(figure.get("layout"), Mapping) else {}
+        orig_shapes = list(layout.get("shapes") or [])
+        if any(isinstance(one, Mapping) and one.get("type") == "rect" for one in orig_shapes):
+            y_linear = axes.get("yaxis") or (textcharts.ends_of(layout["yaxis"]) if "yaxis" in layout and "range" in layout["yaxis"] else None)
+            surviving = _clip_indexed_rects(orig_shapes, axes.get("xaxis"), y_linear, (layout.get("xaxis") or {}).get("type"))
+            for idx, orig in enumerate(orig_shapes):
+                if not isinstance(orig, Mapping) or orig.get("type") != "rect":
+                    continue
+                if idx not in surviving:
+                    asked[f"shapes[{idx}].visible"] = False
+                    if orig.get("showlegend"):
+                        asked[f"shapes[{idx}].showlegend"] = False
+                else:
+                    clipped = surviving[idx]
+                    if orig.get("visible") is False:
+                        asked[f"shapes[{idx}].visible"] = True
+                    for bound in ("x0", "x1", "y0", "y1"):
+                        if bound in clipped and clipped[bound] != orig.get(bound):
+                            asked[f"shapes[{idx}].{bound}"] = clipped[bound]
+                    if bool(clipped.get("showlegend")) != bool(orig.get("showlegend")):
+                        asked[f"shapes[{idx}].showlegend"] = bool(clipped.get("showlegend"))
+            traces = figure.get("data") or []
+            meta = layout.get("meta") if isinstance(layout.get("meta"), Mapping) else {}
+            trace_legend = bool(meta.get("trace_legend", len(traces) > 1))
+            showlegend = trace_legend or any(one.get("showlegend") for one in surviving.values())
+            if showlegend != bool(layout.get("showlegend")):
+                asked["showlegend"] = showlegend
     return f"#axes={quote(jsonfile.dumps(asked), safe='')}"
 
 
