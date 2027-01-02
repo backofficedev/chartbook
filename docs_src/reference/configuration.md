@@ -421,7 +421,7 @@ y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
 y2.policy_rate = "effr"                 # on the right; the legend says so
 ```
 
-`y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. Nothing is converted unseen: two scales of one thing, such as `USD:M` over `USD:B`, are refused, and the message has the formula to write. `decimal` is a share (0.05 is 5 percent) and `ratio` is a plain ratio, such as a price over earnings, so each has an axis of its own. A date on which one of the series has no value has none for the formula.
+`y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. Nothing is converted unseen. What is certainly wrong is refused: two terms of one thing in two scales, such as a return in `decimal` less `rf / 12` in `pct`, and a result that does not come out in the `unit` you wrote, such as `USD:M` over `USD:B` as a `ratio`. The message has the formula to write where ChartBook could work out that it is the same quantity. Where a number may either turn a scale or weigh (`1000`, `0.4`), or the units make another (a price times a number of shares), your `unit` stands as you wrote it. `decimal` is a share (0.05 is 5 percent) and `ratio` is a plain ratio, such as a price over earnings, so each has an axis of its own. A column whose name has a space or a sign in it goes by a short name in a formula, which you give it on the dataframe: `series.assets = { column = "Total assets" }`. A date on which one of the series has no value has none for the formula.
 
 **Bars** stand over dates, or over names in the order of the rows. Over dates that are one a month, a quarter or a year, each bar stands over its whole month, quarter or year, whichever day of it the data has, and whatever other rows the table has:
 
@@ -447,7 +447,7 @@ pivot = { on = "country", values = "spread" }
 y = ["Italy", "Spain"]
 ```
 
-Only the requested entities are read from the table, and duplicate `(x, on)` pairs are refused (never aggregated silently). Entity names with spaces or punctuation take a short key: `y.us = { column = "United States" }`. A formula names an entity as it is in the table, or by the short key of its line, so a name with a space needs a line of its own: with `y.it = "Italy"`, the difference is `y.gap = "us - it"`. Where `values` holds mixed units across entities, leave the unit off the dataframe column and declare `unit` on each line (`y.cpi = { column = "CPI", unit = "index" }`). A formula of those entities knows it.
+Only the requested entities are read from the table, and duplicate `(x, on)` pairs are refused (never aggregated silently). Entity names with spaces or punctuation take a short key: `y.us = { column = "United States" }`. A formula names an entity as it is in the table, or by the short key of its line, so a name with a space or a sign in it needs a line of its own: with `y.it = "Italy"`, the difference is `y.gap = "us - it"`. Those lines are drawn too. For the gap alone, give the entities short names in the script that writes the table. Where `values` holds mixed units across entities, leave the unit off the dataframe column and declare `unit` on each line (`y.cpi = { column = "CPI", unit = "index" }`). A formula of those entities knows it.
 
 (config-text-charts-shade)=
 **Shaded bands** highlight explicit vertical (`x`) or horizontal (`y`) intervals, or intervals read from a `(start, end)` dataframe such as NBER recessions:
@@ -458,6 +458,8 @@ shade = [
   { label = "Target band",   y = [1.5, 2.5] },
 ]
 ```
+
+One entry takes as many intervals as there are, and `""` is an open end: `x = [["2001-03", "2001-11"], ["2007-12", "2009-06"], ["2020-02", ""]]`.
 
 Or backed by an interval dataframe (automatically added to `depends_on` and `Sources:`; a `null` end shades through the end of the chart):
 

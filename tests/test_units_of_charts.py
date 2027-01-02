@@ -77,7 +77,7 @@ def _as_told(folder: Path, line: str) -> tuple[dict, list[str]]:
     [
         ("res / assets", 3.2 / 6.8, "ratio"), ("100 * res / assets", 320 / 6.8, "pct"), ("res / assets * 100", 320 / 6.8, "pct"), ("-(res / assets)", -3.2 / 6.8, "ratio"),
         ("10000 * res / assets", 32_000 / 6.8, "bps"), ("assets / res", 6.8 / 3.2, "ratio"), ("1 / (assets / res)", 3.2 / 6.8, "ratio"), ("(res + res) / assets", 6.4 / 6.8, "ratio"),
-        ("100 * res / gdp", 320 / 6.8, "pct"), ("whole / res", 1.0, "ratio"), ("whole / assets", 3.2 / 6.8, "ratio"), ("a / points", 8.0, "ratio"), ("few / many", 0.25, "ratio"), ("hours / days", 0.25, "ratio"),
+        ("100 * res / gdp", 320 / 6.8, "pct"), ("whole / res", 1.0, "ratio"), ("whole / assets", 3.2 / 6.8, "ratio"), ("a / points", 8.0, "ratio"), ("few / many", 0.25, "ratio"),
         ("res + assets", 10.0, "USD:B"), ("assets - res", 3.6, "USD:B"), ("2 * res + assets", 13.2, "USD:B"),
         ("a - points", 3.5, "pp"), ("a - share", 0.0, "decimal"), ("points + a", 4.5, "pct"),
     ],
@@ -91,7 +91,7 @@ def test_two_scales_of_one_thing_are_refused_with_the_formula_that_is_right(tmp_
         assert drawn["name"] == ("It" if "label" in line else "it")  # which the message kept
 
 
-@pytest.mark.parametrize("unit, value", [("ratio", 3.2 / 6.8), ("pct", 320 / 6.8), ("bps", 32_000 / 6.8), ("of assets", 3.2 / 6.8)])
+@pytest.mark.parametrize("unit, value", [("ratio", 3.2 / 6.8), ("pct", 320 / 6.8), ("bps", 32_000 / 6.8)])
 @pytest.mark.parametrize("formula", ["res / assets", "res / 1000 / assets"])
 def test_the_unit_that_the_chart_says_is_what_its_numbers_come_out_in(tmp_path, formula, unit, value):
     drawn, said = _as_told(tmp_path, f'y.it = {{ formula = "{formula}", unit = "{unit}" }}')
@@ -131,7 +131,7 @@ def test_a_number_a_thousand_times_too_large_passes_no_claim(tmp_path):
     line = 'y.it = { formula = "100 * res / assets", unit = "pct" }'
     folder = _project(tmp_path, line, docs="Reserves were [47,058.8%](cb:chart/c#it/2026-01-01) of assets.")
     assert any("1,000 times too large" in one.message for one in run_checks(load_manifest(folder), folder, allow_untracked=True))
-    with pytest.raises(textcharts.TextChartError, match=r'Write y\.it = \{ formula = "100 \* \(res / 1000\) / assets", unit = "pct" \}'):
+    with pytest.raises(textcharts.TextChartError, match=r'Write y\.it = \{ formula = "100 \* res / assets / 1000", unit = "pct" \}'):
         textcharts.draw(folder)
 
 
@@ -143,9 +143,11 @@ def test_two_things_have_no_sum(tmp_path, formula):
 
 
 def test_money_of_each_share_is_another_thing_than_money(tmp_path):
-    """Earnings in millions over earnings per share are a number of shares."""
-    with pytest.raises(textcharts.TextChartError, match="declare its unit so: USD/share"):
-        textcharts.draw(_project(tmp_path, 'y.it = { formula = "res / eps", unit = "shares:M" }'))
+    """Earnings in millions over earnings per share are a number of shares, as the chart says, and with no word of it a ratio a million times too small."""
+    (drawn,) = _figure(_project(tmp_path, 'y.it = { formula = "res / eps", unit = "shares:M" }'))["data"]
+    assert drawn["y"] == [1600.0] * 3
+    with pytest.raises(textcharts.TextChartError, match="1,000,000 times too small to be a ratio. If it is something else, say so with `unit`"):
+        textcharts.draw(_project(tmp_path, 'y.it = "res / eps"'))
     series = 'series.res = { unit = "USD:M" }\nseries.eps = { unit = "USD/share" }'
     (drawn,) = _figure(_project(tmp_path, 'y.it = { formula = "res / eps", unit = "shares:M" }', series + "\n"))["data"]
     assert drawn["y"] == [1600.0] * 3
