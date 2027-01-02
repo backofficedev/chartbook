@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import calendar
 import contextlib
+import contextvars
 import io
 import json
 import keyword
@@ -2098,11 +2099,35 @@ def names_in(manifest: Mapping[str, Any]) -> list[str]:
     return sorted(name for name, entry in (manifest.get("charts") or {}).items() if is_text(entry, name))
 
 
+#: The figures made within one check (:func:`each_figure_once`), by their project, their name and what is written of them
+_kept: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar("chartbook_figures_of_a_check", default=None)
+
+
+@contextlib.contextmanager
+def each_figure_once():
+    """Make each chart's figure once for as long as one check lasts: it reads the points that the texts cite, and then holds the page against all of them."""
+    token = _kept.set({} if _kept.get() is None else _kept.get())
+    try:
+        yield
+    finally:
+        _kept.reset(token)
+
+
 def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
-    """The figure of a chart as its entry and its data make it now.
+    """The figure of a chart as its entry and its data make it now. Within a check it is not to be changed: the next that asks is given the same.
 
     :raises TextChartError: Naming the chart, and why it cannot be drawn.
     """
+    kept = _kept.get()
+    if kept is None:
+        return _figure_from_its_data(name, manifest, base)
+    by = (str(base), name, repr(manifest["charts"][name]))
+    if by not in kept:
+        kept[by] = _figure_from_its_data(name, manifest, base)
+    return kept[by]
+
+
+def _figure_from_its_data(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
     from chartbook import data
     from chartbook.errors import AssetNotPinnedError
     from chartbook.sourcing import NotKnownError, entry_of

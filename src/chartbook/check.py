@@ -4139,9 +4139,10 @@ def run_checks(
     base_dir = Path(base_dir).resolve()
     from chartbook.refs import declared_in
     from chartbook.resolve import reads_only
+    from chartbook.textcharts import each_figure_once
 
     # A check writes no lockfile and nothing in the store; a name with no kind is said with the kinds it is declared as
-    with reads_only(), declared_in(base_dir):
+    with reads_only(), declared_in(base_dir), each_figure_once():
         return _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked)
 
 

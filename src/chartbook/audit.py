@@ -1757,11 +1757,14 @@ def audit_claims(
     A target is a claim's name or reference (``headline``, ``claim/headline``);
     :func:`audit_assets` audits any kind.
     """
-    return _audit(
-        project_dir, target=target, target_kind="claim", kinds=("Claim",), policy=policy, run_verifiers=run_verifiers,
-        auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
-        within_days=within_days, today=today, allow_untracked=allow_untracked,
-    )
+    from chartbook.textcharts import each_figure_once
+
+    with each_figure_once():
+        return _audit(
+            project_dir, target=target, target_kind="claim", kinds=("Claim",), policy=policy, run_verifiers=run_verifiers,
+            auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
+            within_days=within_days, today=today, allow_untracked=allow_untracked,
+        )
 
 
 def audit_assets(
@@ -1788,11 +1791,14 @@ def audit_assets(
         which hashes each of them. A run has just done so, and asks only
         how the reviews stand (:func:`reviews_to_see`).
     """
-    return _audit(
-        project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
-        auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
-        within_days=within_days, today=today, allow_untracked=allow_untracked, outputs=outputs,
-    )
+    from chartbook.textcharts import each_figure_once
+
+    with each_figure_once():
+        return _audit(
+            project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
+            auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
+            within_days=within_days, today=today, allow_untracked=allow_untracked, outputs=outputs,
+        )
 
 
 #: The faults (:data:`chartbook.units.FAULTS`) of a value that is written and is not the stored one: what to write is known
