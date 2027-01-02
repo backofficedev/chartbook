@@ -28,6 +28,7 @@ and not from data that may have moved on since (:func:`points`).
 from __future__ import annotations
 
 import calendar
+import contextlib
 import io
 import json
 import logging
@@ -37,10 +38,10 @@ import textwrap
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, NamedTuple, Optional, Union
 
 from chartbook import chartstyle, formulas, units
 
@@ -339,7 +340,7 @@ def _as_bound(value: object) -> Union[str, int, float]:
     if isinstance(value, bool):
         raise TextChartError("`shade`: a bound is a date or a number, not a boolean.")
     if isinstance(value, datetime):
-        return value.replace(tzinfo=None).isoformat()
+        return value.isoformat()  # with its offset, where it has one (_on_the_axis)
     if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, (int, float)):
@@ -865,7 +866,7 @@ def _render_figure(
     sides = [[line for line in spec.lines if line.right is right] for right in (False, True)]
     seen = [([one for trace in traces if trace.get("yaxis", "y") == side for one in trace["y"] if one is not None], bars and side == "y") for side, lines in zip(("y", "y2"), sides) if lines]
     ends = [log_ends(seen[0][0])] if spec.log else even_axes(seen)
-    shaded = _shaded_bands(spec, traces, kind, timed, period.get("xperiod"), ends[0], shade_frames)
+    shaded = _shaded_bands(spec, traces, kind, _Axis(getattr(rows[x_col].dtype, "time_zone", None), f"{x_name!r} of {spec.data}", timed), period.get("xperiod"), ends[0], shade_frames)
     left, right = (_axis_title(lines, unit_of, found, one_more=bool(sides[1]), pivoted=spec.pivot is not None) if lines else None for lines in sides)
     trace_legend = len(traces) > 1 or spec.lines[0].label is not None
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
@@ -942,18 +943,56 @@ def _format_x_bound(value: Any, timed: bool) -> Any:
     return units._without_noise(float(value))
 
 
-def _parse_date_bound(bound: Any, *, last: bool, timed: bool) -> datetime:
+class _Axis(NamedTuple):
+    """The dates along a chart: the time zone they are in, None where the column names none; what the column is called; and whether they have times."""
+
+    zone: Optional[str]
+    called: str
+    timed: bool
+
+
+def _on_the_axis(at: datetime, axis: _Axis, whose: Optional[str] = None) -> datetime:
+    """A moment where a band begins or ends, in the time of the chart's axis. One at midnight that names no zone is a day, and so is any of a chart of days.
+
+    :param whose: The column it is from; None for one written in ``chartbook.toml``.
+    :raises TextChartError: Where one of the two names a time zone and the other none: nothing says how far apart they are.
+    """
+    import polars as pl
+
+    midnight = at.hour == at.minute == at.second == at.microsecond == 0
+    if at.tzinfo is not None and axis.zone is not None:
+        return pl.Series([at.astimezone(timezone.utc)]).dt.convert_time_zone(axis.zone).to_list()[0].replace(tzinfo=None)
+    if (at.tzinfo is None and axis.zone is None) or (midnight and (at.tzinfo is None or not axis.timed)):
+        return at.replace(tzinfo=None)
+    said = whose or repr(at.isoformat())
+    if axis.zone is None:
+        raise TextChartError(f"`shade`: {said} names a time zone, and {axis.called} has none. " + (
+            "In the script that writes them, give both a time zone, or neither." if whose else f"Write the time as {axis.called} has it, without a zone."
+        ))
+    utc = at.replace(tzinfo=timezone.utc).isoformat()
+    raise TextChartError(f"`shade`: {said} names no time zone, and {axis.called} is in {axis.zone}. " + (
+        "Give the column its time zone in the script that writes it." if whose else f"Write the time with its zone, such as {utc!r} for a time in UTC."
+    ))
+
+
+def _parse_date_bound(bound: Any, axis: _Axis, *, last: bool, whose: Optional[str] = None) -> datetime:
     from chartbook import shown
 
     if not isinstance(bound, str):
         raise TextChartError(f"`shade`: {bound!r} is not a date on a date axis. Write an ISO date such as \"2020-02\" or \"2020-02-01\".")
     try:
-        return shown._moment(bound, last=last, timed=timed)
+        at = None
+        if re.match(r"\d{4}-\d{2}-\d{2}[T ]\d", bound):
+            with contextlib.suppress(ValueError):  # (which _moment says)
+                at = datetime.fromisoformat(re.sub(r"[Zz]$", "+00:00", bound))
+        if at is not None:
+            return _on_the_axis(at, axis, whose)
+        return shown._moment(bound, last=last, timed=axis.timed)
     except shown.ShownError as error:
         raise TextChartError(f"`shade`: {error}") from None
 
 
-def _interval_column(column, col_name: str, data: str, kind: str, *, last: bool, timed: bool) -> list[Any]:
+def _interval_column(column, col_name: str, data: str, kind: str, axis: _Axis, *, last: bool) -> list[Any]:
     """Read a ``start`` or ``end`` column from a data-backed interval dataframe into comparable Python values."""
     import polars as pl
 
@@ -973,21 +1012,21 @@ def _interval_column(column, col_name: str, data: str, kind: str, *, last: bool,
             if parsed is None:
                 if non_null.is_empty():
                     return [None] * len(column)
-                return [None if one is None else _parse_date_bound(one, last=last, timed=timed) for one in column.to_list()]
+                return [None if one is None else _parse_date_bound(one, axis, last=last, whose=f"{col_name!r} of {data}") for one in column.to_list()]
             column = parsed
         if column.dtype == pl.Date:
             out = []
             for one in column.to_list():
                 if one is None:
                     out.append(None)
-                elif timed:
+                elif axis.timed:
                     dt = datetime(one.year, one.month, one.day)
                     out.append(dt + timedelta(days=1) - timedelta(microseconds=1) if last else dt)
                 else:
                     out.append(datetime(one.year, one.month, one.day))
             return out
         if isinstance(column.dtype, pl.Datetime):
-            return [None if one is None else one.replace(tzinfo=None) for one in column.to_list()]
+            return [None if one is None else _on_the_axis(one, axis, f"{col_name!r} of {data}") for one in column.to_list()]
         raise TextChartError(f"`shade`: {col_name!r} of {data} is {column.dtype}, and this chart's x-axis is dates.")
     if column.dtype.is_numeric():
         return _numbers(column)
@@ -998,7 +1037,7 @@ def _shaded_bands(
     spec: Spec,
     traces: list[dict],
     kind: str,
-    timed: bool,
+    axis: _Axis,
     period: Optional[str],
     y_ends: list[float],
     shade_frames: Mapping[str, tuple[Any, Mapping[str, Any]]],
@@ -1008,6 +1047,7 @@ def _shaded_bands(
 
     if not spec.shade:
         return []
+    timed = axis.timed
     clip_x: Optional[tuple[Any, Any]] = None
     if kind != "category":
         clip_x = _x_clip_bounds(traces, kind, timed, period)
@@ -1055,8 +1095,8 @@ def _shaded_bands(
         if band.x:
             for a, b in band.x:
                 if kind == "date":
-                    pa = dt_low if a == "" else _parse_date_bound(a, last=False, timed=timed)
-                    pb = dt_high if b == "" else _parse_date_bound(b, last=True, timed=timed)
+                    pa = dt_low if a == "" else _parse_date_bound(a, axis, last=False)
+                    pb = dt_high if b == "" else _parse_date_bound(b, axis, last=True)
                 else:
                     if a != "" and not _is_number(a):
                         raise TextChartError(f"`shade`: {a!r} is not a number on a numeric x-axis.")
@@ -1083,8 +1123,8 @@ def _shaded_bands(
                     shown = ", ".join(list(sschema)[:12]) + (", ..." if len(sschema) > 12 else "")
                     raise TextChartError(f"`shade`: {role} column {col!r} is not in {band.data}. Its columns: {shown}.")
             srows = sframe.select([_this_column(start_col).alias("_s"), _this_column(end_col).alias("_e")]).collect()
-            starts = _interval_column(srows["_s"], start_col, band.data, kind, last=False, timed=timed)
-            ends_vals = _interval_column(srows["_e"], end_col, band.data, kind, last=True, timed=timed)
+            starts = _interval_column(srows["_s"], start_col, band.data, kind, axis, last=False)
+            ends_vals = _interval_column(srows["_e"], end_col, band.data, kind, axis, last=True)
             for row_idx, (sval, eval_) in enumerate(zip(starts, ends_vals)):
                 if sval is None:
                     raise TextChartError(f"`shade`: {start_col!r} of {band.data} is null in row {row_idx + 1}. Every shaded interval must have a start.")

@@ -558,3 +558,56 @@ def test_log_ticks_near_powers_of_ten_never_raise_value_error():
     fig = _mk("growth", {"data": "dataframe/d", "y": ["v"], "y_scale": "log"}, df, {"date_col": "date"})
     assert fig["layout"]["yaxis"]["type"] == "log"
     assert shown.ranges(fig, {"y_range": "99.9999998..1000"})["yaxis"] == [99.9999998, 1000.0]
+
+
+def _hours(chart_zone: str | None, band: list[str], form: str):
+    """The shaded hours of a chart over 1 January 2020, hour by hour, its band written in one of the three ways."""
+    import tomli
+
+    hours = pl.Series([datetime(2020, 1, 1, h) for h in range(24)]).dt.replace_time_zone(chart_zone)
+    df, meta = pl.DataFrame({"at": hours, "v": [float(h) for h in range(24)]}), {"date_col": "at"}
+    entry: dict = {"data": "dataframe/d", "y": ["v"]}
+    frames = None
+    if form == "toml":
+        entry |= tomli.loads(f"shade = [{{ x = [{band[0]}, {band[1]}] }}]")
+    elif form == "quoted":
+        entry["shade"] = [{"x": band}]
+    else:
+        entry["shade"] = [{"data": "dataframe/s", "start": "a", "end": "b"}]
+        ends = [datetime.fromisoformat(one) for one in band]
+        columns = {"a": [band[0]], "b": [band[1]]} if form == "text column" else {
+            # (in New York's own time: the same moments in another zone)
+            key: pl.Series([one]).dt.convert_time_zone("America/New_York") if one.tzinfo else pl.Series([one]) for key, one in zip("ab", ends)
+        }
+        frames = {"dataframe/s": (pl.DataFrame(columns), {})}
+    (rect,) = [one for one in _mk("c", entry, df, meta, shade_frames=frames)["layout"]["shapes"] if one["type"] == "rect"]
+    return rect["x0"], rect["x1"]
+
+
+@pytest.mark.parametrize("form", ["toml", "quoted", "column", "text column"])
+class TestTheTimeOfABand:
+    """09:00 in New York was shaded at 09:00 UTC, with no word, in two of the ways to write a band, and refused in the third."""
+
+    def test_it_is_converted_where_both_name_a_zone(self, form):
+        band = ["2020-01-01T09:00:00-05:00", "2020-01-01T10:00:00-05:00"]
+        assert _hours("UTC", band, form) == ("2020-01-01T14:00:00", "2020-01-01T15:00:00")
+        assert _hours("America/New_York", band, form) == ("2020-01-01T09:00:00", "2020-01-01T10:00:00")
+
+    def test_it_is_refused_where_only_one_does_with_what_to_do(self, form):
+        in_toml = form in ("toml", "quoted")
+        with pytest.raises(textcharts.TextChartError, match="names a time zone, and 'at' of dataframe/d has none.*" + ("without a zone" if in_toml else "give both a time zone, or neither")):
+            _hours(None, ["2020-01-01T09:00:00-05:00", "2020-01-01T10:00:00-05:00"], form)
+        with pytest.raises(textcharts.TextChartError, match="names no time zone, and 'at' of dataframe/d is in UTC.*" + (r"such as '2020-01-01T09:00:00\+00:00'" if in_toml else "its time zone in the script")):
+            _hours("UTC", ["2020-01-01T09:00:00", "2020-01-01T10:00:00"], form)
+
+    def test_neither_names_one_and_it_stands_where_it_is_written(self, form):
+        assert _hours(None, ["2020-01-01T09:00:00", "2020-01-01T10:00:00"], form) == ("2020-01-01T09:00:00", "2020-01-01T10:00:00")
+
+
+def test_a_day_needs_no_time_zone():
+    assert _hours("UTC", ["2020-01-01", "2020-01-01"], "quoted")[0] == "2020-01-01T00:00:00"
+    frames = {"dataframe/s": (pl.DataFrame({"a": pl.Series([datetime(2020, 2, 1)]).dt.replace_time_zone("UTC"), "b": pl.Series([datetime(2020, 3, 1)]).dt.replace_time_zone("UTC")}), {})}
+    days = pl.DataFrame({"date": [date(2020, month, 1) for month in range(1, 7)], "v": [1.0] * 6})
+    fig = _mk("c", {"data": "dataframe/d", "y": ["v"], "shade": [{"data": "dataframe/s", "start": "a", "end": "b"}]}, days, {"date_col": "date"}, shade_frames=frames)
+    (rect,) = [one for one in fig["layout"]["shapes"] if one["type"] == "rect"]
+    assert (rect["x0"], rect["x1"]) == ("2020-02-01", "2020-03-01")
