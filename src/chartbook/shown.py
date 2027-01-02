@@ -236,11 +236,15 @@ def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, l
     read = (lambda said, last: _moment(said, last=last, timed=timed)) if kind == "date" else (lambda said, last: _number(said))
     places = [[read(str(at), False) for at in trace.get("x") or []] if kind != "category" else [] for trace in traces]
     seen = [list(trace.get("y") or []) for trace in traces]
-    period = next((trace.get("xperiod") for trace in traces if trace.get("xperiod")), None)
-    drawn = [[middle_of(at, period) for at in where] for where in places] if period else places  # a bar stands in the middle of its month
+    # A bar stands in the middle of its month, and a line of days beside it at its days
+    drawn = [[middle_of(at, trace["xperiod"]) for at in where] if trace.get("xperiod") else where for where, trace in zip(places, traces)]
     if "x_range" in limits:
         if kind == "category":
-            raise ShownError("its bars stand over names, which have no beginning and end, so x_range does not fit it.")
+            years = all(re.fullmatch(r"\d{4}", str(at)) for trace in traces for at in trace.get("x") or [])
+            raise ShownError(
+                "its bars stand over names, which have no beginning and end, so x_range does not fit it."
+                + (" For bars over years, give the chart an `x` of dates, such as 2024-12-31: each bar then stands over its whole year." if years else "")
+            )
         begins, ends = read_limit("x_range", limits["x_range"])
         every = [at for one in places for at in one]
         low = read(begins, False) if begins else min(every)
@@ -252,6 +256,8 @@ def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, l
             raise ShownError(f"the chart has no point in x_range={limits['x_range']}. Its points go from {first} to {last}.")
         half = _half_a_bar(drawn, traces)
         start, stop = _around_the_bars(places, drawn, traces, low, high, half) if half else (low, high)
+        if start >= stop:  # open at one end, at the first point or the last
+            raise ShownError(f"x_range={limits['x_range']} leaves the axis no width: {'the last' if begins else 'the first'} point of the chart is at {begins or ends}. Say both ends.")
         found["xaxis"] = [one.isoformat() if isinstance(one, datetime) else one for one in (start, stop)]
         # A bar that reaches into the axis from outside the limits is seen too
         seen = [
@@ -338,9 +344,13 @@ def _clip_indexed_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Opti
     kept: dict[int, dict] = {}
     seen_legend: set[str] = set()
     for idx, rect in rect_entries:
-        if rect.get("visible") is False and not (rect.get("yref") == "y" and y_ends is not None):
+        meta = rect.get("meta") if isinstance(rect.get("meta"), Mapping) else {}
+        raw_x = meta.get("raw_x") if x_ends is not None else None
+        if rect.get("visible") is False and raw_x is None and not (rect.get("yref") == "y" and y_ends is not None):
             continue
         if rect.get("xref") == "x" and x_ends is not None:
+            if isinstance(raw_x, (list, tuple)) and len(raw_x) == 2:  # its own ends, where the data cut it off; None for one that is open
+                rect["x0"], rect["x1"] = (end if own is None else own for own, end in zip(raw_x, x_ends))
             if kind == "date":
                 x0, x1 = _moment(str(rect["x0"]), last=False), _moment(str(rect["x1"]), last=False)
                 lo, hi = _moment(str(x_ends[0]), last=False), _moment(str(x_ends[1]), last=False)
@@ -362,8 +372,7 @@ def _clip_indexed_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Opti
                     continue
                 rect["x0"], rect["x1"] = c0, c1
         if rect.get("yref") == "y" and y_ends is not None:
-            meta = rect.get("meta") if isinstance(rect.get("meta"), Mapping) else None
-            raw_y = meta.get("raw_y") if meta else None
+            raw_y = meta.get("raw_y")
             if isinstance(raw_y, (list, tuple)) and len(raw_y) == 2:
                 y0, y1 = float(raw_y[0]), float(raw_y[1])
             else:

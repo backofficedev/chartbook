@@ -408,7 +408,9 @@ y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an addres
 
 **A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. A site built with Sphinx shows the chart and no addresses. Along an axis of numbers it is `#rate/2.5`.
 
-**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A monthly series in a daily table is drawn from point to point.
+**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. An infinite value is refused too: leave that row empty.
+
+**A line is broken where its own series has a hole.** How often a series has a value is read from its own dates: a monthly one is broken where a month is missing, in a table of daily rows too, and a daily one goes on over up to ten days without a value, as over a holiday. Over numbers, an empty row is a gap. A value with a gap on both sides is a dot.
 
 **A formula** has series of the dataframe, numbers, `+ - * /` and brackets. Its key is the line's name in an address:
 
@@ -418,9 +420,9 @@ y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
 y2.policy_rate = "effr"                 # on the right; the legend says so
 ```
 
-`y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. A date on which one of the series has no value has none for the formula.
+`y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. Nothing is converted unseen: two scales of one thing, such as `USD:M` over `USD:B`, are refused, and the message has the formula to write. `decimal` is a share (0.05 is 5 percent) and `ratio` is a plain ratio, such as a price over earnings, so each has an axis of its own. A date on which one of the series has no value has none for the formula.
 
-**Bars** stand over dates, or over names in the order of the rows. Over dates that are one a month, a quarter or a year, each bar stands over its whole month, quarter or year, whichever day of it the data has:
+**Bars** stand over dates, or over names in the order of the rows. Over dates that are one a month, a quarter or a year, each bar stands over its whole month, quarter or year, whichever day of it the data has, and whatever other rows the table has:
 
 ```toml
 [charts.holders]
@@ -444,7 +446,7 @@ pivot = { on = "country", values = "spread" }
 y = ["Italy", "Spain"]
 ```
 
-Only the requested entities are read from the table, and duplicate `(x, on)` pairs are refused (never aggregated silently). Entity names with spaces or punctuation take a short key: `y.us = { column = "United States" }`. A formula names an entity as it is in the table, or by the short key of its line, so a name with a space needs a line of its own: with `y.it = "Italy"`, the difference is `y.gap = "us - it"`. Where `values` holds mixed units across entities, leave the unit off the dataframe column and declare `unit` on each line (`y.cpi = { column = "CPI", unit = "index" }`).
+Only the requested entities are read from the table, and duplicate `(x, on)` pairs are refused (never aggregated silently). Entity names with spaces or punctuation take a short key: `y.us = { column = "United States" }`. A formula names an entity as it is in the table, or by the short key of its line, so a name with a space needs a line of its own: with `y.it = "Italy"`, the difference is `y.gap = "us - it"`. Where `values` holds mixed units across entities, leave the unit off the dataframe column and declare `unit` on each line (`y.cpi = { column = "CPI", unit = "index" }`). A formula of those entities knows it.
 
 (config-text-charts-shade)=
 **Shaded bands** highlight explicit vertical (`x`) or horizontal (`y`) intervals, or intervals read from a `(start, end)` dataframe such as NBER recessions:

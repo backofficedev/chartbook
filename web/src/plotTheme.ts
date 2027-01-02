@@ -132,7 +132,9 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
   // The colours of a chart ChartBook drew (chartbook.textcharts) are this site's, in the light: taken anew, for the dark too
   const text = fig.layout?.meta?.chartbook === "text";
-  if (text) fig = { ...fig, data: fig.data.map((t) => (t.type === "bar" ? { ...t, marker: { ...t.marker, color: undefined } } : { ...t, line: { ...t.line, color: undefined } })) };
+  // The dots on a line's lone points, which stand last among its traces, are in that line's colour
+  const dots: any[] = text ? fig.data.filter((t) => t?.meta?.dots_of !== undefined) : [];
+  if (text) fig = { ...fig, data: fig.data.filter((t) => !dots.includes(t)).map((t) => (t.type === "bar" ? { ...t, marker: { ...t.marker, color: undefined } } : { ...t, line: { ...t.line, color: undefined } })) };
   const template = fig.layout?.template;
   const given = fig.layout?.colorway ?? template?.layout?.colorway;
   const colorway: string[] | null =
@@ -223,6 +225,11 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     out.hoverlabel = { ...t.hoverlabel, bordercolor: lineStrong };
     return out;
   });
+
+  for (const t of dots) {
+    const color = data.find((one) => one.meta?.series === t.meta.dots_of)?.line?.color;
+    data.push({ ...t, marker: { ...t.marker, color, line: { color: surface, width: 0.5 } } });
+  }
 
   // A frame changes what it names and nothing else, so only a colour it gives is translated
   const frames = Array.isArray(fig.frames) && fig.frames.length
