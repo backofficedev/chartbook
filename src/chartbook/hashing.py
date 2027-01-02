@@ -1622,6 +1622,7 @@ def asset_spec_dict(
     body_text: Optional[str] = None,
     docs_text: Optional[str] = None,
     inputs: Optional[Iterable[str]] = None,
+    name: Optional[str] = None,
 ) -> dict:
     """Build the canonical specification dict for any of ChartBook's 8 asset kinds.
 
@@ -1658,7 +1659,7 @@ def asset_spec_dict(
     if kind_lower == "chart" and isinstance(entry.get("data"), str):
         from chartbook import textcharts
 
-        if textcharts.is_text(entry):
+        if textcharts.is_text(entry, name):
             # Of the dataframes in `depends_on`, the one that a chart written as text is drawn from
             spec["drawn_from"] = _canonical_spec_value(entry["data"])
 
@@ -1697,7 +1698,7 @@ def asset_spec_dict(
     return spec
 
 
-def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> str:
+def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, name: Optional[str] = None) -> str:
     """Compute canonical ``spec_hash`` (``sha256:<hex>``) for any asset kind.
 
     Distinct from v1's table/query ``definition_hash``. Routine data refreshes
@@ -1705,30 +1706,30 @@ def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]]
     inputs, or write-up text change: a number its write-up cites by a
     checked link is no part of it (:func:`definition_reviewed`).
     """
-    return definition_hashes(kind, entry, base_dir)[0]
+    return definition_hashes(kind, entry, base_dir, name=name)[0]
 
 
-def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[dict]:
+def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, name: Optional[str] = None) -> Optional[dict]:
     """The definition of an asset as a review of it covers it (:func:`definition_reviewed`), and of a claim or a table :func:`beside_its_bundle`; None if unreadable."""
     kind = str(kind).lower()
     try:
         if kind == "table" and table_is_structured(entry):
             return {**definition_reviewed(table_definition_dict(entry, base_dir)), **beside_its_bundle(entry)}
-        return {**definition_reviewed(asset_spec_dict(kind, entry, base_dir), claim=kind == "claim"), **(beside_its_bundle(entry, claim=True) if kind == "claim" else {})}
+        return {**definition_reviewed(asset_spec_dict(kind, entry, base_dir, name=name), claim=kind == "claim"), **(beside_its_bundle(entry, claim=True) if kind == "claim" else {})}
     except (OSError, ValueError, TypeError):
         return None
 
 
-def method_hash(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> str:
+def method_hash(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None, name: Optional[str] = None) -> str:
     """The hash of how an asset is made, which a review of its method names: of its definition, what :func:`method_in` leaves."""
     kind = str(kind).lower()
     if kind == "table" and table_is_structured(entry):
-        return method_of_a_table(definition_hashes(kind, entry, base_dir, docs_text=docs_text)[0], entry)
-    covered = definition_reviewed(method_in(asset_spec_dict(kind, entry, base_dir, docs_text=docs_text)), claim=kind == "claim")
+        return method_of_a_table(definition_hashes(kind, entry, base_dir, docs_text=docs_text, name=name)[0], entry)
+    covered = definition_reviewed(method_in(asset_spec_dict(kind, entry, base_dir, docs_text=docs_text, name=name)), claim=kind == "claim")
     return method_hash_of({**covered, **(beside_its_bundle(entry, claim=True) if kind == "claim" else {})})
 
 
-def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> tuple[str, str]:
+def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None, name: Optional[str] = None) -> tuple[str, str]:
     """The hash of an asset's definition, its ``spec_hash``, and that of it as typed, which was its ``spec_hash`` before 0.9.0.
 
     The one function that hashes it, for an index, a snapshot and a pin:
@@ -1743,7 +1744,7 @@ def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path
     if kind == "table" and table_is_structured(entry):
         definition = table_definition_dict(entry, base_dir, docs_text=docs_text)
     else:
-        definition = asset_spec_dict(kind, entry, base_dir, docs_text=docs_text)
+        definition = asset_spec_dict(kind, entry, base_dir, docs_text=docs_text, name=name)
     covered = definition_reviewed(definition, claim=kind == "claim")
     typed = format_hash(hashlib.sha256(_definition_bytes(definition)).hexdigest())
     return typed if covered == definition else format_hash(hashlib.sha256(_definition_bytes(covered)).hexdigest()), typed

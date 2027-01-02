@@ -188,6 +188,12 @@ class TestPivotEdgeCases:
         assert textcharts.pdf_of(fig).startswith(b"%PDF")
 
     def test_pivot_validation_errors(self):
+        # Empty long table gives clean error without trailing "It has ."
+        empty_df = pl.DataFrame({"date": pl.Series([], dtype=pl.Date), "country": pl.Series([], dtype=pl.String), "spread": pl.Series([], dtype=pl.Float64)})
+        with pytest.raises(textcharts.TextChartError) as exc:
+            _mk("c", {"data": "dataframe/d", "pivot": {"on": "country", "values": "spread"}, "y": ["Italy"]}, empty_df, {"date_col": "date"})
+        assert "It has ." not in str(exc.value)
+
         for bad, match in [
             ({"data": "dataframe/d", "y": ["a"], "pivot": {"columns": "c", "values": "v"}}, "Polars' key `on`"),
             ({"data": "dataframe/d", "y": ["a"], "pivot": {"on": "c", "values": "v", "index": "d"}}, "not `index`"),

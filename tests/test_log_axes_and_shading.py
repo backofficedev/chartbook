@@ -153,6 +153,17 @@ class TestIntervalShade:
         rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
         assert len(rects) == 1 and rects[0]["x0"] == 3 and rects[0]["x1"] == 5
 
+        # Open-ended intervals whose finite bound lies outside or on the edge of the data cleanly drop (no error)
+        fig_out_num = _mk("c", {"data": "dataframe/d", "x": "epoch", "y": ["loss"], "shade": [{"label": "Later", "x": [10, ""]}]}, df_num, {})
+        assert [s for s in fig_out_num["layout"]["shapes"] if s.get("type") == "rect"] == []
+        assert fig_out_num["layout"]["showlegend"] is False
+
+        df_dt = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 12, 1)], "v": [1.0, 2.0]})
+        for span in (["2021-01", ""], ["", "2019-12"], ["2020-12-01", ""], ["", "2020-01-01"]):
+            fig_out = _mk("c", {"data": "dataframe/d", "y": ["v"], "shade": [{"label": "Out", "x": span}]}, df_dt, {"date_col": "date"})
+            assert [s for s in fig_out["layout"]["shapes"] if s.get("type") == "rect"] == []
+            assert fig_out["layout"]["showlegend"] is False
+
     def test_periodic_bar_chart_clipping_keeps_full_first_and_last_month(self):
         df = pl.DataFrame({
             "date": [date(2020, 1, 1), date(2020, 2, 1), date(2020, 3, 1), date(2020, 4, 1)],
@@ -219,9 +230,16 @@ shade = [
         assert rects[0]["x0"] == "2020-02-01" and rects[0]["x1"] == "2020-04-30" and rects[0]["showlegend"] is True
         assert rects[1]["x0"] == "2020-10-01" and rects[1]["x1"] == "2020-12-01" and rects[1]["showlegend"] is False
 
+        # Editing only the label of a data-backed shade reports a config change, not a data change
+        toml_path = tmp_path / "chartbook.toml"
+        toml_path.write_text(toml_path.read_text(encoding="utf-8").replace("NBER recessions", "US recessions"), encoding="utf-8")
+        m_label = manifest_mod.load_manifest(tmp_path)
+        assert textcharts.not_as_drawn(tmp_path, m_label) == {"u": "what chartbook.toml says of it has changed since it was drawn."}
+        textcharts.draw(tmp_path, manifest=m_label)
+
         # Updating the recession table triggers not_as_drawn with "its data have changed"
         pl.DataFrame({"peak": [date(2020, 2, 1)], "trough": [date(2020, 5, 31)]}).write_parquet(data_dir / "nber.parquet")
-        stale = textcharts.not_as_drawn(tmp_path, m)
+        stale = textcharts.not_as_drawn(tmp_path, m_label)
         assert stale == {"u": "its data have changed since it was drawn."}
 
         # Missing shade parquet names dataframe/nber (not dataframe/macro!)

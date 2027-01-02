@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, findPoint, inRows, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
+import { addressOf, clipRects, findPoint, inRows, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -136,4 +136,21 @@ test("a long name goes on in a second row, and no word is cut", () => {
   assert.deepEqual(inRows("Industrial production, percent change from 3 months earlier", 39), ["Industrial production, percent change", "from 3 months earlier"]);
   assert.deepEqual(inRows("10-year", 39), ["10-year"]);
   assert.deepEqual(inRows("Donaudampfschifffahrt", 5), ["Donaudampfschifffahrt"]);
+});
+
+test("clipRects handles space-separated timestamps, midnight dates, and invalid bounds safely", () => {
+  const spaced = { name: "Event", type: "rect", xref: "x", x0: "2020-02-01 09:30:00", x1: "2020-02-03 16:00:00", yref: "paper", y0: 0, y1: 1, showlegend: true, legendgroup: "shade-0" };
+  const bad = { name: "Bad", type: "rect", xref: "x", x0: "not-a-date", x1: "2020-02-03", yref: "paper", y0: 0, y1: 1, showlegend: true, legendgroup: "shade-1" };
+  const out = clipRects([spaced, bad], ["2020-02-02 00:00:00", "2020-02-04 00:00:00"], undefined, "date");
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0].x0, out[0].x1], ["2020-02-02T00:00:00", "2020-02-03T16:00:00"]);
+
+  // Midnight-only bounds stay clean YYYY-MM-DD
+  const daily = { name: "Rec", type: "rect", xref: "x", x0: "2020-02-01", x1: "2020-04-30", yref: "paper", y0: 0, y1: 1, showlegend: true, legendgroup: "shade-0" };
+  const dOut = clipRects([daily], ["2020-03-01T00:00:00", "2020-08-01T00:00:00"], undefined, "date");
+  assert.deepEqual([dOut[0].x0, dOut[0].x1], ["2020-03-01", "2020-04-30"]);
+
+  // Non-finite numeric bounds are skipped without crashing
+  const nanRect = { name: "BadY", type: "rect", xref: "paper", x0: 0, x1: 1, yref: "y", y0: "nope", y1: 5, showlegend: true, legendgroup: "shade-0" };
+  assert.deepEqual(clipRects([nanRect], undefined, [0, 10], "linear"), []);
 });

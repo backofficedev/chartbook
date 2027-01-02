@@ -395,7 +395,8 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
         if all(n is None for n in num_xs) and all(isinstance(x, str) for x in xs):
             num_xs = [float(categories.setdefault(x, len(categories))) for x in xs]
         pairs = [(x, _number(y)) for x, y in zip(num_xs, ys)]
-        pairs = [(x, math.log10(y) if log_y and (trace.get("yaxis") or "y") == "y" else y) for x, y in pairs if x is not None and y is not None and (not log_y or (trace.get("yaxis") or "y") != "y" or y > 0)]
+        use_log = log_y and (trace.get("yaxis") or "y") == "y" and not (kind == "bar" and trace.get("orientation") == "h")
+        pairs = [(x, math.log10(y) if use_log else y) for x, y in pairs if x is not None and y is not None and (not use_log or y > 0)]
         if len(pairs) < 2:
             continue
         mode = trace.get("mode", "lines")

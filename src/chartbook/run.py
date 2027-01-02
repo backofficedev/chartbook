@@ -2460,15 +2460,16 @@ def run(
 
             own, chosen = _surroundings.for_the_project(step.directory, os.environ)
             broken = _surroundings.without_python(step.directory) if chosen is None else None
-            if broken is not None and _surroundings.needs_a_python(command):
-                report.failed, report.exit_code = step, 1
-                report.reason = (
-                    f"the project's environment, {broken}, has no working Python: the one it was made from may have been removed. "
-                    f"Make it again (`uv sync` in a uv project), or activate another environment. It was not run"
-                )
-                break
-            if broken is not None and not _surroundings.makes_its_own(command):
-                echo(f"Note: the project's environment, {broken}, has no working Python. Nothing in the script seems to need it, so it is run without.")
+            if command.strip():
+                if broken is not None and _surroundings.needs_a_python(command):
+                    report.failed, report.exit_code = step, 1
+                    report.reason = (
+                        f"the project's environment, {broken}, has no working Python: the one it was made from may have been removed. "
+                        f"Make it again (`uv sync` in a uv project), or activate another environment. It was not run"
+                    )
+                    break
+                if broken is not None and not _surroundings.makes_its_own(command):
+                    echo(f"Note: the project's environment, {broken}, has no working Python. Nothing in the script seems to need it, so it is run without.")
 
             # What this build runs on, noted now that it has pinned and its script is about to start: a
             # snapshot is held against it (chartbook.built). Of a pipeline of one's own, which a snapshot is
@@ -2598,9 +2599,10 @@ def run(
                 report.undeclared = its_own
                 break
             if building:
-                # The charts written as text are drawn from what the build has just written. What is wrong
-                # with the manifest itself is said below, as of any build
-                undrawn = draw_text_charts(step.directory)
+                # The charts written as text are drawn from what the build has just written. Under --frozen,
+                # upstream reads in text charts (data and shade) must ignore chartbook.links.toml too.
+                with _no_links(frozen):
+                    undrawn = draw_text_charts(step.directory)
                 if undrawn:
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own

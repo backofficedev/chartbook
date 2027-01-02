@@ -50,9 +50,16 @@ caption = "Monthly."
         chart_entry = loaded["charts"]["curve"]
         assert not textcharts.is_text(chart_entry, "curve")
         assert chart_entry["path"] == "./_output/curve.html"
-        spec = hashing.asset_spec_dict("chart", chart_entry, tmp_path)
+        spec = hashing.asset_spec_dict("chart", chart_entry, tmp_path, name="curve")
         assert "drawn_from" not in spec
         assert "caption" in hashing.method_in(spec)
+
+        # Even if the pre-0.9.3 script chart sits under ./_output/charts/ with a different filename
+        custom_entry = {"name": "Custom", "path": "./_output/charts/custom_curve.html", "data": "FRED H.15", "caption": "Monthly."}
+        assert not textcharts.is_text(custom_entry, "curve2")
+        spec2 = hashing.asset_spec_dict("chart", custom_entry, tmp_path, name="curve2")
+        assert "drawn_from" not in spec2
+        assert "caption" in hashing.method_in(spec2)
 
     # Reading as a local working manifest still refuses `path` + `data`/`y`
     try:
@@ -184,3 +191,44 @@ y = ["dgs10"]
         assert ls_res.exit_code == 0 and "dataframe/y" in ls_res.output
         audit_res = CliRunner().invoke(main, ["audit"])
         assert audit_res.exit_code != 0
+
+
+def test_chart_only_run_frozen_ignores_chartbook_links(tmp_path: Path, monkeypatch):
+    from tests.fixtures import kept_out_of_home
+
+    with kept_out_of_home(tmp_path / "home"):
+        up = tmp_path / "up"
+        up.mkdir()
+        (up / "_data").mkdir()
+        pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 1, 2)], "dgs10": [4.1, 4.2]}).write_parquet(up / "_data/y.parquet")
+        (up / "chartbook.toml").write_text(
+            '[project]\nid = "acme/up"\nname = "Up"\n\n[dataframes.y]\npath = "./_data/y.parquet"\ndate_col = "date"\nseries.dgs10 = { name = "10Y", unit = "pct" }\n',
+            encoding="utf-8",
+        )
+        _git_init(up)
+        _git_commit(up)
+        monkeypatch.chdir(up)
+        assert CliRunner().invoke(main, ["snapshot", "--as-is"]).exit_code == 0
+
+        # Downstream chart-only project pins acme/up, and also links to `up` via chartbook.links.toml
+        down = tmp_path / "down"
+        down.mkdir()
+        (down / "chartbook.toml").write_text(
+            '[project]\nid = "acme/down"\nname = "Down"\n\n[dependencies]\n"acme/up" = {}\n\n[charts.yields]\nname = "Yields"\ndata = "acme/up:dataframe/y"\ny = ["dgs10"]\n',
+            encoding="utf-8",
+        )
+        _git_init(down)
+        _git_commit(down)
+        monkeypatch.chdir(down)
+        assert CliRunner().invoke(main, ["lock", "inputs", "--update"]).exit_code == 0
+
+        # Mutate the upstream working folder and link to it
+        pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 1, 2)], "dgs10": [9.9, 9.9]}).write_parquet(up / "_data/y.parquet")
+        (down / "chartbook.links.toml").write_text(f'[links]\n"acme/up" = "{up.as_posix()}"\n', encoding="utf-8")
+
+        # Under --frozen, draw_text_charts MUST read the pinned snapshot (4.1, 4.2), NOT the linked folder (9.9)!
+        res = CliRunner().invoke(main, ["run", "--frozen"])
+        assert res.exit_code == 0, res.output
+        fig = textcharts.figure_from_html((down / "_output/charts/yields.html").read_text(encoding="utf-8"))
+        assert fig is not None
+        assert textcharts.points(fig)["dgs10"].values["2026-01-01"] == 4.1

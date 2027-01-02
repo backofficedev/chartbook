@@ -84,10 +84,18 @@ export function upright(axis: "yaxis" | "yaxis2", ends: [number, number], ticks?
 
 export type AxisRanges = Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>> & { yticks?: number[] };
 
-/** Parse an ISO date/datetime string as a UTC timestamp in ms for interval clipping. */
+/** Parse an ISO date/datetime string (with T or space separator) as a UTC timestamp in ms for interval clipping. */
 function isoMs(value: string): number {
-  const s = value.includes("T") ? value : `${value}T00:00:00`;
-  return Date.parse(s.endsWith("Z") ? s : `${s}Z`);
+  const clean = value.trim().replace(" ", "T");
+  if (!clean) return Number.NaN;
+  const withTime = clean.includes("T") ? clean : `${clean}T00:00:00`;
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(withTime);
+  return Date.parse(hasZone ? withTime : `${withTime}Z`);
+}
+
+function hasClockTime(ms: number): boolean {
+  const d = new Date(ms);
+  return Boolean(d.getUTCHours() || d.getUTCMinutes() || d.getUTCSeconds() || d.getUTCMilliseconds());
 }
 
 function formatMs(ms: number, timed: boolean): string {
@@ -96,7 +104,7 @@ function formatMs(ms: number, timed: boolean): string {
 }
 
 /** Clip shaded rect shapes to zoomed x/y bounds (linear y on log axes) and place `showlegend` on the first surviving rect per group. */
-function clipRects(
+export function clipRects(
   shapes: any[],
   xEnds: [string | number, string | number] | undefined,
   yEnds: [number, number] | undefined,
@@ -115,11 +123,12 @@ function clipRects(
         const x1 = isoMs(String(s.x1));
         const lo = isoMs(String(xEnds[0]));
         const hi = isoMs(String(xEnds[1]));
+        if (![x0, x1, lo, hi].every(Number.isFinite)) continue;
         if (x0 >= hi || x1 <= lo) continue;
         const c0 = Math.max(x0, lo);
         const c1 = Math.min(x1, hi);
         if (c0 >= c1) continue;
-        const timed = [s.x0, s.x1, xEnds[0], xEnds[1]].some((v) => String(v).includes("T"));
+        const timed = hasClockTime(c0) || hasClockTime(c1);
         s.x0 = formatMs(c0, timed);
         s.x1 = formatMs(c1, timed);
       } else {
@@ -127,6 +136,7 @@ function clipRects(
         const x1 = Number(s.x1);
         const lo = Number(xEnds[0]);
         const hi = Number(xEnds[1]);
+        if (![x0, x1, lo, hi].every(Number.isFinite)) continue;
         if (x0 >= hi || x1 <= lo) continue;
         const c0 = Math.max(x0, lo);
         const c1 = Math.min(x1, hi);
@@ -140,6 +150,7 @@ function clipRects(
       const y1 = Number(s.y1);
       const ylo = Number(yEnds[0]);
       const yhi = Number(yEnds[1]);
+      if (![y0, y1, ylo, yhi].every(Number.isFinite)) continue;
       if (y0 >= yhi || y1 <= ylo) continue;
       const cy0 = Math.max(y0, ylo);
       const cy1 = Math.min(y1, yhi);

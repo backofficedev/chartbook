@@ -1601,11 +1601,14 @@ def _as_its_commit_has_it(raw: Mapping[str, Any], asset: str, review: ReviewEntr
     named = review.target_hash if review.scope == "definition" else review.spec_hash
     if not named or not target.get("method_hash") or target.get("spec_hash"):
         return target
+    from chartbook.config import reading_a_stored_version
+
     write_up = safe_relative(hashing.write_up_file(ref.kind, dict(entry)) or "")
     docs = tomlfile.text_of(read([write_up])[write_up], write_up) if write_up in entries else None
-    if hashing.method_hash(ref.kind, dict(entry), docs_text=docs) != target["method_hash"]:
-        return target
-    now, typed = hashing.definition_hashes(ref.kind, dict(entry), docs_text=docs)
+    with reading_a_stored_version():
+        if hashing.method_hash(ref.kind, dict(entry), docs_text=docs, name=ref.name) != target["method_hash"]:
+            return target
+        now, typed = hashing.definition_hashes(ref.kind, dict(entry), docs_text=docs, name=ref.name)
     return {**target, "spec_hash": now, reviewed.OTHER_HASH: typed}
 
 

@@ -1,6 +1,6 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, findPoint, hasPoints, inRows, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
+import { addressOf, clipRects, findPoint, hasPoints, inRows, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
@@ -80,12 +80,27 @@ function viewOf(node: HTMLElement): Record<string, unknown> {
   return Object.fromEntries(held.map(([name, axis]) => [`${name}.range`, [...axis.range]]));
 }
 
-/** What a chart is told to show the whole of itself. */
-function whole(fig: Figure): Record<string, unknown> {
-  const ends = withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
+/** Restored or re-clipped shaded shapes + legend state for a range button or replay after "All". */
+function shapesFor(fig: Figure, compact: boolean, xEnds?: [string | number, string | number]): Record<string, unknown> {
   const saved = fig.layout?.meta?.whole;
-  const restored = saved?.shapes ? { shapes: themed({ ...fig, layout: { ...fig.layout, shapes: saved.shapes } }, false).layout.shapes, ...(typeof saved.showlegend === "boolean" ? { showlegend: saved.showlegend } : {}) } : {};
-  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...restored, ...fitted(fig) };
+  if (!Array.isArray(saved?.shapes) || !saved.shapes.length) return {};
+  const isLog = fig.layout?.yaxis?.type === "log";
+  const yRaw = Array.isArray(saved.yaxis) ? saved.yaxis : fig.layout?.yaxis?.range;
+  const yLinear: [number, number] | undefined = Array.isArray(yRaw)
+    ? (isLog ? [10 ** Number(yRaw[0]), 10 ** Number(yRaw[1])] : [Number(yRaw[0]), Number(yRaw[1])])
+    : undefined;
+  const topShapes = saved.shapes.filter((s: any) => s?.type !== "rect");
+  const rects = xEnds ? clipRects(saved.shapes, xEnds, yLinear, fig.layout?.xaxis?.type) : saved.shapes.filter((s: any) => s?.type === "rect");
+  const themedShapes = themed({ ...fig, layout: { ...fig.layout, shapes: [...topShapes, ...rects] } }, compact).layout.shapes;
+  const traceLegend = Boolean(fig.layout?.meta?.trace_legend ?? fig.data.length > 1);
+  const showlegend = xEnds ? traceLegend || rects.some((s: any) => s.showlegend) : (typeof saved.showlegend === "boolean" ? saved.showlegend : fig.layout?.showlegend);
+  return { shapes: themedShapes, ...(typeof showlegend === "boolean" ? { showlegend } : {}) };
+}
+
+/** What a chart is told to show the whole of itself. */
+function whole(fig: Figure, compact = false): Record<string, unknown> {
+  const ends = withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
+  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...shapesFor(fig, compact), ...fitted(fig) };
 }
 
 function themed(fig: Figure, compact: boolean): Figure {
@@ -189,8 +204,12 @@ export function Plot({
       if (!live) return;
       if (seen.current.of !== fig) seen.current = { of: fig, view: {} };
       const all = fitted(fig);
-      // With the lines and the ticks that go with the whole of a chart, where a claim shows a part of it and that was left
-      const before = Array.isArray(all["yaxis.range"]) && String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]) ? { ...seen.current.view, ...all } : seen.current.view;
+      // With the lines, ticks, and restored shading that go with the whole of a chart, where a claim shows a part of it and that was left
+      const atWholeY = Array.isArray(all["yaxis.range"]) && String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]);
+      const viewX = seen.current.view["xaxis.range"] as [string | number, string | number] | undefined;
+      const before = atWholeY
+        ? { ...seen.current.view, ...shapesFor(fig, compact, viewX), ...all }
+        : seen.current.view;
       if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
       if (!live) return;
       // A link to a point of a line that was hidden, or outside what is shown, has it seen
@@ -199,7 +218,7 @@ export function Plot({
       if (along?.range && along.type !== "category") {
         const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];
         if (at < Math.min(from, to) || at > Math.max(from, to)) {
-          await Plotly.relayout(node, whole(fig));
+          await Plotly.relayout(node, whole(fig, compact));
           if (live) setRange("All");
         }
       }
@@ -249,11 +268,12 @@ export function Plot({
   function pick(id: string, years: number) {
     setRange(id);
     if (!fig || !el.current || !window.Plotly) return;
-    if (!years) return window.Plotly.relayout(el.current, whole(fig));
+    if (!years) return window.Plotly.relayout(el.current, whole(fig, compact));
     const end = lastX(fig) ?? new Date();
     const start = new Date(end);
     start.setFullYear(end.getFullYear() - years);
-    window.Plotly.relayout(el.current, { "xaxis.range": [start.toISOString(), end.toISOString()], ...fitted(fig) });
+    const xEnds: [string, string] = [start.toISOString(), end.toISOString()];
+    window.Plotly.relayout(el.current, { "xaxis.range": xEnds, ...shapesFor(fig, compact, xEnds), ...fitted(fig) });
   }
 
   return (

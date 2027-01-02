@@ -698,7 +698,7 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
         sample = frame.select(on_expr.alias("_on")).drop_nulls().unique().head(500).collect()["_on"].to_list()
         others = sorted(str(one) for one in sample)
         near = difflib.get_close_matches(missing, others, n=1, cutoff=0.5)
-        hint = f" Did you mean {near[0]!r}?" if near else (f" It has {', '.join(others)}." if len(others) <= 8 else "")
+        hint = f" Did you mean {near[0]!r}?" if near else (f" It has {', '.join(others)}." if 0 < len(others) <= 8 else "")
         raise TextChartError(f"`pivot`: {spec.data} has no row where {on_col} is {missing!r}.{hint}")
 
     dups = narrow.filter(pl.struct(["_x", "_on"]).is_duplicated())
@@ -1039,8 +1039,6 @@ def _shaded_bands(
                 if kind == "date":
                     pa = dt_low if a == "" else _parse_date_bound(a, last=False, timed=timed)
                     pb = dt_high if b == "" else _parse_date_bound(b, last=True, timed=timed)
-                    if pa >= pb:
-                        raise TextChartError(f"`shade`: `x` interval [{a!r}, {b!r}] ends on or before it begins.")
                 else:
                     if a != "" and not _is_number(a):
                         raise TextChartError(f"`shade`: {a!r} is not a number on a numeric x-axis.")
@@ -1048,9 +1046,10 @@ def _shaded_bands(
                         raise TextChartError(f"`shade`: {b!r} is not a number on a numeric x-axis.")
                     pa = dt_low if a == "" else float(a)
                     pb = dt_high if b == "" else float(b)
-                    if pa >= pb:
-                        raise TextChartError(f"`shade`: `x` interval [{a!r}, {b!r}] ends on or before it begins.")
-                raw_intervals.append((pa, pb))
+                if a != "" and b != "" and pa >= pb:
+                    raise TextChartError(f"`shade`: `x` interval [{a!r}, {b!r}] ends on or before it begins.")
+                if pa < pb:
+                    raw_intervals.append((pa, pb))
         else:
             assert band.data is not None and band.start is not None and band.end is not None
             if band.data not in shade_frames:
@@ -1738,22 +1737,16 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
         raise (DataNotThereError if isinstance(error, (AssetNotPinnedError, OSError, StoreError)) else TextChartError)(said) from error
 
 
-def _rect_fingerprint(rect: Mapping[str, Any]) -> tuple:
-    return (
-        rect.get("name"),
-        rect.get("xref"),
-        rect.get("yref"),
-        rect.get("x0"),
-        rect.get("x1"),
-        rect.get("y0"),
-        rect.get("y1"),
-        rect.get("fillcolor"),
-        rect.get("showlegend"),
-    )
+def _rect_geometry(rect: Mapping[str, Any]) -> tuple:
+    return (rect.get("xref"), rect.get("yref"), rect.get("x0"), rect.get("x1"), rect.get("y0"), rect.get("y1"))
+
+
+def _rect_style(rect: Mapping[str, Any]) -> tuple:
+    return (rect.get("name"), rect.get("fillcolor"), rect.get("showlegend"))
 
 
 def _says(figure: Optional[Mapping[str, Any]]) -> tuple:
-    """What a figure tells its reader: its points and data-backed bands, and then its titles and config. Not its look, which another ChartBook may draw otherwise."""
+    """What a figure tells its reader: its points and data-backed band geometry, and then its titles and config. Not its look, which another ChartBook may draw otherwise."""
     figure = figure or {}
     layout = figure.get("layout") or {}
 
@@ -1762,15 +1755,16 @@ def _says(figure: Optional[Mapping[str, Any]]) -> tuple:
 
     drawn = figure.get("data") or []
     rects = [one for one in layout.get("shapes") or [] if isinstance(one, Mapping) and one.get("type") == "rect"]
-    data_rects = [_rect_fingerprint(one) for one in rects if isinstance(one.get("meta"), Mapping) and one["meta"].get("source") == "data"]
-    inline_rects = [_rect_fingerprint(one) for one in rects if not (isinstance(one.get("meta"), Mapping) and one["meta"].get("source") == "data")]
-    return ([(one.get("meta"), one.get("x"), one.get("y")) for one in drawn], data_rects), (
+    data_rects = [one for one in rects if isinstance(one.get("meta"), Mapping) and one["meta"].get("source") == "data"]
+    inline_rects = [one for one in rects if not (isinstance(one.get("meta"), Mapping) and one["meta"].get("source") == "data")]
+    return ([(one.get("meta"), one.get("x"), one.get("y")) for one in drawn], [_rect_geometry(one) for one in data_rects]), (
         [(one.get("name"), one.get("type"), one.get("yaxis")) for one in drawn],
         title(layout),
         title(layout.get("xaxis")),
         *(unit_over(layout, axis) for axis in ("yaxis", "yaxis2")),
         is_log(layout),
-        inline_rects,
+        [_rect_style(one) for one in data_rects],
+        [(_rect_geometry(one), _rect_style(one)) for one in inline_rects],
     )
 
 
@@ -1849,7 +1843,9 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
         except ModuleNotFoundError:
             raise
         except Exception as error:  # noqa: BLE001 - whatever stops the drawing is said by the chart's name
-            raise TextChartError(f"chart/{name} is not drawn: {error}") from error
+            err = TextChartError(f"chart/{name} is not drawn: {error}")
+            err.drawn = tuple(drawn)
+            raise err from error
         drawn.append(one)
     if wrong:
         error = wrong[0] if len(wrong) == 1 else (DataNotThereError if all(isinstance(one, DataNotThereError) for one in wrong) else TextChartError)("\n".join(map(str, wrong)))

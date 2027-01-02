@@ -9782,10 +9782,14 @@ def with_hashes_to_review(record: dict, hashes: Optional[Mapping[str, str]]) -> 
 
 def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path) -> dict[str, tuple[str, str]]:
     """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder* (:func:`_lay_out_the_definitions`)."""
+    from chartbook.config import reading_a_stored_version
+
     found = {}
-    for asset_id, (ref, entry) in _lay_out_the_definitions(taken, store, records, documents, folder)[1].items():
-        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):  # left out, and the review is then not of a definition anybody can see
-            found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
+    laid = _lay_out_the_definitions(taken, store, records, documents, folder)[1]
+    with reading_a_stored_version():
+        for asset_id, (ref, entry) in laid.items():
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):  # left out, and the review is then not of a definition anybody can see
+                found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder, name=ref.name)
     return found
 
 
