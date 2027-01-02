@@ -6,6 +6,7 @@ may be away.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -421,3 +422,103 @@ def test_a_project_of_charts_alone_is_told_of_no_build_script(sandbox, monkeypat
     assert "Drew the charts of bank/study." in ran
     for said in (before, ran, _typed(study, "run", "--check")):
         assert "build script" not in said and "Ran build" not in said and "[scripts]" not in said, said
+
+
+SHOWN = '\n[claims.steep]\nname = "Steep"\nbody = "It rose!"\nshown_by = [{ asset = "chart/mine", x_range = ["2020-06", "2020-09"], caption = "Yields" }]\n'
+
+
+@pytest.mark.parametrize("was, is_now, said", [
+    (SHOWN[SHOWN.index("shown_by"):], "", "it no longer shows chart/mine"),
+    ('"2020-06"', '"2020-07"', "the x_range of chart/mine was 2020-06..2020-09 and is 2020-07..2020-09"),
+    (', x_range = ["2020-06", "2020-09"]', "", "the x_range of chart/mine is gone"),
+    ('"Yields"', '"Jobs"', "the caption of chart/mine was Yields and is Jobs"),
+    ('"chart/mine"', '"chart/theirs"', "it no longer shows chart/mine; it shows chart/theirs too"),
+    ("It rose!", "It fell!", "it said “rose!” and says “fell!”"),
+])
+def test_what_changed_in_what_a_claim_shows_is_said_of_the_chart(sandbox, was, is_now, said):
+    """A chart taken away was "it no longer says “!”", and another end of its axis "its text changed"."""
+    folder = _rates(sandbox / "own", RATES + CHART.format(at="") + SHOWN)
+    _commit(folder)
+    _typed(folder, "run")
+    _typed(folder, "review", "add", "claim/steep", "--scope", "text", "--verdict", "approved", "--set", "reviewer=sam", "--set", "reviewer_type=ai")
+    text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    assert was in text.partition("[claims.steep]")[2]
+    before, mark, after = text.partition("[claims.steep]")
+    _write(folder / "chartbook.toml", before + mark + after.replace(was, is_now))
+    found = " ".join(_typed(folder, "review", "ls").split())
+    assert said in found, found
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_an_edit_of_chartbook_toml_is_not_called_new_data(tmp_path, change):
+    folder = _rates(tmp_path / "own", RATES + CHART.format(at=""))
+    textcharts.draw(folder)
+    text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    _write(folder / "chartbook.toml", text.replace(*CHANGES[change]))
+    assert textcharts.not_as_drawn(folder, load_manifest(folder))["mine"] == "what chartbook.toml says of it has changed since it was drawn."
+
+
+@pytest.mark.parametrize("file", ["rates", "recessions"])
+def test_new_data_are_called_that(tmp_path, file):
+    folder = _rates(tmp_path / "own", RATES + CHART.format(at=""))
+    textcharts.draw(folder)
+    path = folder / f"_data/{file}.parquet"
+    rows = pl.read_parquet(path)
+    rows.with_columns(DGS10=pl.col("DGS10") + 1).write_parquet(path) if file == "rates" else rows.with_columns(trough=pl.col("later")).write_parquet(path)
+    assert textcharts.not_as_drawn(folder, load_manifest(folder))["mine"] == "its data have changed since it was drawn."
+
+
+# --- what is said, and where ----------------------------------------------------------------------
+
+
+def _wrong(tmp_path: Path, chart: str) -> Path:
+    folder = _rates(tmp_path / "own", RATES + chart)
+    _commit(folder)
+    return folder
+
+
+@pytest.mark.parametrize("more", ["", "Nothing after it was run"])
+@pytest.mark.parametrize("error, stop", [("it is no column. Did you mean 'rec'?", "?"), ("it is gone!", "!"), ("it is gone", "."), ("it is gone.", "."), ("two are gone\nand one is there", ".")])
+def test_an_error_ends_in_one_stop(error, stop, more):
+    """`chartbook run` said "Did you mean 'rec'?."."""
+    from chartbook.utils import and_also
+
+    assert and_also(error, more) == f"{error.rstrip('.!?')}{stop}" + (f" {more}." if more else "")
+
+
+def test_several_charts_that_are_wrong_are_counted_first_in_json(sandbox):
+    """The first was the message, and the others were in its hint."""
+    folder = _wrong(sandbox, '[charts.one]\ndata = "dataframe/rates"\ny = ["nine"]\n[charts.two]\ndata = "dataframe/rates"\ny = ["eight"]\n')
+    done = CliRunner().invoke(main, ["charts", "draw", "--project-dir", str(folder), "--json"])
+    error = json.loads(done.stdout)["error"]
+    assert done.exit_code == 1 and error["message"] == "2 charts are not drawn."
+    assert "chart/one" in error["hint"] and "chart/two" in error["hint"]
+
+
+@pytest.mark.parametrize("key", ["xlim", "ylim", "y2lim", "x_range", "y_range", "ymin", "ymax"])
+def test_a_limit_on_the_chart_itself_is_refused_by_any_name(key):
+    raw = {"charts": {"c": {"data": "dataframe/rates", "y": ["ten"], key: [0, 1]}}}
+    textcharts.expand(raw)
+    with pytest.raises(textcharts.TextChartError, match="`shown_by` with these limits"):
+        textcharts.read_spec("c", raw["charts"]["c"])
+
+
+def test_a_sentence_is_not_put_on_the_line_to_type(sandbox, monkeypatch):
+    from chartbook import export_tex
+
+    study = _study(sandbox, "store")
+    _typed(study, "run")
+    monkeypatch.setenv("CHARTBOOK_STORE", str(sandbox / "nothing"))
+    sourcing._read.clear()
+    warned: list = []
+    export_tex._draw_its_charts(study, load_manifest(study), warned)
+    lines = "\n".join(warned).splitlines()
+    assert "The chart is exported as it was drawn before." in "\n".join(warned)
+    assert not [one for one in lines if one.startswith("  ") and "The chart is exported" in one], lines
+
+
+def test_a_glyph_that_is_lacking_is_told_by_the_title_as_it_is_read(tmp_path):
+    folder = _rates(tmp_path / "own", RATES.replace('"10-year"', '"\U00013000"') + CHART.format(at="").replace('"Yields and jobs"', '"The yields of government bonds and the number of jobs in every month of the year"'))
+    with pytest.warns(UserWarning, match="empty box") as told:
+        textcharts.draw(folder)
+    assert not [one for one in told if "<br>" in str(one.message)]
