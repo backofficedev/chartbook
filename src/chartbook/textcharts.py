@@ -471,7 +471,7 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
 
 def _with_a_short_key(axis: str, text: str) -> str:
     """How to write a line that is given as *text* alone: a formula, or the name of a column. Of one that may be either, each."""
-    said = json.dumps(text, ensure_ascii=False)
+    said = _in_quotes(text)
     column = f"{axis}.short_key = {{ column = {said} }}"
     try:
         formulas.parse(text)
@@ -504,7 +504,7 @@ def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False) -
     try:
         formulas.parse(formula)
     except formulas.FormulaError as error:
-        raise TextChartError(f'{at} = "{formula}" is read as a formula, and {error} If it is the name of a column, write {axis}.{_toml_key(key)} = {{ column = {json.dumps(formula, ensure_ascii=False)} }}') from None
+        raise TextChartError(f'{at} = "{formula}" is read as a formula, and {error} If it is the name of a column, write {axis}.{_toml_key(key)} = {{ column = {_in_quotes(formula)} }}') from None
     return Line(key, key, said.get("label"), formula, said.get("unit"))
 
 
@@ -1458,7 +1458,7 @@ def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: M
         short = re.sub(r"\W+", "_", signs).strip("_").lower()
         short = short if short.isidentifier() and not keyword.iskeyword(short) else f"s_{short}"
         its = {"column": signs, **{key: one for key, one in (series.get(signs) or {}).items() if isinstance(one, str)}}
-        table = ", ".join(f"{key} = {json.dumps(one, ensure_ascii=False)}" for key, one in its.items())
+        table = ", ".join(f"{key} = {_in_quotes(one)}" for key, one in its.items())
         return f"{signs!r} is a column of {spec.data}, and a formula reads the signs in its name as its own. Give it a short name where the dataframe is declared, series.{_toml_key(short)} = {{ {table} }}, and write {short} in the formula."
     named = [*columns, *map(str, series)]
     near = [one for one in named if one.casefold() == said.casefold()] or difflib.get_close_matches(said, named, n=1)
@@ -1478,7 +1478,7 @@ def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, name
     if twice is not None:
         raise TextChartError(
             f"{spec.data} has more than one row where {x_name} is {twice}, and a {spec.type} has one value there. "
-            f'If it is a long table with an entity column, reshape it with `pivot`: pivot = {{ on = "country", values = {json.dumps(values, ensure_ascii=False)} }}.'
+            f'If it is a long table with an entity column, reshape it with `pivot`: pivot = {{ on = "country", values = {_in_quotes(values)} }}.'
         )
     places: dict = {}
     for at in x if named else ():
@@ -1506,8 +1506,13 @@ def _computed(line: Line, numbers_of: Mapping[str, list]) -> list:
     return [math.inf if one is None and here else units._without_noise(one) for one, here in zip(_numbers(result), whole)]
 
 
+def _in_quotes(text: str) -> str:
+    """A text as ``chartbook.toml`` has it, whose strings are written as JSON's are."""
+    return json.dumps(text, ensure_ascii=False, allow_nan=True)
+
+
 def _toml_key(name: str) -> str:
-    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name, ensure_ascii=False)
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else _in_quotes(name)
 
 
 def _as_written(line: Line) -> str:
@@ -1516,8 +1521,8 @@ def _as_written(line: Line) -> str:
     said.update({key: one for key, one in (("unit", line.unit), ("label", line.label)) if one})
     at = f"{'y2' if line.right else 'y'}.{_toml_key(line.key)}"
     if line.formula and len(said) == 1:
-        return f"{at} = {json.dumps(line.formula, ensure_ascii=False)}"
-    return f"{at} = {{ " + ", ".join(f"{key} = {json.dumps(one, ensure_ascii=False)}" for key, one in said.items()) + " }"
+        return f"{at} = {_in_quotes(line.formula)}"
+    return f"{at} = {{ " + ", ".join(f"{key} = {_in_quotes(one)}" for key, one in said.items()) + " }"
 
 
 def _declared_in(said: str, found: tuple[str, Mapping[str, Any]], unit: str) -> str:
