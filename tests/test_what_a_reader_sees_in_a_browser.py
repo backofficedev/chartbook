@@ -419,6 +419,17 @@ def test_a_lone_point_is_a_dot_of_its_line_and_the_line_has_no_other(tmp_path, p
     assert seen["colors"][0] == seen["colors"][1]
     page.mouse.click(*seen["at"])
     page.wait_for_function("decodeURIComponent(location.href).endsWith('part=a/2022-06-15')", timeout=10_000)
+    # Zoomed by hand, two clicks go back to the whole: with 4,000 markers to draw, the second came too late
+    box = page.locator(".js-plotly-plot .nsewdrag").first.bounding_box()
+    begins, across = box["x"], box["width"]
+    page.mouse.move(begins + 0.2 * across, box["y"] + 50)
+    page.mouse.down()
+    page.mouse.move(begins + 0.6 * across, box["y"] + 50, steps=4)
+    page.mouse.up()
+    first = "String(document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range[0]).slice(0, 10)"
+    page.wait_for_function(f"{first} > '2012'", timeout=10_000)
+    page.mouse.dblclick(begins + 0.5 * across, box["y"] + 50)
+    page.wait_for_function(f"{first} === '2010-01-01'", timeout=10_000)
     # and in the file by itself, which a document shows, the axis ends at the data too
     page.goto((tmp_path / "_output/charts/c.html").as_uri())
     page.wait_for_function("document.querySelector('.js-plotly-plot')?._fullLayout?.xaxis", timeout=20_000)
