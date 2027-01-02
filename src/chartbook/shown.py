@@ -479,8 +479,8 @@ def in_address(axes: Mapping[str, list], *, figure: Optional[Mapping[str, Any]] 
             if showlegend != bool(layout.get("showlegend")):
                 asked["showlegend"] = showlegend
                 orig_t = (layout.get("margin") or {}).get("t") if isinstance(layout.get("margin"), Mapping) else None
-                if isinstance(orig_t, (int, float)):
-                    asked["margin.t"] = orig_t + (30 if showlegend else -30)
+                if isinstance(orig_t, (int, float)) and not isinstance(orig_t, bool):
+                    asked["margin.t"] = max(0, orig_t + (30 if showlegend else -30))
     return f"#axes={quote(jsonfile.dumps(asked), safe='')}"
 
 

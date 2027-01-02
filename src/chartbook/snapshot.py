@@ -7461,11 +7461,14 @@ def materialize(
 
     # Materialized tables are file inputs to the version renderer; no database
     # or warehouse connection is opened while rendering a published snapshot.
+    from chartbook.config import reading_a_stored_version
+
     manifest_path = folder / "chartbook.toml"
-    try:
-        raw = read_merged_manifest(folder)[0] if manifest_path.is_file() else {}
-    except (OSError, ValueError):
-        raw = _read_manifest_file(folder) if manifest_path.is_file() else {}
+    with reading_a_stored_version():
+        try:
+            raw = read_merged_manifest(folder)[0] if manifest_path.is_file() else {}
+        except (OSError, ValueError):
+            raw = _read_manifest_file(folder) if manifest_path.is_file() else {}
     changed = False
     for k, record in taken.assets.items():
         if _is_unpublished_asset(k, record):
@@ -7497,12 +7500,20 @@ def materialize(
     if changed:
         import tomli_w
 
-        from chartbook.manifest import strip_internal_keys
+        from chartbook import textcharts
+        from chartbook.publish import strip_internal_keys
 
-        # Strip [project] includes (and legacy claims) and internal keys before writing the flattened chartbook.toml
+        # Strip [project] includes (and legacy claims), loader-filled text-chart paths, and internal keys
         if isinstance(raw.get("project"), dict):
             raw["project"].pop("includes", None)
             raw["project"].pop("claims", None)
+        for chart_id, chart_entry in (raw.get("charts") or {}).items():
+            if isinstance(chart_entry, dict) and chart_entry.get("_text_chart"):
+                html_p, pdf_p = textcharts.paths_of(chart_id)
+                if chart_entry.get("path") == html_p:
+                    chart_entry.pop("path", None)
+                if chart_entry.get("preview_path") == pdf_p:
+                    chart_entry.pop("preview_path", None)
         manifest_path.write_text(tomli_w.dumps(strip_internal_keys(raw)), encoding="utf-8", newline="\n")
     if index_record is not None:
         try:

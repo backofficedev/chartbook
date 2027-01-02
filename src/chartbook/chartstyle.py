@@ -233,7 +233,11 @@ def styled(figure: Mapping[str, Any], style: Style) -> dict:
         color = style.colors[number % COLORS]
         traces.append({**trace, "marker": {**trace.get("marker", {}), "color": color}} if trace.get("type") == "bar" else {**trace, "line": {**trace.get("line", {}), "color": color, "width": width}})
     letters = style.letters()
-    meta = {"chartbook": "text", **({"style": letters} if letters else {})}
+    existing_meta = figure["layout"].get("meta")
+    meta = {k: v for k, v in (existing_meta.items() if isinstance(existing_meta, Mapping) else ()) if k != "style"}
+    meta["chartbook"] = "text"
+    if letters:
+        meta["style"] = letters
     return {**figure, "data": traces, "layout": {**figure["layout"], "meta": meta}}
 
 

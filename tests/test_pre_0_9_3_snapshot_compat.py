@@ -641,3 +641,92 @@ def test_missing_detects_chart_only_pipeline_with_included_text_charts(tmp_path:
     walk = missing._Walk(store.FolderStore(tmp_path / "store"), None, lambda _s: None, tmp_path, tmp_path, None)
     _needs, _untold, builds = walk.needs(place)
     assert builds is True
+
+
+def test_materialize_with_table_dataframe_preserves_text_charts_and_pre_0_9_3_script_charts(tmp_path: Path):
+    """snapshot.materialize() rewriting chartbook.toml must not crash, leak _text_chart, or corrupt text/legacy charts."""
+    from chartbook import tomlfile
+
+    local_store = store.FolderStore(tmp_path / "store")
+    doc_dir = tmp_path / "snap_docs"
+    doc_dir.mkdir()
+    (doc_dir / "chartbook.toml").write_text(
+        """
+[project]
+id = "acme/mat"
+name = "Mat"
+
+[dataframes.tbl]
+name = "DB Table"
+source = "duck"
+table = "my_table"
+date_col = "date"
+series.v = { name = "V", unit = "pct" }
+
+[charts.modern]
+name = "Modern text chart"
+data = "dataframe/tbl"
+y = ["v"]
+
+[charts.legacy]
+name = "Legacy script chart"
+path = "./_output/legacy.html"
+data = "FRED"
+caption = "Legacy."
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    pq_path = tmp_path / "tbl.parquet"
+    pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 1, 2)], "v": [1.0, 2.0]}).write_parquet(pq_path)
+    html_path = tmp_path / "legacy.html"
+    html_path.write_text("<html><body>legacy</body></html>", encoding="utf-8")
+
+    doc_obj = local_store.put(doc_dir)
+    pq_obj = local_store.put(pq_path)
+    html_obj = local_store.put(html_path)
+    taken = snapshot.Snapshot(
+        pipeline="acme/mat",
+        commit="0" * 40,
+        subdirectory="",
+        made_at="2026-01-01T00:00:00Z",
+        documents={"content_hash": doc_obj.content_hash, "size_bytes": doc_obj.size_bytes, "files": ["chartbook.toml"]},
+        assets={
+            "dataframe/tbl": {
+                "id": "acme/mat:dataframe/tbl",
+                "kind": "Dataframe",
+                "ref": {"kind": "dataframe", "name": "tbl"},
+                "content_hash": pq_obj.content_hash,
+                "size_bytes": pq_obj.size_bytes,
+                "location": {"kind": "table", "source": "duck", "table": "my_table"},
+            },
+            "chart/legacy": {
+                "id": "acme/mat:chart/legacy",
+                "kind": "Chart",
+                "ref": {"kind": "chart", "name": "legacy"},
+                "content_hash": html_obj.content_hash,
+                "size_bytes": html_obj.size_bytes,
+                "location": {"kind": "file", "path": "./_output/legacy.html"},
+            },
+        },
+    )
+
+    out_dir = tmp_path / "materialized"
+    snapshot.materialize(taken, out_dir, local_store, data=True)
+
+    raw_written = tomlfile.read(out_dir / "chartbook.toml")
+    assert "_text_chart" not in raw_written["charts"]["modern"]
+    assert "path" not in raw_written["charts"]["modern"]
+    assert "preview_path" not in raw_written["charts"]["modern"]
+    assert raw_written["charts"]["legacy"]["path"] == "./_output/legacy.html"
+    assert "preview_path" not in raw_written["charts"]["legacy"]
+    assert "depends_on" not in raw_written["charts"]["legacy"]
+
+    with config.reading_a_stored_version():
+        reloaded = manifest_mod.load_manifest(out_dir)
+        assert textcharts.is_text(reloaded["charts"]["modern"], "modern")
+        assert not textcharts.is_text(reloaded["charts"]["legacy"], "legacy")
+        modern_spec = hashing.asset_spec_dict("chart", reloaded["charts"]["modern"], out_dir, name="modern")
+        legacy_spec = hashing.asset_spec_dict("chart", reloaded["charts"]["legacy"], out_dir, name="legacy")
+        assert modern_spec.get("drawn_from") == "dataframe/tbl"
+        assert "drawn_from" not in legacy_spec

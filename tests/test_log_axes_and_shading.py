@@ -500,3 +500,47 @@ shade = [{ label = "S", data = "  dataframe/missing_s  ", start = "a", end = "b"
 
     spec = hashing.asset_spec_dict("chart", {"name": "C", "data": "  dataframe/present  ", "y": ["v"]}, tmp_path, name="c")
     assert spec["drawn_from"] == "dataframe/present"
+
+
+def test_chartstyle_styled_preserves_trace_legend_for_labeled_single_series_shaded_chart(tmp_path: Path):
+    from chartbook import chartstyle
+
+    (tmp_path / "_data").mkdir()
+    pl.DataFrame({
+        "date": [date(2020, 1, 1), date(2020, 3, 1), date(2024, 1, 1), date(2024, 12, 1)],
+        "dgs10": [1.8, 0.9, 4.1, 4.5],
+    }).write_parquet(tmp_path / "_data/y.parquet")
+    (tmp_path / "chartbook.toml").write_text(
+        """
+[project]
+id = "acme/labeled"
+name = "Labeled"
+
+[dataframes.y]
+path = "./_data/y.parquet"
+date_col = "date"
+series.dgs10 = { name = "10Y", unit = "pct" }
+
+[charts.rate]
+name = "10-year yield"
+data = "dataframe/y"
+y.dgs10 = { label = "10-year Treasury" }
+shade = [{ label = "Recession", x = ["2020-02", "2020-04"] }]
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    textcharts.draw(tmp_path)
+    drawn_fig = textcharts.figure_from_html((tmp_path / "_output/charts/rate.html").read_text(encoding="utf-8"))
+    assert drawn_fig is not None
+    assert drawn_fig["layout"]["meta"]["trace_legend"] is True
+    # Also verify styled() with custom style keeps trace_legend
+    from dataclasses import replace
+
+    custom = chartstyle.styled(drawn_fig, replace(chartstyle.DEFAULT, font="serif", font_size=11))
+    assert custom["layout"]["meta"]["trace_legend"] is True
+    assert custom["layout"]["meta"]["style"]["font"] == "serif"
+    # Zooming to 2024 (outside the 2020 recession) drops Recession but keeps showlegend=True for the labeled line!
+    lim = shown.limited(drawn_fig, {"x_range": "2024-01..2024-12"})
+    assert [s for s in lim["layout"]["shapes"] if s.get("type") == "rect"] == []
+    assert lim["layout"]["showlegend"] is True
