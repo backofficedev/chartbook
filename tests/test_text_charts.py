@@ -1257,3 +1257,23 @@ def test_a_field_named_shown_by_is_left_out_of_a_claims_method_alone():
         assert hashing.method_hash(kind, entry) != hashing.method_hash(kind, {**entry, "shown_by": "Ann"})
     claim = {"body": "Yields rose.", "depends_on": ["dataframe/a"]}
     assert hashing.method_hash("claim", claim) == hashing.method_hash("claim", {**claim, "shown_by": ["chart/yields"]})
+
+
+LIMITS = ["start", "end", "since", "until", "from", "to", "begin", "range", "xlim", "ylim", "x_lim", "x-limits", "xmin", "xmax", "ymin", "ymax", "x_min", "yMax", "x_range", "xrange", "Y_Range"]
+
+
+@pytest.mark.parametrize("key", LIMITS)
+def test_a_field_that_reads_like_a_limit_is_not_ignored(tmp_path, key):
+    """The chart was drawn whole, and `chartbook run --check` said that chartbook.toml is OK."""
+    said = _refused(_project(tmp_path, CHART + f'{key} = "2020"\n'))
+    assert f"`{key}` is not read. A chart is drawn whole, and a claim or a note shows a part of it: under the claim, `shown_by`" in said
+
+
+@pytest.mark.parametrize(("key", "said"), [("legend", "has a legend by itself"), ("Legend", "has a legend by itself"), ("xlabel", "An axis says the unit"), ("LogY", 'write y_scale = "log"'), ("groupby", "reshape it with `pivot`")])
+def test_a_field_is_known_however_it_is_typed(tmp_path, key, said):
+    assert said in _refused(_project(tmp_path, CHART + f"{key} = true\n"))
+
+
+def test_what_a_chart_does_read_is_never_refused():
+    its = {"name", "description", "tags", "docs", "docs_path", "depends_on", "verified_by", "publish", "keep", "lock", "path", "preview_path", "code", "collection", "lead", "order", "aliases", "caption", "sources_line", "excel_path"}
+    assert [key for key in its | set(textcharts.SPEC_KEYS) if textcharts._bare(key) in textcharts._NOT_READ] == []

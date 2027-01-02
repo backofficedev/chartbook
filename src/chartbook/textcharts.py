@@ -169,6 +169,11 @@ def is_text(entry: object, name: Optional[str] = None) -> bool:
     return True
 
 
+def _bare(key: object) -> str:
+    """A field's name however it is typed: ``xlim``, ``x_lim`` and ``X-Lim`` are one."""
+    return re.sub(r"[-_ ]", "", str(key)).casefold()
+
+
 #: Fields that somebody may try on a chart written as text, each with what to do
 _A_NOTE = "What stands under a chart is its `caption`. Write it there."
 _ITS_LIMITS = "A chart is drawn whole, and a claim or a note shows a part of it: under the claim, `shown_by` with these limits."
@@ -178,24 +183,24 @@ _A_LOOK = "Charts written as text have one look. For another, draw the chart wit
 _A_PIVOT = 'For a long table with one entity column, reshape it with `pivot`: pivot = { on = "country", values = "spread" }.'
 _A_SHADE = 'Shade explicit intervals with `shade`: shade = [{ label = "Recession", x = ["2020-02", "2020-04"] }] or { label = "NBER recessions", data = "dataframe/recessions", start = "peak", end = "trough" }.'
 _ROWS = "A chart is drawn of every row. Make a dataframe of the rows you want in the build, and name that one."
-_NOT_READ = {
+_NOT_READ = {_bare(key): why for key, why in {
     "kind": 'How a chart is drawn is its `type`: write type = "bar", or nothing for lines.',
     "title": "The title of a chart is its `name`. Write it there.",
     "subtitle": _A_NOTE, "note": _A_NOTE, "notes": _A_NOTE,
     "sources": "The line of sources is made from the `sources` of its dataframes. To write the whole line yourself, use `sources_line`.",
-    "x_range": _ITS_LIMITS, "y_range": _ITS_LIMITS, "y2_range": _ITS_LIMITS,
+    **{key: _ITS_LIMITS for key in ("x_range", "y_range", "y2_range", "range", "start", "end", "begin", "since", "until", "from", "to", "x_lim", "y_lim", "x_limits", "y_limits", "x_min", "x_max", "y_min", "y_max")},
+    "legend": "A chart of more than one line has a legend by itself, with the `label` of each line, or else its name.",
     "y3": "A chart has two vertical axes, `y` and `y2`. Make two charts.",
     "y2_scale": 'The axis on the left can be a log one, y_scale = "log", in a chart without `y2`.',
-    "log": 'For a log axis, write y_scale = "log".', "scale": 'For a log axis, write y_scale = "log".',
-    **{key: 'For a log axis, write y_scale = "log".' for key in ("log_y", "logy", "ylog", "yscale")},
+    **{key: 'For a log axis, write y_scale = "log".' for key in ("log", "scale", "log_y", "y_log")},
     "recessions": _A_SHADE, "shading": _A_SHADE, "shaded": _A_SHADE,
     "label": _A_LABEL, "labels": _A_LABEL, "formula": 'A formula belongs to a line: y.slope = "dgs10 - dgs2".',
-    "unit": _ITS_AXIS, "xlabel": _ITS_AXIS, "ylabel": _ITS_AXIS, "x_label": _ITS_AXIS, "y_label": _ITS_AXIS, "y2_label": _ITS_AXIS,
+    "unit": _ITS_AXIS, "x_label": _ITS_AXIS, "y_label": _ITS_AXIS, "y2_label": _ITS_AXIS,
     "color": _A_LOOK, "colors": _A_LOOK, "style": _A_LOOK, "width": _A_LOOK, "height": _A_LOOK,
     "filter": _ROWS, "where": _ROWS, "query": _ROWS,
     "pick": _A_PIVOT, "picks": _A_PIVOT, "value": _A_PIVOT, "values": _A_PIVOT,
     "by": _A_PIVOT, "hue": _A_PIVOT, "color_by": _A_PIVOT, "group": _A_PIVOT, "group_by": _A_PIVOT, "lines": _A_PIVOT, "entity": _A_PIVOT,
-}
+}.items()}
 
 
 def paths_of(name: str) -> tuple[str, str]:
@@ -290,8 +295,9 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     if scale == "log" and "y2" in entry:
         raise TextChartError('A chart with a log axis has no `y2`: the numbers of the two would not stand at the same lines. Make two charts.')
     shade = _read_shade(entry, log=scale == "log")
-    for key, why in _NOT_READ.items():
-        if key in entry:
+    for key in entry:
+        why = None if key in SPEC_KEYS else _NOT_READ.get(_bare(key))
+        if why is not None:
             raise TextChartError(f"`{key}` is not read. {why}")
     for key in ("caption", "sources_line"):
         check_text(key, entry.get(key))
