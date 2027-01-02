@@ -386,7 +386,7 @@ KEYS = {
     "via": ("text", "What leads to it"),
     "violations": ("list", "The rules in `[audit]` that are broken"),
     "warnings": ("texts", "What is worth a look and is not wrong"),
-    "what_changed": ("texts", "For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do"),
+    "what_changed": ("texts", "For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit, its name where a chart prints it; and which files of a folder do"),
     "why": ("text", "Why the review is not current: what changed since, and what was what where the review or the store says"),
     "without_snapshot": ("list", "Pipelines of the old catalog with no snapshot in a store"),
     "worktrees": ("paths", "The same folder in each git worktree of its repository that is trusted because it is; after `trust --forget`, those that are no longer"),

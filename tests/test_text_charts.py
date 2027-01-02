@@ -102,7 +102,7 @@ def test_what_depends_on_says_already_stays(tmp_path):
         ('data = "dataframe/treasury_yields"\ny.slope = "dgs10 ** 2"', "'dgs10 ** 2' is not read. A formula has series, numbers"),
         ('data = "dataframe/treasury_yields"\ny.slope = "log(dgs10)"', "'log(dgs10)' is not read"),
         ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If all of it is the name of one column, write y.slope = { column = "10-year yield" }'),
-        ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "it names no series"),
+        ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "It names no series"),
         ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'y.short_key = "dgs10 - dgs2" if it is a formula'),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10 - dgs2"]', 'Give the line a short key: y.short_key = "dgs10 - dgs2"'),
         ('data = "dataframe/treasury_yields"\ny.slope = { formula = "dgs10 - dgs2", column = "dgs10" }', "a line is one of the two"),
@@ -691,7 +691,7 @@ def test_a_number_in_a_formula_is_no_series_of_its_own(formula, unit):
     ("line", "columns", "said"),
     [
         ('y.it = "dgs10 - #dgs2"', {}, "'#' is not read"),
-        ('y.it = "dgs10 - class"', {"class": [1, 2, 3]}, 'series.class_ = { column = "class" }'),
+        ('y.it = "dgs10 - class"', {"class": [1, 2, 3]}, 'series.s_class = { column = "class" }'),
         ('y.it = { formula = "dgs10 / dgs2", unit = "decimal" }', {"dgs10": [0, 1, 1], "dgs2": [0, 1, 1]}, "divides by zero where date is 2026-12-28"),
         ('y.it = "big - dgs2"', {"big": [2**60 + 1] * 3, "dgs2": [2**60] * 3}, "big has whole numbers above 2^53"),
     ],
@@ -1302,6 +1302,21 @@ def test_what_a_chart_does_read_is_never_refused():
     assert [key for key in its | set(textcharts.SPEC_KEYS) if textcharts._why_not_read(key)] == []
 
 
+@pytest.mark.parametrize("word", ["lag", "fill", "diff", "template", "grid", "transform", "color", "legend", "axis", "stacked", "rolling", "smooth", "opacity", "marker", "annotation", "theme", "limit", "facet", "bins", "scale"])
+@pytest.mark.parametrize("beside", ["note", "id", "days", "rate", "checked", "source", "author", "notes", "date", "version", "reason", "comment", "url"])
+def test_a_field_with_a_word_of_a_drawing_and_another_is_somebodys_own(word, beside):
+    """`lag_days = 3` and `legend_note = "..."`, which a policy may ask for, stopped the whole manifest."""
+    for key in (f"{word}_{beside}", f"{beside}_{word}", f"{word}{beside.capitalize()}"):
+        assert textcharts._why_not_read(key) is None, key
+
+
+@pytest.mark.parametrize("key", ["lag_days", "fill_rate", "diff_note", "template_id", "grid_id", "transform_note", "normalized", "color_checked", "legend_note", "tick_size"])
+def test_a_field_of_ones_own_is_kept(tmp_path, key):
+    folder = _project(tmp_path, CHART + f"{key} = 3\n")
+    assert load_manifest(folder)["charts"]["yields"][key] == 3
+    textcharts.draw(folder)
+
+
 #: What somebody who knows Plotly, matplotlib, seaborn, Vega or ggplot would try
 GUESSED = """
     stacked stack barmode bar_mode barstack stackgroup grouped_bars orientation horizontal mode mark marks encoding facet facet_col subplots secondary_y right left_axis
@@ -1309,8 +1324,9 @@ GUESSED = """
     annotations annotation text hline hlines vline vlines v_line shapes bands vrect axvspan
     limits limit domain zoom x_window xrange ylim
     chart_style color colour color_map colorway palette theme template style font font_size fontsize figsize size width height dpi aspect_ratio margin opacity alpha
+    fill_color fill_between bar_width bar_gap legend_title legend_loc x_tick_format tick_angle tick_labels y_axis_range rolling_mean moving_average show_right_axis top_margin dashed_line lag_12 showLegend lineWidth
     line_style linestyle linewidth line_width line_dash dash markers marker marker_size show_markers grid show_grid background hover hovermode tooltip layout smooth interpolate
-    rolling rolling_window lag lags shift diff pct_diff cumulative normalize normalized rebase resample aggregate agg average transform
+    rolling rolling_window lag lags shift diff pct_diff cumulative normalize rebase resample aggregate agg average transform
     title subtitle legend show_legend legend_position xlabel ylabel labels log logy log_scale scale kind hue group by filter where query sort order_by
     date_col series key_col key_cols columns table source format read_options body shown_by
 """.split()

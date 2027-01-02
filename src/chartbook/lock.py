@@ -1447,6 +1447,36 @@ def rows_not_hashed_now(after: Lock, before: Lock) -> list[tuple[str, str]]:
     return sorted(found)
 
 
+def called_otherwise(after: Lock, before: Lock, units_said: Mapping[str, str]) -> dict:
+    """What a chart written as text now prints otherwise of each dataframe it is drawn from, in a few words, by asset ID: ``the name of 'ten' was '10-year' and is '10y'``.
+
+    The pin holds these words (``called``, :func:`_with_what_charts_print`), and no hash of the data says that one changed.
+
+    :param units_said: The dataframes of which a changed unit is said already (:attr:`PinReport.units_said`).
+    """
+    from chartbook.identity import plain_line
+
+    def words(called: Mapping) -> dict:
+        series = {key: {"column": key, **one} for key, one in (called.get("series") or {}).items() if isinstance(one, Mapping)}
+        return {("date_col", None): called.get("date_col"), **{(word, key): one.get(word) for key, one in series.items() for word in ("name", "unit", "column")}}
+
+    found = {}
+    for asset_id, record in after.assets.items():
+        was, now = ((one or {}).get("called") for one in (before.assets.get(asset_id), record))
+        if not isinstance(was, Mapping) or not isinstance(now, Mapping) or was == now:
+            continue
+        then, since = words(was), words(now)
+        told = []
+        for what_of, key in dict.fromkeys([*since, *then]):
+            old, new = (of.get((what_of, key), key if what_of == "column" else None) for of in (then, since))
+            if old != new and not (what_of == "unit" and asset_id in units_said):
+                what = "its date_col" if key is None else f"the {what_of} of {plain_line(key, 60)!r}"
+                told.append(f"{what} " + " and ".join([f"was {plain_line(old, 60)!r}" if old else "was not given", f"is {plain_line(new, 60)!r}" if new else "is not given"]))
+        if told:
+            found[asset_id] = "; ".join(told[:5]) + (f"; and {len(told) - 5} more" if len(told) > 5 else "")
+    return found
+
+
 def rows_now_said(now: list) -> str:
     """What to say, when a lockfile is written, of the dataframes whose pins record their rows from now on (:func:`rows_pinned_now`)."""
     one = len(now) == 1
@@ -1749,6 +1779,9 @@ class PinReport:
         units_said: For each dataframe of a dependency that moved, the
             columns whose declared unit is another than in the snapshot it
             was pinned to, by asset ID (:func:`chartbook.snapshot.units_changed`).
+        called_said: For each dataframe that a chart written as text is
+            drawn from, by asset ID, what the chart now prints of it
+            otherwise (:func:`called_otherwise`).
         floor: What was done about a manifest whose ``requires_chartbook``
             admitted a ChartBook that cannot read this lockfile
             (:func:`see_to_the_floor`); None where there was nothing to do.
@@ -1806,6 +1839,7 @@ class PinReport:
     rows_said: dict = field(default_factory=dict)
     files_said: dict = field(default_factory=dict)
     units_said: dict = field(default_factory=dict)
+    called_said: dict = field(default_factory=dict)
     floor: Optional["Floor"] = None
     without_rows: list = field(default_factory=list)
     rows_now: list = field(default_factory=list)
@@ -3245,6 +3279,7 @@ def _sync_body(
             after.assets.update(_companions_as_read(of_it, dependency, snapshots_in_store, store))
     _see_to_companions(project_dir, dependencies, only, before, after, store, snapshots_in_store, report)
     _with_what_charts_print(project_dir, dependencies, before, after)
+    report.called_said = called_otherwise(after, before, report.units_said)
 
     # Only keep chartbook.lock when either inputs or outputs is non-empty;
     # preserve existing outputs when rewriting inputs, and skip root notes on

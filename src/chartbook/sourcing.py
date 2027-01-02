@@ -310,7 +310,7 @@ def sources_behind(kind: str, name: str, manifest: Mapping, base: Path, elsewher
                 # A third pipeline's, which is not in the index of the one that names it, and which nothing here names
                 if not said:
                     if owner:
-                        not_read[owner] = f"{owner} is a dependency of {pipeline} and not of this project."
+                        not_read[owner] = f"{pipeline} reads {owner}, and this project does not. Name {owner} under [dependencies] as {pipeline} does, and its sources are read."
                     else:
                         unknown[pipeline] = None
                 continue

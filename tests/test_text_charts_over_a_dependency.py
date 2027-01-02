@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import date, datetime, timedelta, timezone
@@ -149,6 +150,32 @@ def test_a_results_pin_has_no_dataframe_to_draw_and_says_so(sandbox):
     assert "chart/mine is not drawn" in said and "pins only claims and tables" in said
 
 
+def test_a_chart_that_cannot_be_drawn_is_never_said_to_be_put_right_by_drawing_it(sandbox, monkeypatch):
+    """Under `mode = "results"` a point and the site ended in "`chartbook charts draw mine` draws it again", which said only why it cannot."""
+    study, rates = _study(sandbox, "path", CHART + CLAIM), sandbox / "rates"
+    _typed(study, "run")
+    was = (study / "chartbook.toml").read_text(encoding="utf-8")
+    page = study / textcharts.paths_of("mine")[0]
+    _write(study / "chartbook.toml", was.replace("Yields and jobs", "Yields"))
+    for words in (["charts", "get", "chart/mine#ten/2020-01-01"], ["run", "--check"]):
+        assert "charts draw mine" in CliRunner().invoke(main, [*words, "--project-dir", str(study)]).output, words
+    pinned = f"{{ path = '{rates.as_posix()}' }}"
+    assert pinned in was
+    _write(study / "chartbook.toml", was.replace(pinned, f"{{ git = '{rates.as_uri()}', mode = \"results\" }}"))
+    _typed(study, "lock", "inputs", "--update")
+    for words in (["charts", "get", "chart/mine#ten/2020-01-01"], ["run", "--check"], ["docs", "build"], ["charts", "draw"]):
+        said = CliRunner().invoke(main, [*words, "--project-dir", str(study)]).output
+        assert "pins only claims and tables" in said and "charts draw mine" not in said and "draws it again" not in said, words
+    # And with its data out of reach, and no page of it
+    _write(study / "chartbook.toml", was)
+    _typed(study, "lock", "inputs", "--update")
+    page.unlink()
+    monkeypatch.setenv("CHARTBOOK_STORE", str(sandbox / "nothing"))
+    shutil.move(rates, sandbox / "rates_away")
+    said = _typed(study, "docs", "build", code=1)
+    assert "chart/mine is not drawn: " in said and "charts draw" not in said
+
+
 @pytest.mark.parametrize("key", ["data", "shade"])
 def test_a_chart_that_no_one_can_draw_is_not_called_ok(sandbox, key):
     """With no page drawn it was passed over, as one is whose data are not on this computer: `run --check` said OK."""
@@ -215,6 +242,15 @@ def test_the_sources_of_a_third_project_are_followed_where_it_is_pinned_here_too
     said = _typed(last, "run") + _typed(last, "run", "--check")
     assert _drawn(last)[1] == ("Sources: FRED, ICE" if pinned else "Sources: data of bank/macro")
     assert "does not say where its data are from" not in said
+    # Whenever the line has a project in the place of its sources, the check says so, and what brings them
+    told = re.search(r'the sources of bank/macro are not known here, so the chart\'s line of sources has .data of bank/macro.*Name bank/macro under \[dependencies\] as bank/middle does', _typed(last, "run", "--check"), re.S)
+    assert (told is None) is pinned
+    if told:
+        text = (last / "chartbook.toml").read_text(encoding="utf-8")
+        _write(last / "chartbook.toml", text.replace("[dependencies]\n", '[dependencies]\n"bank/macro" = {}\n'))
+        _typed(last, "lock", "inputs")
+        _typed(last, "run")
+        assert _drawn(last)[1] == "Sources: FRED, ICE" and "data of" not in _typed(last, "run", "--check")
 
 
 # --- what a review of the method covers -----------------------------------------------------------
@@ -575,6 +611,41 @@ def test_an_edit_of_chartbook_toml_is_not_called_new_data(tmp_path, change):
     text = (folder / "chartbook.toml").read_text(encoding="utf-8")
     _write(folder / "chartbook.toml", text.replace(*CHANGES[change]))
     assert textcharts.not_as_drawn(folder, load_manifest(folder))["mine"] == "what chartbook.toml says of it has changed since it was drawn."
+
+
+#: What another project may say otherwise of a dataframe that a chart is drawn from: the edit, and what an update says of it
+WORDS = {
+    "a name": ('name = "10-year"', 'name = "10y"', "the name of 'ten' was '10-year' and is '10y'"),
+    "a name that is gone": ('name = "2-year", ', "", "the name of 'two' was '2-year' and is not given"),
+    "a column": ('name = "Jobs", ', 'column = "jobs_last_year", name = "Jobs", ', "the column of 'jobs' was 'jobs' and is 'jobs_last_year'"),
+    "a date_col": ('date_col = "date"', 'date_col = "other_date"', "its date_col was 'date' and is 'other_date'"),
+    "a unit": ('unit = "count:k"', 'unit = "count:M"', "count:k and is count:M"),
+}
+
+
+@pytest.mark.parametrize("how", ["store", "git"])
+@pytest.mark.parametrize("change", WORDS)
+def test_words_of_another_project_are_said_to_be_its_own_and_an_update_names_them(sandbox, change, how):
+    """A check blamed this project's chartbook.toml, and the update said "the 2 things you read are the same"."""
+    study, rates = _study(sandbox, how), sandbox / "rates"
+    _typed(study, "run")
+    assert "are the same" not in _typed(study, "lock", "inputs", "--update", "bank/macro")
+    was, is_now, said = WORDS[change]
+    assert RATES.count(was) == 1
+    _write(rates / "chartbook.toml", RATES.replace(was, is_now))
+    _commit(rates)
+    _typed(rates, "run", "--snapshot")
+    updated = _typed(study, "lock", "inputs", "--update", "bank/macro")
+    assert "you read are the same" not in updated and "rates: " in updated
+    if change != "a unit":
+        assert updated.count(said) == 1, updated
+    else:
+        assert updated.count("count:M") == 1, updated
+    checked = _typed(study, "run", "--check", code=1)
+    assert "[charts.mine] what bank/macro says of its data, such as the name or the unit of a series, has changed since it was drawn." in checked
+    # An edit here is this project's own, whatever there is beside it
+    _write(study / "chartbook.toml", (study / "chartbook.toml").read_text(encoding="utf-8").replace("Yields and jobs", "Yields"))
+    assert "[charts.mine] what chartbook.toml says of it has changed" in _typed(study, "run", "--check", code=1)
 
 
 @pytest.mark.parametrize("file", ["rates", "recessions"])

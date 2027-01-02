@@ -715,7 +715,7 @@ answer["result"]["path"]
 | `via` | text | What leads to it |
 | `violations` | a list of objects | The rules in `[audit]` that are broken |
 | `warnings` | a list of texts | What is worth a look and is not wrong |
-| `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit; and which files of a folder do |
+| `what_changed` | a list of texts | For a person: how a dataframe differs from the one pinned before, its rows, its columns, a column's unit, its name where a chart prints it; and which files of a folder do |
 | `why` | text | Why the review is not current: what changed since, and what was what where the review or the store says |
 | `without_snapshot` | a list of objects | Pipelines of the old catalog with no snapshot in a store |
 | `worktrees` | a list of paths | The same folder in each git worktree of its repository that is trusted because it is; after `trust --forget`, those that are no longer |

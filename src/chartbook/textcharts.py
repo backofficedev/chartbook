@@ -32,21 +32,20 @@ import contextlib
 import contextvars
 import io
 import json
-import keyword
 import logging
 import math
 import re
 import statistics
 import textwrap
 import warnings
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, Union
 
-from chartbook import chartstyle, chartwords, formulas, units
+from chartbook import chartnames, chartstyle, chartwords, formulas, units
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -213,6 +212,12 @@ _NOT_READ = {_bare(key): why for key, why in {
 }.items()}
 #: Words of these that a field of one's own may have too, as `sample_size` does: they are a drawing's where they are the whole of it
 _WORDS_OF_ANY = frozenset({"size", "text", "range", "window", "mean", "average", "mode", "box", "mark", "right", "left", "style", "shift", "width", "height", "area", "scaled", "trace", "symbol", "symbols", "band", "bands", "background", "layout"})
+#: What stands beside a word of a drawing in the name of one of its options, as in `show_legend` and `line_width`
+_BESIDE_ONE = frozenset("""x y y1 y2 x2 show hide visible enable enabled use no on off with is set position pos loc location title titles label labels name format angle rotation family weight type kind map col cols row rows
+    group grouped line lines gap gaps between to zero ratio pct percent order reverse reversed min max major minor step interval ticks top bottom upper lower inside outside primary secondary second point points
+    error values vals step steps side edge border face custom default chart plot figure fig""".split())
+#: Two that are a field of one's own as they stand: the tick size of a market, and that a series is normalized
+_ONES_OWN = frozenset({"ticksize", "normalized", "normalised"})
 #: Words that a field of a drawing library has, of Plotly, matplotlib, Vega or ggplot: whoever writes one means it to be drawn, and no list has them all
 _WORDS_OF_A_DRAWING = (
     (re.compile(r"(stack|stacked|stackgroup|bar|bars|barmode|barstack|dodge|mode|mark|marks|scatter|area|fill|filled|pie|heatmap|histogram|hist|bins|box|orientation|horizontal|facet|facets|subplot|subplots|trace|traces|encoding)"), _TWO_KINDS),
@@ -220,22 +225,31 @@ _WORDS_OF_A_DRAWING = (
     (re.compile(r"(annotations?|annotate|text|[hv]lines?|(ax)?[hv]rect|(ax)?[hv]span|ax[hv]line|arrows?|shapes?|band|bands)"), "A chart has no words or lines of its own on it. " + _A_SHADE + " For more, draw the chart with a script."),
     (re.compile(r"(limits?|domain|range|rangeslider|rangemode|zoom|[xy]window|window)"), _ITS_LIMITS),
     (re.compile(r"(colou?rs?|colou?rscale|colou?rway|palette|cmap|theme|template|style|font|fonts|fontsize|size|figsize|width|height|aspect|dpi|margins?|opacity|alpha|dash|dashes|dashed|linestyle|linewidth|linestyles|markers?|markersize|symbols?|grid|gridlines|background|layout|hover|hovermode|hovertemplate|tooltips?|smooth|interpolate|interpolation|spline)"), _A_LOOK),
-    (re.compile(r"(rolling|lag|lags|shift|diff|cumulative|cumsum|normali[sz]ed?|rebased?|resample|aggregate|agg|average|mean|transform|scaled?)"), _IN_THE_BUILD),
+    (re.compile(r"(rolling|moving|lag|lags|shift|diff|cumulative|cumsum|normali[sz]e|rebased?|resample|aggregate|agg|average|mean|transform|scaled?)"), _IN_THE_BUILD),
 )
 
 
 def _why_not_read(key: str, said: object = None) -> Optional[str]:
-    """Why a field that somebody gave a chart written as text does nothing, and what to do; None of one that is read, and of one of their own, such as ``author``."""
+    """Why a field that somebody gave a chart written as text does nothing, and what to do; None of one that is read, and of one of their own, such as ``author``.
+
+    An option of a drawing is known by all of its words: ``legend_position`` is one, and ``legend_note`` is somebody's own.
+    """
     from chartbook.manifest import _ASSET_KEYS
 
     if key in SPEC_KEYS or key == "series" and isinstance(said, list):  # the names of its series, which its page lists
         return None
     if _bare(key) in _NOT_READ or key in _ASSET_KEYS or key.startswith("_"):
         return _NOT_READ.get(_bare(key))
-    words = {_bare(key)} | {word.casefold() for word in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+", key)} - _WORDS_OF_ANY
-    if "legend" in words:
-        return _NOT_READ["legend"]
-    return next((why for pattern, why in _WORDS_OF_A_DRAWING if any(pattern.fullmatch(word) for word in words)), None)
+    if _bare(key) in _ONES_OWN:
+        return None
+
+    def of(word: str) -> Optional[str]:
+        return _NOT_READ["legend"] if word == "legend" else next((why for pattern, why in _WORDS_OF_A_DRAWING if pattern.fullmatch(word)), None)
+
+    words = [word.casefold() for word in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+", key)]
+    if not all(word.isdigit() or word in _BESIDE_ONE or word in _WORDS_OF_ANY or of(word) for word in words):
+        return of(_bare(key))
+    return next((why for word in (_bare(key), *(one for one in words if one not in _WORDS_OF_ANY)) if (why := of(word))), None)
 
 
 def paths_of(name: str) -> tuple[str, str]:
@@ -310,8 +324,9 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     if ref.kind != "dataframe" or ref.part is not None:
         raise TextChartError(f'data = "{data}" is not a dataframe. Write data = "dataframe/<name>".')
     pivot = _read_pivot(entry)
-    lines = _read_lines("y", given, allow_unit=pivot is not None) + (
-        [replace(one, right=True) for one in _read_lines("y2", entry["y2"], allow_unit=pivot is not None)] if "y2" in entry else []
+    beside = _lines_of_columns(entry)
+    lines = _read_lines("y", given, allow_unit=pivot is not None, beside=beside) + (
+        [replace(one, right=True) for one in _read_lines("y2", entry["y2"], allow_unit=pivot is not None, beside=beside)] if "y2" in entry else []
     )
     if len(lines) > MOST_LINES:
         raise TextChartError(f"The chart has {len(lines)} lines, and a chart has at most {MOST_LINES}, whose colours can be told apart. Make two charts.")
@@ -489,8 +504,19 @@ def check_text(key: str, value: object) -> None:
         raise TextChartError("`sources_line` is empty. Write the whole line, or remove it, and ChartBook makes it from the dataframes' `sources`.")
 
 
-def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[Line]:
-    """The lines that ``y`` or ``y2`` names."""
+def _lines_of_columns(entry: Mapping[str, Any]) -> list[Line]:
+    """The lines of a chart that are one column each, as far as they can be read: what a message about another line needs to know of them."""
+    return [
+        Line(one["key"], one["column"], one.get("label"), unit=one.get("unit"), right=axis == "y2")
+        for axis in ("y", "y2") for one in chartwords.lines_of({axis: entry.get(axis)}) if "column" in one
+    ]
+
+
+def _read_lines(axis: str, given: object, *, allow_unit: bool = False, beside: Sequence[Line] = ()) -> list[Line]:
+    """The lines that ``y`` or ``y2`` names.
+
+    :param beside: The lines of both that are one column each, for a message (:func:`_lines_of_columns`).
+    """
     listed = f'`{axis}` is a list of series, such as {axis} = ["dgs10", "dgs2"].'
     if isinstance(given, str):
         if _KEY.fullmatch(given):
@@ -506,8 +532,7 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
             raise TextChartError(f"`{axis}` names {next(one for one in given if given.count(one) > 1)!r} twice.")
         lines = [Line(one, one) for one in given]
     elif isinstance(given, Mapping):
-        keys = {said["column"]: str(key) for key, said in given.items() if isinstance(said, Mapping) and isinstance(said.get("column"), str)} if allow_unit else {}
-        lines = [_read_line(axis, str(key), said, allow_unit=allow_unit, keys=keys) for key, said in given.items()]
+        lines = [_read_line(axis, str(key), said, allow_unit=allow_unit, beside=beside) for key, said in given.items()]
     else:
         raise TextChartError(listed)
     if not lines:
@@ -519,54 +544,70 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
     return lines
 
 
-#: A name in quotes of any kind in a formula; or, in none, words with spaces between them
-_QUOTED = re.compile(r"""'([^']+)'|"([^"]+)"|`([^`]+)`""")
-_WORDS = re.compile(r"(?<![\w.])([^\W\d]\w*(?: +\w+)+)(?![\w.])")
-
-
-def _short_name(name: str) -> str:
-    """A name as a formula can have it: ``united_states`` for United States."""
-    short = re.sub(r"\W+", "_", name).strip("_").lower()
-    return short if short.isidentifier() and not keyword.iskeyword(short) else f"s_{short}"
-
-
-def _names_apart(line: Line, names: Sequence[str], *, pivoted: bool, keys: Mapping[str, str] = {}) -> Optional[str]:
+def _names_apart(
+    line: Line, names: Sequence[chartnames.Found], *, pivoted: bool, beside: Sequence[Line] = (), series: Mapping[str, Any] = {}, taken: Collection[str] = (),
+) -> Optional[str]:
     """How to write a formula with *names* that a formula cannot have, each by a short one that is said beside it. None where the formula is not read then either.
 
-    :param names: Each as it stands in the formula, with its quotes.
-    :param keys: The key of each line that is there already, by the entity it is of.
+    :param beside: The lines that are one column each. With ``pivot``, a formula has an entity by the key of its line.
+    :param series: The dataframe's, where they are known. Without ``pivot``, a formula has a column by the key of its series.
+    :param taken: Names that none of the short ones may be.
     """
-    text, beside = str(line.formula), []
-    for written in sorted(set(names), key=lambda one: (-len(one), one)):
-        quoted = _QUOTED.fullmatch(written)
-        name = next(one for one in quoted.groups() if one) if quoted else written
-        short = name if re.fullmatch(r"[^\W\d]\w*", name) and not keyword.iskeyword(name) else keys.get(name) or _short_name(name)
-        text = text.replace(written, short)
-        if short != name and name not in keys:
-            beside.append(_as_written(Line(short, name, right=line.right)) if pivoted else f"series.{short} = {{ column = {_in_quotes(name)} }}")
+    text, short, said = str(line.formula), {}, []
+    others = set(re.findall(r"\w+", chartnames.put_in(text, [(one, " ") for one in names])))
+    used = {line.key, *others, *taken, *(one.key for one in beside), *series}
+    for name in dict.fromkeys(one.name for one in names):
+        if chartnames.fits(name):  # in quotes
+            short[name] = name
+            continue
+        if pivoted:
+            key, column, now = next(((one.key, one.column, one) for one in beside if name in (one.key, one.column)), (None, name, None))
+        else:
+            key, now = next(((key, one) for key, one in series.items() if isinstance(one, Mapping) and name in (key, one.get("column", key))), (None, {}))
+            column = str(now.get("column", key or name))
+        if key is not None and chartnames.fits(key):
+            short[name] = key
+            continue
+        short[name] = chartnames.short(name, used)
+        used.add(short[name])
+        if pivoted:
+            written = _as_written(replace(now, key=short[name]) if now else Line(short[name], column, right=line.right))
+            old = f"{'y2' if now and now.right else 'y'}.{_toml_key(key)}" if key is not None else ""
+        else:
+            table = {"column": column, **{one: its for one, its in (now or {}).items() if isinstance(its, str) and one != "column"}}
+            written = f"series.{short[name]} = {{ {', '.join(f'{one} = {_in_quotes(its)}' for one, its in table.items())} }}"
+            old = f"series.{_toml_key(key)}" if key is not None else ""
+        said.append(written + (f" in the place of {old}" if old else ""))
+    text = chartnames.put_in(text, [(one, short[one.name]) for one in names])
     try:
         formulas.parse(text)
     except formulas.FormulaError:
         return None
     formula = _as_written(replace(line, formula=text))
-    if not beside:
+    if not said:
         return f"Write {formula}"
     if pivoted:
-        return f"Write {' and '.join([*beside, formula])}"
-    return f"Where the dataframe is declared, give it a short name, {' and '.join(beside)}, with the unit if it has one. Then write {formula}"
+        return f"Write {' and '.join([*said, formula])}"
+    unit = "" if all(" unit = " in one for one in said) else ", with the unit if it has one"
+    return f"Where the dataframe is declared, give it a short name, {' and '.join(said)}{unit}. Then write {formula}"
 
 
-def _with_names_apart(line: Line, *, pivoted: bool, keys: Mapping[str, str] = {}) -> Optional[str]:
-    """What to write in the place of a formula that is not read because a name in it has a space or stands in quotes; None where that is not why."""
+def _with_names_apart(line: Line, *, pivoted: bool, beside: Sequence[Line] = ()) -> Optional[str]:
+    """What to write in the place of a formula that is not read because of a name in it, such as United States, 10Y or T&T; None where that is not why."""
     text = str(line.formula)
-    quoted = [one[0] for one in _QUOTED.finditer(text)]
-    words = [] if quoted else [one[1] for one in _WORDS.finditer(text)]
-    if not quoted and not words or text.strip() in (*quoted, *words):
+    found = chartnames.unread(text)
+    numbers = [] if found or re.search(r"[^\W\d]", text) else chartnames.unread_numbers(text)
+    if not found and len(numbers) < 2:
         return None
-    how = _names_apart(line, quoted or words, pivoted=pivoted, keys=keys)
+    how = _names_apart(line, found or numbers, pivoted=pivoted, beside=beside)
     if how is None:
         return None
-    said = f"In a formula, a name with a space goes by a short one. {how}"
+    names = list(dict.fromkeys(one.name for one in found))
+    quoted = [one.name for one in found if text[one.begins:one.ends] != one.name]
+    said = f"A formula cannot have {' and '.join(map(repr, names))} as {'it is' if len(names) == 1 else 'they are'}: such a name goes by a short one. {how}" if found else f"It names no series. If its numbers are names in the data, each goes by a short one. {how}"
+    glued = next((one for one in names if one not in quoted and chartnames.has_a_sign(one)), None)
+    if glued is not None:
+        said += f". If a sign in {glued!r} is the formula's, write it with a space on both sides"
     return said if quoted else f"{said}. If all of it is the name of one column, write {_as_written(replace(line, column=text, formula=None, unit=None))}"
 
 
@@ -580,13 +621,13 @@ def _with_a_short_key(axis: str, text: str, *, pivoted: bool = False) -> str:
         apart = _with_names_apart(Line("short_key", "short_key", formula=text, right=axis == "y2"), pivoted=pivoted)
         if apart is not None:
             return apart
-        if re.search(r"\w\(", text):  # a.log()
+        if re.search(r"\w\(", text) and not chartnames.is_one_name(text):  # a.log()
             return f"As a formula, {error} If it is the name of a column, write {column}"
         return f"Give the line a short key: {column}"
     return f"Give the line a short key: {axis}.short_key = {said} if it is a formula, and {column} if that is the name of a column."
 
 
-def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False, keys: Mapping[str, str] = {}) -> Line:
+def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False, beside: Sequence[Line] = ()) -> Line:
     if isinstance(said, str):
         said = {chartwords.drawn_from(said): said}
     at = f"{axis}.{key}"
@@ -608,9 +649,11 @@ def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False, k
     try:
         formulas.parse(formula)
     except formulas.FormulaError as error:
-        apart = _with_names_apart(Line(key, key, said.get("label"), formula, said.get("unit"), right=axis == "y2"), pivoted=allow_unit, keys=keys)
+        apart = _with_names_apart(Line(key, key, said.get("label"), formula, said.get("unit"), right=axis == "y2"), pivoted=allow_unit, beside=beside)
         if apart is not None:
             raise TextChartError(f"{at} = {_in_quotes(formula)} is not read. {apart}") from None
+        if chartnames.is_one_name(formula):
+            raise TextChartError(f"{at} = {_in_quotes(formula)} is no formula. If all of it is the name of one column, write {axis}.{_toml_key(key)} = {{ column = {_in_quotes(formula)} }}") from None
         raise TextChartError(f'{at} = "{formula}" is read as a formula, and {error} If it is the name of a column, write {axis}.{_toml_key(key)} = {{ column = {_in_quotes(formula)} }}') from None
     return Line(key, key, said.get("label"), formula, said.get("unit"))
 
@@ -808,7 +851,8 @@ def _holes(days: list[int]) -> list[int]:
     """Which steps of a series pass over a value that is missing, by the days on which it has one.
 
     Each long step is judged by the steps near it, on both sides, since a series may be quarterly until 1977 and monthly from then on.
-    It is a hole where one side says so (:func:`_is_a_hole`) and the other does not say otherwise. Where that is not clear, the line is joined.
+    It is a hole where one side says so (:func:`_is_a_hole`) and the other does not say otherwise, or where it is one of a few long ones
+    in a row with the same regular series before and after them. Where that is not clear, the line is joined.
     """
     steps = [b - a for a, b in zip(days, days[1:])]
     if not steps or max(steps) <= _HOLIDAY + 1:
@@ -821,9 +865,20 @@ def _holes(days: list[int]) -> list[int]:
         if step < _ALIKE * min(before + after, default=step):
             continue
         said = [_is_a_hole(days[at], days[at + 1], near) for near in (before, after)]
-        if True in said and False not in said:
+        if True in said and False not in said or _is_among_holes(steps, at, days):
             found.append(at)
     return found
+
+
+def _is_among_holes(steps: list[int], at: int, days: list[int]) -> bool:
+    """Whether a step is one of a few long ones, as of a monthly series that lacks every second month of a year: it is as long as those beside it, and before and after them the series is monthly."""
+    first, last = at, at
+    while first > 0 and steps[first - 1] * _ALIKE > steps[at] and last - first < _NEAR:
+        first -= 1
+    while last + 1 < len(steps) and steps[last + 1] * _ALIKE > steps[at] and last - first < _NEAR:
+        last += 1
+    around = steps[max(0, first - _NEAR):first][::-1], steps[last + 1:last + 1 + _NEAR]
+    return last - first < _NEAR and all(_is_a_hole(days[at], days[at + 1], near) for near in around) and len({_frequency(near) for near in around}) == 1
 
 
 def _is_a_hole(a: int, b: int, near: list[int]) -> Optional[bool]:
@@ -971,11 +1026,11 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
         whole = next((line for line in spec.lines if line.formula in others and missing in needs[line.key]), None)
         if whole is not None:
             raise TextChartError(f"`pivot`: {whole.formula!r} is in {on_col} of {spec.data}, and is read as a formula. Write {_as_written(replace(whole, column=whole.formula, formula=None))}")
-        signs = _name_with_signs(spec, missing, others, {line.key: needs.get(line.key, []) for line in spec.lines})
-        if signs is not None:
-            line = next(line for line in spec.lines if line.formula and missing in needs[line.key] and signs in line.formula)
-            how = _names_apart(line, [signs], pivoted=True, keys={one.column: one.key for one in spec.lines if not one.formula and one.key != one.column})
-            raise TextChartError(f"`pivot`: {signs!r} is in {on_col} of {spec.data}, and a formula reads the signs in its name as its own. {how or 'Name it without them in the script that writes the dataframe.'}")
+        for line in (line for line in spec.lines if line.formula and missing in needs[line.key]):
+            signs = chartnames.signs_in_names(line.formula, others, set(needs[line.key]) - set(others))
+            if signs:
+                how = _names_apart(line, signs, pivoted=True, beside=[one for one in spec.lines if not one.formula], taken=others)
+                raise TextChartError(f"`pivot`: {_listed_names(signs)} in {on_col} of {spec.data}, and a formula reads the signs in {'its name' if len(signs) == 1 else 'their names'} as its own. {how or 'Name it without them in the script that writes the dataframe.'}")
         near = [one for one in others if one.casefold() == missing.casefold()] or difflib.get_close_matches(missing, others[:20_000], n=1, cutoff=0.5)
         more = f" and {len(others) - 8:,} more" if len(others) > 8 else ""
         hint = f" Did you mean {near[0]!r}?" if near else f" It has {', '.join(others[:8])}{more}." if others else ""
@@ -1024,6 +1079,54 @@ def _short_keys(spec: Spec, frame, series: Mapping[str, Any], wanted: Mapping[st
     return short
 
 
+def _entities_like_numbers(spec: Spec, frame, series: Mapping[str, Any], numbers: Collection[Decimal]) -> list[str]:
+    """The entities of a pivoted table that a formula with these numbers may have meant; and the keys of its lines, which stand for entities there."""
+    import polars as pl
+
+    from chartbook.formats import _this_column
+
+    assert spec.pivot is not None
+    on_col, _ = _resolve_column(spec.pivot.on, series)
+    dtype = frame.collect_schema()[on_col]
+    if dtype.is_integer():
+        low, high = _INT_LIMITS.get(str(dtype), (-math.inf, math.inf))
+        its = frame.select(_this_column(on_col).alias("_on")).filter(pl.col("_on").is_in([int(one) for one in numbers if one == one.to_integral_value() and low <= one <= high]))
+    else:
+        its = frame.select(_this_column(on_col).cast(pl.String).alias("_on")).filter(pl.col("_on").str.contains(r"^[0-9.\s+*/()eE-]*[0-9][0-9.\s+*/()eE-]*$"))
+    return [*map(str, its.unique().collect()["_on"].to_list()), *(line.key for line in spec.lines if not line.formula and line.key != line.column)]
+
+
+def _refuse_numbers_that_are_names(spec: Spec, names_of: Callable[[Collection[Decimal]], Collection[str]], series: Mapping[str, Any]) -> None:
+    """Refuse a formula with a number that is the name of something in the data too, such as the permno 10107 or a column 10: it would be drawn as the number, and nobody would see it.
+
+    :param names_of: The names in the data that are like these numbers. It is asked only where a formula has a number.
+    """
+    numbers = {line.key: chartnames.numbers_in(line.formula) for line in spec.lines if line.formula}
+    if not any(numbers.values()):
+        return
+    names = names_of({value for of in numbers.values() for value in of.values()})
+    for line in spec.lines:
+        found = chartnames.numbers_that_are_names(line.formula, names) if line.formula and numbers[line.key] else []
+        if not found:
+            continue
+        keys = [one.key for one in spec.lines if not one.formula and one.key != one.column]
+        name = repr(found[0].name)
+        where = f"{name} is the key of a line" if found[0].name in keys else f"{name} is a column of {spec.data}" if spec.pivot is None else f"{name} is in {spec.pivot.on} of {spec.data}"
+        text = str(line.formula)
+        typed = text[found[0].begins:found[0].ends]
+        how = _names_apart(line, found, pivoted=spec.pivot is not None, beside=[one for one in spec.lines if not one.formula], series=series, taken=names)
+        apart = [(one, chartnames.in_two(text[one.begins:one.ends], names) if re.fullmatch(r"[\d._eE+]+", text[one.begins:one.ends]) else None) for one in found]
+        number = _as_written(replace(line, formula=chartnames.put_in(text, [(one, other) for one, other in apart if other]))) if all(other for _, other in apart) else None
+        raise TextChartError(
+            f"{'y2' if line.right else 'y'}.{line.key} = {_in_quotes(text)}: {typed} is read as a number there, and {where} too. {how or 'Give it another name in the script that writes the dataframe.'}" + (f". If the number is meant, write {number}" if number else "")
+        )
+
+
+def _listed_names(found: Sequence[chartnames.Found]) -> str:
+    names = list(dict.fromkeys(repr(one.name) for one in found))
+    return f"{' and '.join(names)} {'is' if len(names) == 1 else 'are'}"
+
+
 def _prepare_frame(spec: Spec, frame, dataframe: Mapping[str, Any]) -> tuple[Any, str, str, Mapping[str, Any], dict[str, tuple[str, Mapping[str, Any]]], dict[str, list[str]]]:
     """Resolve columns (wide or pivoted) and collect the minimal frame needed for rendering."""
     from chartbook.formats import _this_column
@@ -1039,6 +1142,7 @@ def _prepare_frame(spec: Spec, frame, dataframe: Mapping[str, Any]) -> tuple[Any
         short = _short_keys(spec, frame, series, wanted)
         entities = [short.get(one, one) if line.formula else one for line in spec.lines for one in wanted[line.key]]
         rows, x_col, found, x_meta = _pivot_frame(spec, frame, series, x_name, list(dict.fromkeys(entities)))
+        _refuse_numbers_that_are_names(spec, lambda numbers: _entities_like_numbers(spec, frame, series, numbers), series)
         return rows, x_name, x_col, x_meta, {**found, **{key: found[entity] for key, entity in short.items()}}, wanted
     schema = frame.collect_schema()
     found = {said: _resolve_column(said, series) for said in flat_wanted}
@@ -1047,6 +1151,7 @@ def _prepare_frame(spec: Spec, frame, dataframe: Mapping[str, Any]) -> tuple[Any
     for said, col in ((x_name, x_col), *((said, col) for said, (col, _) in found.items())):
         if col not in schema:
             raise TextChartError(_no_such_column(spec, said, col, list(schema), series, wanted))
+    _refuse_numbers_that_are_names(spec, lambda _: [*schema, *map(str, series)], series)
     cols = list(dict.fromkeys([x_col, *(col for col, _ in found.values())]))
     rows = frame.select([_this_column(col) for col in cols]).collect().drop_nulls(x_col)
     return rows, x_name, x_col, x_meta, found, wanted
@@ -1695,12 +1800,6 @@ def _canonical(unit: object) -> Optional[str]:
     return units.parse_unit(unit).canonical if isinstance(unit, str) and unit.strip() else None
 
 
-def _name_with_signs(spec: Spec, said: str, names: list, wanted: Mapping[str, list]) -> Optional[str]:
-    """The column that a formula names with a sign in it, of which *said* is a part: of ``REPO-TRI - b``, REPO-TRI."""
-    formula = next((line.formula for line in spec.lines if line.formula and said in wanted[line.key]), "")
-    return next((one for one in sorted(names, key=len, reverse=True) if one in formula and said in one and re.search(r"\W", one)), None)
-
-
 def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: Mapping[str, Any], wanted: Mapping[str, list]) -> str:
     """That the dataframe has no such column, with what was probably meant."""
     import difflib
@@ -1708,13 +1807,14 @@ def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: M
     whole = next((line for line in spec.lines if line.formula in columns and said in wanted[line.key]), None)
     if whole is not None:  # a column named "a-b", which reads as a formula
         return f"{whole.formula!r} is a column of {spec.data}, and is read as a formula. Write {_as_written(replace(whole, column=whole.formula, formula=None, unit=None))}"
-    signs = _name_with_signs(spec, said, columns, wanted)
-    if signs is not None:
-        short = _short_name(signs)
-        its = {"column": signs, **{key: one for key, one in (series.get(signs) or {}).items() if isinstance(one, str)}}
-        table = ", ".join(f"{key} = {_in_quotes(one)}" for key, one in its.items())
-        return f"{signs!r} is a column of {spec.data}, and a formula reads the signs in its name as its own. Give it a short name where the dataframe is declared, series.{_toml_key(short)} = {{ {table} }}, and write {short} in the formula."
-    named = [*columns, *map(str, series)]
+    known = {*columns, *series}
+    for line in (line for line in spec.lines if line.formula and said in wanted[line.key]):
+        signs = chartnames.signs_in_names(line.formula, known, set(wanted[line.key]) - known)
+        if signs:
+            how = _names_apart(line, signs, pivoted=False, series=series, taken=known)
+            return f"{_listed_names(signs)} a column of {spec.data}, and a formula reads the signs in such a name as its own. {how or 'Name it without them in the script that writes the dataframe.'}"
+    # And the series whose column is there: of a column that was renamed, the series still has the old name
+    named = [*columns, *(str(key) for key, one in series.items() if str(key) != said and (one.get("column", key) if isinstance(one, Mapping) else key) in columns)]
     near = [one for one in named if one.casefold() == said.casefold()] or difflib.get_close_matches(said, named, n=1)
     shown = ", ".join(columns[:12]) + (", ..." if len(columns) > 12 else "")
     return f"{spec.data} has no column {column!r}." + (f" Did you mean {near[0]!r}?" if near else "") + f" Its columns: {shown}."
@@ -2339,6 +2439,24 @@ def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, 
         return None
 
 
+#: How the word on a chart begins that no command draws
+_CANNOT = "it cannot be drawn"
+
+
+def draws_again(why: str) -> bool:
+    """Whether a chart of which :func:`against_their_data` says this is put right by drawing it again. One that cannot be drawn is not."""
+    return not why.startswith(_CANNOT)
+
+
+def why_not_drawn(project_dir: Union[str, Path], name: str, manifest: Mapping[str, Any]) -> Optional[str]:
+    """Why no command draws a chart here as things are; None where one does."""
+    try:
+        _figure_now(name, manifest, Path(project_dir).resolve())
+    except TextChartError as error:
+        return str(error)
+    return None
+
+
 def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str], dict[str, list[str]]]:
     """Each drawn chart held against its data and ``chartbook.toml`` as they are now: those that are not what these make now, each with what changed, and those that cannot be drawn; those whose data are not here to tell, each with why; and of any that can be drawn, what :func:`to_know_of` it.
 
@@ -2360,7 +2478,7 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
                 unknown[name] = str(error).partition(" is not drawn: ")[2] or str(error)
             continue
         except TextChartError as error:
-            found[name] = f"it cannot be drawn: {str(error).partition(' is not drawn: ')[2] or error}"
+            found[name] = f"{_CANNOT}: {str(error).partition(' is not drawn: ')[2] or error}"
             continue
         if said := to_know_of(now):
             to_know[name] = said
@@ -2370,11 +2488,14 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
         was, makes = _says(drawn), _says(now)
         if was != makes:
             then, asked = _asked_of(drawn), _asked_of(now)
+            # The words of another project are kept apart from those of this one (:func:`_asked`)
+            theirs = then is not None and then != asked and then.partition(".")[0] == asked.partition(".")[0]
             data_moved = was[0] != makes[0] and then == asked and then is not None
             either = was[0] != makes[0] and then is None  # a page that does not say what was asked of it
             found[name] = (
                 "its data have changed since it was drawn." if data_moved
                 else "its data, or what chartbook.toml says of it, have changed since it was drawn." if either
+                else f"what {' or '.join(_others(name, manifest['charts'][name]))} says of its data, such as the name or the unit of a series, has changed since it was drawn." if theirs
                 else "what chartbook.toml says of it has changed since it was drawn."
             )
     return found, unknown, to_know
@@ -2389,9 +2510,11 @@ def _asked_of(figure: Optional[Mapping[str, Any]]) -> Optional[str]:
 def _asked(entry: Mapping[str, Any], spec: Spec, dataframes: Mapping[str, Mapping[str, Any]]) -> str:
     """The hash of what ``chartbook.toml`` says to draw: of the chart, and of each dataframe that it reads the ``date_col`` and the series it names.
 
-    Kept in the page, it tells data that moved from an entry that was edited.
+    Kept in the page, it tells data that moved from an entry that was edited. What another project says of its dataframes has a hash of its own after a dot.
     """
     import hashlib
+
+    from chartbook.refs import parse_asset_ref
 
     names = {spec.x, *((spec.pivot.on, spec.pivot.values) if spec.pivot else ())}
     for line in spec.lines:
@@ -2403,8 +2526,18 @@ def _asked(entry: Mapping[str, Any], spec: Spec, dataframes: Mapping[str, Mappin
         }]
         for of, said in dataframes.items()
     }
-    asked = [{key: entry[key] for key in ("name", *SPEC_KEYS) if key in entry}, declared]
-    return hashlib.sha256(json.dumps(asked, default=str, allow_nan=True).encode("utf-8")).hexdigest()[:16]
+    theirs = {of: said for of, said in declared.items() if not parse_asset_ref(of).is_local}
+    ours = [{key: entry[key] for key in ("name", *SPEC_KEYS) if key in entry}, {of: said for of, said in declared.items() if of not in theirs}]
+    return ".".join(hashlib.sha256(json.dumps(one, default=str, allow_nan=True).encode("utf-8")).hexdigest()[:16] for one in ([ours, theirs] if theirs else [ours]))
+
+
+def _others(name: str, entry: Mapping[str, Any]) -> list[str]:
+    """The other projects whose dataframes a chart is drawn of, each once."""
+    from chartbook.refs import parse_asset_ref
+
+    spec = read_spec(name, entry)
+    named = [parse_asset_ref(of) for of in (spec.data, *(band.data for band in spec.shade)) if of]
+    return list(dict.fromkeys(one.pipeline_id for one in named if not one.is_local))
 
 
 def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> dict[str, str]:
