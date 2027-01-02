@@ -1,7 +1,7 @@
 import { Shield } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { htmlFrame } from "../htmlFrame";
-import { useTheme } from "../theme";
+import { inTheLight, token, useTheme } from "../theme";
 import { newNonce } from "../widgetFrame";
 import { cx } from "./ui";
 
@@ -49,12 +49,8 @@ export function ScriptedHtml({ html, untrusted = false, scripted = true }: { htm
   const { ref, id, h } = useFrame();
   // a frame whose scheme differs from its page's is painted white, under the dark theme's light ink
   const theme = useTheme();
-  const page = getComputedStyle(document.documentElement);
-  const color = (name: string) => page.getPropertyValue(name);
-  const doc = htmlFrame({
-    html, id, untrusted, scripted, dark: theme === "dark",
-    colors: { ink: color("--ink"), ink2: color("--ink-2"), ink3: color("--ink-3"), line: color("--line"), lineStrong: color("--line-strong") },
-  });
+  const colors = () => ({ ink: token("ink"), ink2: token("ink-2"), ink3: token("ink-3"), line: token("line"), lineStrong: token("line-strong") });
+  const doc = htmlFrame({ html, id, untrusted, scripted, dark: theme === "dark", colors: colors(), paper: inTheLight(colors) });
   return (
     <div>
       <iframe ref={ref} title={scripted ? "Interactive output" : "Output"} sandbox="allow-scripts allow-popups" srcDoc={doc} className={cx("w-full", scripted && "rounded-lg border border-line bg-surface")} style={{ height: h }} />

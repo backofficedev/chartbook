@@ -5,6 +5,7 @@
 import { own } from "../own";
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
+import { ChartFrame } from "./ChartFrame";
 import { MathBox } from "./MathBox";
 import { boxedMath, byId, pipelineOf, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
 import { pdfShown, tableDisplayKind, titleOf, withheldWords } from "../exhibit";
@@ -254,7 +255,7 @@ export function tableDisplay(r: Rec, height: number): ReactNode {
 function drawn(r: Rec, axes?: CbEmbed["axes"], all?: ReactNode): ReactNode {
   if (r.kind === "Chart") {
     if (r.file && (r.file_kind === "image" || r.file_kind === "pdf")) return <ExhibitFile r={r} height={380} />;
-    if (r.file && !useNativePlot(r)) return <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[420px] w-full rounded-lg" />;
+    if (r.file && !useNativePlot(r)) return <ChartFrame src={r.file} title={r.name} height={420} />;
     if (r.figure) return <Plot chartKey={r.key} height={380} axes={axes} />;
     if (r.preview_file) return <ExhibitFile r={r} height={380} preview />;
     return r.withheld ? <p className="text-[13px] text-ink-3">{withheldWords(r)}</p> : null;

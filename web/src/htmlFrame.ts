@@ -15,16 +15,18 @@ const tableCss = (c: FrameColors) =>
 /**
  * @param scripted Whether the output runs scripts of its own (Altair, Bokeh): it is drawn as it says, and only an
  * output that runs none takes the look of the page's tables.
+ * @param paper The light theme's colours, which the frame has where the page is printed.
  */
-export function htmlFrame(o: { html: string; id: string; untrusted: boolean; scripted: boolean; dark: boolean; colors: FrameColors }): string {
+export function htmlFrame(o: { html: string; id: string; untrusted: boolean; scripted: boolean; dark: boolean; colors: FrameColors; paper: FrameColors }): string {
   const csp = o.untrusted
     ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:;">`
     : "";
   return (
     `<!doctype html><html><head><meta charset="utf-8">${csp}<style>html{color-scheme:${o.dark ? "dark" : "light"}}` +
     `html,body{margin:0;background:transparent;color:${o.colors.ink2};font:13px/1.5 "Inter Variable",system-ui,sans-serif}` +
-    `${o.scripted ? "" : tableCss(o.colors)}</style></head><body><div id="cb-root" style="display:flow-root">${o.html}</div>` +
-    `<script>(function(){var r=document.getElementById("cb-root");var p=function(){parent.postMessage({cbFrame:${JSON.stringify(o.id)},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};` +
+    `${o.scripted ? "" : `${tableCss(o.colors)}@media print{html{color-scheme:light}html,body{color:${o.paper.ink2}}${tableCss(o.paper)}}`}</style></head><body><div id="cb-root" style="display:flow-root">${o.html}</div>` +
+    // a frame that is laid out after its scripts run has no height yet, and out of sight it is not told of one: it asks again
+    `<script>(function(){var r=document.getElementById("cb-root"),n=0;var p=function(){var h=r.getBoundingClientRect().height;if(!h&&n++<50)setTimeout(p,50);parent.postMessage({cbFrame:${JSON.stringify(o.id)},h:Math.ceil(h)+2},"*")};` +
     `addEventListener("load",p);new ResizeObserver(p).observe(r);p()})()</script></body></html>`
   );
 }

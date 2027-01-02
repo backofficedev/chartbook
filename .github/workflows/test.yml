@@ -386,4 +386,4 @@ jobs:
         CHARTBOOK_BROWSER_TESTS: required
       run: |
         npm run build --prefix web
-        uv run --with playwright==1.66.1 pytest tests/test_sites_in_a_browser.py tests/test_what_a_reader_sees_in_a_browser.py tests/test_sphinx_and_mkdocs_in_a_browser.py tests/test_charts_of_text_on_every_site_in_a_browser.py
+        uv run --with playwright==1.66.1 pytest tests/test_sites_in_a_browser.py tests/test_what_a_reader_sees_in_a_browser.py tests/test_sphinx_and_mkdocs_in_a_browser.py tests/test_charts_of_text_on_every_site_in_a_browser.py tests/test_a_printed_page_in_a_browser.py

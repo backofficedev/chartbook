@@ -9,6 +9,7 @@ import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, assetsOf, byId, earlierCommit, earlierRemade, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, readEarlier, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
+import { ChartFrame } from "../components/ChartFrame";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
 import { RowsTable } from "../components/RowsTable";
@@ -36,9 +37,10 @@ const KIND_LIST: Record<string, [string, string]> = {
 
 /**
  * A page's side column. Beside the text only where both have room (xl): the menu takes 260 px of a window
- * 1024 px wide, and the column was wider than what it stood beside. Under the text it is two columns of cards.
+ * 1024 px wide, and the column was wider than what it stood beside. Under the text it is two columns of cards, and on
+ * paper one: two that go on over a page take a third beside them, and the browser prints everything smaller for it.
  */
-const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 [&>*]:break-inside-avoid";
+const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 print:!columns-auto [&>*]:break-inside-avoid";
 
 /** What the line under a page's title says of the record: whether it was reviewed, a latest review that is no approval, and its tags. */
 export function HeadTags({ r, toReviews }: { r: Rec; toReviews?: () => void }) {
@@ -239,7 +241,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           <ExhibitFile r={r} height={560} />
         ) : r.file && !useNativePlot(r) ? (
           // the chart's own file, as the pipeline made it: its scripts apart from this page
-          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[560px] w-full rounded-lg" />
+          <ChartFrame src={r.file} title={r.name} height={560} />
         ) : r.figure ? (
           <Plot
             chartKey={r.key}

@@ -4,6 +4,7 @@ import { addressOf, areDots, findPoint, hasPoints, hiddenBands, inRows, shadeRel
 import { lastYears } from "../chartSpan";
 import { loadData, loadPlotly } from "../data";
 import { fmtNum } from "../claimValues";
+import { onPrint, SHEET } from "../paper";
 import { pictureOf, themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { inTheLight, token, useTheme } from "../theme";
 import { CopyButton, cx } from "./ui";
@@ -41,29 +42,31 @@ function fitted(fig: Figure): Record<string, unknown> {
   return { ...back("yaxis", whole.yaxis), ...(yaxis2 && back("yaxis2", whole.yaxis2)) };
 }
 
-/** How many rows its legend has on this screen beyond two, which the chart's height has room for. */
-function moreRows(fig: Figure): number {
+/** How many pixels a chart on this screen has for its legend. */
+const onScreen = (): number => Math.min(window.innerWidth - 80, 900);
+
+/** How many rows its legend has beyond two, which the chart's height has room for, where it is so wide. */
+function moreRows(fig: Figure, room: number): number {
   const names = [...fig.data.filter((t) => !areDots(t)).map((t) => String(t.name ?? "")), ...(fig.layout?.shapes ?? []).filter((s: any) => s.showlegend).map((s: any) => String(s.name ?? ""))];
-  const room = Math.min(window.innerWidth - 80, 900);
   const columns = Math.max(1, Math.floor(room / (45 + 6.6 * Math.max(...names.map((n) => n.length), 1))));
-  if (columns === 1 && hasPoints(fig)) return Math.max(0, names.reduce((rows, n) => rows + inRows(n, letters()).length, 0) - 2);
+  if (columns === 1 && hasPoints(fig)) return Math.max(0, names.reduce((rows, n) => rows + inRows(n, letters(room)).length, 0) - 2);
   return Math.max(0, Math.ceil(names.length / columns) - 2);
 }
 
-/** How many letters of a name the legend has room for on this screen, beside its sign. */
-const letters = (): number => Math.floor((Math.min(window.innerWidth - 80, 900) - 50) / 6.6);
+/** How many letters of a name a legend so wide has room for, beside its sign. */
+const letters = (room: number): number => Math.floor((room - 50) / 6.6);
 
 /** The height that the names under bars take where there is no room for them side by side, and they stand aslant; else 0. */
-function slantedNames(fig: Figure): number {
+function slantedNames(fig: Figure, room: number): number {
   if (!hasPoints(fig) || fig.layout?.xaxis?.type !== "category") return 0;
   const names = new Set(fig.data.flatMap((t) => (Array.isArray(t.x) ? t.x.map(String) : [])));
-  const room = Math.min(window.innerWidth - 130, 850) / Math.max(names.size, 1);
+  const each = (room - 50) / Math.max(names.size, 1);
   const long = Math.max(...[...names].map((n) => n.length), 0) * 6.6;
-  return long > room ? Math.round(long * 0.64) : 0; // the sine of 40 degrees
+  return long > each ? Math.round(long * 0.64) : 0; // the sine of 40 degrees
 }
 
 /** What the legend and the names under the axis take beyond a chart's usual height. */
-const taller = (fig: Figure): number => 19 * moreRows(fig) + slantedNames(fig);
+const taller = (fig: Figure, room = onScreen()): number => 19 * moreRows(fig, room) + slantedNames(fig, room);
 
 /** The ranges that a drawn chart's axes have now, but for those that Plotly fits to the data. */
 function viewOf(node: HTMLElement): Record<string, unknown> {
@@ -80,9 +83,9 @@ function wholeXEnds(fig: Figure): unknown[] | undefined {
 type Hidden = ReadonlySet<string>;
 
 /** The shaded bands as this screen has them: a long name in rows, as a line's is, and those hidden that a click on the legend hid. */
-function wrapShapes(fig: Figure, shapes: any[] | undefined, hidden: Hidden): any[] | undefined {
+function wrapShapes(fig: Figure, shapes: any[] | undefined, hidden: Hidden, room = onScreen()): any[] | undefined {
   if (!hasPoints(fig) || !Array.isArray(shapes)) return shapes;
-  return withHidden(shapes.map((s: any) => (s?.type === "rect" && s.showlegend && s.name ? { ...s, name: inRows(String(s.name), letters()).join("<br>") } : s)), hidden);
+  return withHidden(shapes.map((s: any) => (s?.type === "rect" && s.showlegend && s.name ? { ...s, name: inRows(String(s.name), letters(room)).join("<br>") } : s)), hidden);
 }
 
 /** Restored or re-clipped shaded shapes + legend/margin state for a range button or replay after "All". */
@@ -127,27 +130,54 @@ function themed(fig: Figure, compact: boolean): Figure {
   });
 }
 
-/** The figure as Plotly is given it: in the page's colours, its legend and names as this screen has room for them, and a dot on the chosen point. */
-function drawingOf(fig: Figure, node: HTMLElement, { compact, marked, hidden }: { compact: boolean; marked: ChartPoint | null; hidden: Hidden }): Figure {
+type How = { compact: boolean; marked: ChartPoint | null; hidden: Hidden };
+
+/** The figure as Plotly is given it: in the page's colours, its legend and names as there is room for them, and a dot on the chosen point. */
+function drawingOf(fig: Figure, height: number, { compact, marked, hidden }: How, room = onScreen()): Figure {
   const plain = themed(fig, compact);
   // On a phone a long name goes on in a second row: what it ends with is what tells it from the next
   if (hasPoints(fig)) {
-    plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters()).join("<br>") }));
-    plain.layout.shapes = wrapShapes(fig, plain.layout.shapes, hidden);
+    plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters(room)).join("<br>") }));
+    plain.layout.shapes = wrapShapes(fig, plain.layout.shapes, hidden, room);
   }
   // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
-  if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - taller(fig), 120) };
+  if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(height - 90 - taller(fig, room), 120) };
   // Down to the left: as Plotly slants them, the last one leaves a band free at the right of the chart
-  if (slantedNames(fig)) plain.layout.xaxis = { ...plain.layout.xaxis, tickangle: -40 };
+  if (slantedNames(fig, room)) plain.layout.xaxis = { ...plain.layout.xaxis, tickangle: -40 };
   return marked ? withPoint(plain, marked, token("surface")) : plain;
 }
 
-/** Its drawing scales with its box: Plotly sizes it in pixels, for the screen, and a printed page is narrower (index.css, print). */
+/** Its drawing scales with its box, and its box has the drawing's own shape: Plotly sizes both in pixels, for the screen, and a printed page is narrower (index.css, print). */
 function scalable(node: HTMLElement) {
   for (const svg of node.querySelectorAll("svg.main-svg")) {
     const [w, h] = [svg.getAttribute("width"), svg.getAttribute("height")].map(Number);
-    if (w > 0 && h > 0) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    if (!(w > 0 && h > 0)) continue;
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    node.style.setProperty("--drawn", `${w} / ${h}`);
+    node.style.setProperty("--drawn-width", `${w}px`);
   }
+}
+
+/**
+ * Draws a chart for paper into *sheet*, at once: a browser that prints waits for nothing. Nothing is left there where
+ * Plotly could not draw it at once, and the drawing on the screen is printed then, scaled.
+ */
+function drawOnPaper(sheet: HTMLElement, picture: Figure, height: number) {
+  const box = document.createElement("div");
+  Object.assign(box.style, { width: `${SHEET}px`, height: `${height}px` });
+  sheet.replaceChildren(box);
+  try {
+    void Promise.resolve(window.Plotly.newPlot(box, picture.data, { ...picture.layout, autosize: false, width: SHEET, height }, { staticPlot: true, responsive: false })).catch(console.error);
+    scalable(box);
+  } catch (e) {
+    console.error(e);
+  }
+  if (!box.querySelector(".main-svg")?.hasAttribute("viewBox")) clearPaper(sheet);
+}
+
+function clearPaper(sheet: HTMLElement | null) {
+  for (const box of sheet?.children ?? []) window.Plotly?.purge(box);
+  sheet?.replaceChildren();
 }
 
 /** Of the points under the pointer, one for each line where the hover is unified, the one that was clicked: the nearest up or down. */
@@ -216,9 +246,24 @@ export function Plot({
     const node = el.current as any;
     if (!fig || !node?._fullLayout || !window.Plotly) return;
     const how = { compact, marked, hidden: hiddenNow() };
-    const picture = pictureOf(node, drawingOf(fig, node, how), inTheLight(() => drawingOf(fig, node, how)));
+    const picture = pictureOf(node, drawingOf(fig, node.clientHeight, how), inTheLight(() => drawingOf(fig, node.clientHeight, how)));
     window.Plotly.downloadImage(picture, { format: "png", scale: 2, width: node.clientWidth, height: node.clientHeight, filename: chartKey ?? "chart" });
   };
+
+  /** What a printed page has in place of the chart on the screen, which stays as it is: the light drawing of what is seen, for a sheet's width. */
+  const paper = useRef<HTMLDivElement>(null);
+  const print = useRef(() => {});
+  print.current = () => {
+    const node = el.current as any;
+    if (!fig || !node?._fullLayout || !window.Plotly || !paper.current) return;
+    const how = { compact, marked, hidden: hiddenNow() };
+    const tall = hasPoints(fig) ? Math.min(380, Math.round(0.86 * height)) + taller(fig, SHEET - 50) : node.clientHeight;
+    const light = inTheLight(() => drawingOf(fig, tall, how, SHEET - 50));
+    const picture = pictureOf(node, drawingOf(fig, node.clientHeight, how), light);
+    picture.layout.xaxis.tickangle = light.layout.xaxis.tickangle;
+    drawOnPaper(paper.current, picture, tall);
+  };
+  useEffect(() => onPrint(() => print.current(), () => clearPaper(paper.current)), []);
 
   // One function while the page is open: to a button that is another one each time Plotly makes the chart anew, and forgets what was hidden
   const saves = useCallback(() => save.current(), []);
@@ -231,7 +276,7 @@ export function Plot({
       if (!live) return;
       if (seen.current.of !== fig) seen.current = { of: fig, view: {}, hidden: new Set() };
       else hiddenNow();
-      const t = drawingOf(fig, node, { compact, marked, hidden: seen.current.hidden });
+      const t = drawingOf(fig, node.clientHeight, { compact, marked, hidden: seen.current.hidden });
       // A double click goes back to what was drawn at first; Plotly's own way fits the axes to the data, off their ticks.
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, ...(hasPoints(fig) && { doubleClick: "reset" }), displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover",
@@ -336,7 +381,7 @@ export function Plot({
   return (
     <div>
       {toolbar && (
-        <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="mb-3 flex items-center justify-between gap-3 print:hidden">
           <div className={cx("flex gap-0.5 rounded-lg p-0.5", dated && "bg-surface-2")}>
             {dated &&
               RANGES.map((r) => (
@@ -366,13 +411,14 @@ export function Plot({
           </div>
         </div>
       )}
-      <div className="relative bg-surface" style={{ height: fig && hasPoints(fig) ? `calc(clamp(240px, 62vw, ${height}px) + ${taller(fig)}px)` : height }}>
+      <div className="cb-on-screen relative bg-surface" style={{ height: fig && hasPoints(fig) ? `calc(clamp(240px, 62vw, ${height}px) + ${taller(fig)}px)` : height }}>
         {!fig && !err && <div className="absolute inset-0 animate-pulse rounded-lg bg-surface-2" />}
         {err && <div className="grid h-full place-items-center text-[13px] text-ink-3">{err}</div>}
         <div ref={el} className="h-full w-full" />
       </div>
+      <div ref={paper} className="cb-on-paper" aria-hidden />
       {address && fig && hasPoints(fig) && (
-        <p className="tnum mt-3 flex flex-wrap items-center gap-x-2 text-[12.5px] text-ink-3" data-part-hit={marked ? "" : undefined}>
+        <p className={cx("tnum mt-3 flex flex-wrap items-center gap-x-2 text-[12.5px] text-ink-3", !marked && "print:hidden")} data-part-hit={marked ? "" : undefined}>
           {marked ? (
             <>
               <span className="text-ink">
