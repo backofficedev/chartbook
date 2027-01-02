@@ -720,11 +720,15 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
     wide = narrow.group_by("_x", maintain_order=True).agg(
         [pl.col("_val").filter(pl.col("_on") == val).first().alias(f"_c{i}") for i, val in enumerate(typed_wanted)]
     )
-    val_unit = val_meta.get("unit")
-    found = {
-        said: (f"_c{i}", {"name": said, **({"unit": val_unit} if val_unit else {})})
-        for i, said in enumerate(wanted)
-    }
+    found = {}
+    for i, said in enumerate(wanted):
+        # Rows of one column may be rates and volumes: then each line says what its own are in, and a formula of them knows it
+        on_lines = {_canonical(line.unit): line for line in spec.lines if line.unit and not line.formula and line.column == said}
+        if len(on_lines) > 1:
+            a, b = list(on_lines.values())[:2]
+            raise TextChartError(f"{a.key!r} says that {said!r} is in {a.unit}, and {b.key!r} that it is in {b.unit}. Its rows are in one of the two. Write the same unit on both lines.")
+        unit = val_meta.get("unit") or next(iter(on_lines), None)
+        found[said] = (f"_c{i}", {"name": said, **({"unit": unit} if unit else {})})
     return wide, "_x", found, x_meta
 
 

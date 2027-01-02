@@ -234,3 +234,54 @@ def test_every_unit_that_chartbook_converts_has_words_on_its_axis():
     for unit in {one for one, *_ in units._BUILTIN_NUMERATORS.values()} | {"ratio", "USD", "USD:M"}:
         assert textcharts.unit_words(unit) or unit == "count", unit
     assert textcharts.unit_words("decimal/yr") == "Fraction per year (0.01 = 1 percent)" and textcharts.unit_words("count/mo") == "Number per month"
+
+
+# --- a table with a row for each of several things -------------------------------------------------
+
+
+PIVOT = 'pivot = { on = "what", values = "value" }\n'
+
+
+def _long(folder: Path, lines: str, series: str = "\n", **rows: float) -> Path:
+    rows = rows or {"Rate": 4.0, "Other": 3.5, "Volume": 3_200.0, "Assets": 6.8}
+    return _project(folder, PIVOT + lines, series, date=[day for day in MONTHS for _ in rows], what=list(rows) * 3, value=list(rows.values()) * 3)
+
+
+@pytest.mark.parametrize(
+    ("lines", "said"),
+    [
+        ('y.Rate = { unit = "pct" }\ny2.Volume = { unit = "USD:B" }\ny.gap = { formula = "Rate - Volume", unit = "pct" }', "it subtracts numbers in two units, pct and USD:B"),
+        ('y.Rate = { unit = "pct" }\ny2.Volume = { unit = "USD:B" }\ny.gap = "Rate - Volume"', "it subtracts numbers in two units, pct and USD:B"),
+        ('y.Volume = { unit = "USD:M" }\ny2.Assets = { unit = "USD:B" }\ny.gap = { formula = "Assets - Volume", unit = "USD:B" }', 'Write y.gap = { formula = "Assets - Volume / 1000", unit = "USD:B" }'),
+        ('y.Rate = { unit = "pct" }\ny.gap = "Rate - Other"', "'Other' has no unit."),
+        ('y.Rate = { unit = "pct" }\ny2.Other = {}\ny.gap = "Rate - Other"', '\'Other\' has no unit. If it is in pct too, say so on its line: y2.Other = { unit = "pct" }'),
+        ('y.a = { column = "Rate", unit = "pct" }\ny2.b = { column = "Rate", unit = "bps" }', "'a' says that 'Rate' is in pct, and 'b' that it is in bps"),
+    ],
+)
+def test_a_formula_of_a_long_table_knows_what_its_lines_say_they_are_in(tmp_path, lines, said):
+    with pytest.raises(textcharts.TextChartError) as error:
+        textcharts.draw(_long(tmp_path, lines))
+    assert said in str(error.value)
+
+
+def test_the_gap_of_two_lines_in_percent_is_in_points(tmp_path):
+    figure = _figure(_long(tmp_path, 'y.Rate = { unit = "pct" }\ny.o = { column = "Other", unit = "pct" }\ny2.gap = "Rate - Other"'))
+    assert figure["data"][2]["meta"] == {"series": "gap", "unit": "pp"} and textcharts.unit_over(figure["layout"], "yaxis2") == "Percentage points"
+
+
+def test_a_long_table_and_a_wide_one_say_the_same_of_the_same_chart(tmp_path):
+    """Whether a unit is said on the line or where the dataframe is declared, a formula is refused or drawn alike."""
+    for formula in ("Rate - Other", "Rate - Volume", "Volume / Assets", "100 * Volume / Assets", "100 * (Rate - Other)", "Assets - Volume"):
+        said = []
+        units = {"Rate": "pct", "Other": "pct", "Volume": "USD:M", "Assets": "USD:B"}
+        two = {name: units[name] for name in re.findall("[A-Z][a-z]+", formula)}
+        lines = "".join(f'y.{name} = {{ unit = "{unit}" }}\n' for name, unit in two.items())
+        wide = _project(tmp_path / "wide", f'y.it = "{formula}"', "".join(f'series.{name} = {{ unit = "{unit}" }}\n' for name, unit in units.items()), date=MONTHS, Rate=[4.0] * 3, Other=[3.5] * 3, Volume=[3_200.0] * 3, Assets=[6.8] * 3)
+        for folder in (wide, _long(tmp_path / "long", f'{lines}y2.it = "{formula}"')):
+            try:
+                drawn = next(one for one in _figure(folder)["data"] if one["meta"]["series"] == "it")
+                said.append((drawn["y"], drawn["meta"]))
+            except textcharts.TextChartError as error:
+                said.append(str(error).replace("y2.it", "y.it"))
+        if "one axis has one unit" not in said[1]:
+            assert said[0] == said[1]
