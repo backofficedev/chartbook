@@ -337,6 +337,24 @@ def _as_far_as_both_say(before: dict, after: dict) -> tuple[dict, dict]:
     return kept
 
 
+def _with_what_its_text_shows(before: dict, after: dict) -> dict:
+    """The earlier record of a claim, whose ``inputs`` have what its text shows and cites too, as 0.9.3 was the first to write them (:func:`chartbook.crosslinks.rests_on`)."""
+    from chartbook import crosslinks
+
+    was, now = _items(before.get("inputs")), _items(after.get("inputs"))
+    body = before.get("body")
+    new = [one for one in now if isinstance(one, str) and one not in was]
+    if not new or not isinstance(body, str):
+        return before
+    owner, _, name = before["id"].rpartition(":")
+    shown = {str(ref.in_pipeline(owner) if ref.is_local else ref) for ref in crosslinks.rests_on(body, name.rpartition("/")[2])}
+    if not shown.issuperset(new) or [*was, *new] != now:
+        return before
+    pins = after.get("pinned_inputs") if isinstance(after.get("pinned_inputs"), dict) else {}
+    pinned = {**{one: pins[one] for one in new if one in pins}, **(before.get("pinned_inputs") or {})}
+    return {**before, "inputs": now, **({"pinned_inputs": pinned} if pinned else {})}
+
+
 def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
     """Compare two indexes, as published, record by record.
 
@@ -369,6 +387,8 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
             # is worked out otherwise by the ChartBook that made the later one (0.9.0 leaves the checked numbers
             # out of it), and nothing of the claim or table changed
             a, b = {**a, "spec_hash": None}, {**b, "spec_hash": None}
+        if key[0] == "Claim":
+            a = _with_what_its_text_shows(a, b)
         if key[0] == "Pipeline":
             # Which file is another is the reviews' to say; each asset whose code it is says that its code changed
             a, b = ({name: value for name, value in one.items() if name != "code_files"} for one in (a, b))

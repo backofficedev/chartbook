@@ -195,7 +195,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Assets this claim is derived from (objective construction lineage)."
+      "description": "Assets this claim comes from: its `depends_on`, and each asset that its text shows or cites a number of."
     },
     "pinned_inputs": {
       "type": "object",

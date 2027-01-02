@@ -116,11 +116,11 @@ def _in_its_repository(entry: Mapping, key: str, base: Path) -> dict:
             raise NotKnownError(f"the repository of {key} could not be read at the commit that is pinned, {commit[:7]}: {error}") from error
         if tree is None:
             raise NotKnownError(f"the folder of {key} is not here, and the snapshot of it that is pinned is not in the store.")
-        _read[at] = _as_records(_manifest_in_a_commit(*tree), key)
+        _read[at] = _as_records(manifest_in_a_commit(*tree), key)
     return _read[at]
 
 
-def _manifest_in_a_commit(entries: Mapping, read) -> dict:
+def manifest_in_a_commit(entries: Mapping, read) -> dict:
     """The ``chartbook.toml`` of a commit with the files it includes, as the loader merges them; each of its charts as the ChartBook that wrote it drew it."""
     from chartbook import tomlfile
     from chartbook.config import reading_a_stored_version

@@ -17,7 +17,7 @@ import polars as pl
 import pytest
 from click.testing import CliRunner
 
-from chartbook import index, lock, sourcing, textcharts
+from chartbook import index, indexdiff, lock, sourcing, textcharts
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 
@@ -522,3 +522,52 @@ def test_a_glyph_that_is_lacking_is_told_by_the_title_as_it_is_read(tmp_path):
     with pytest.warns(UserWarning, match="empty box") as told:
         textcharts.draw(folder)
     assert not [one for one in told if "<br>" in str(one.message)]
+
+
+# --- get-docs, and what a claim comes from --------------------------------------------------------
+
+
+@pytest.mark.parametrize("claim", ["peak", "steep"])
+def test_a_claim_comes_from_what_it_shows_and_what_it_cites(sandbox, claim):
+    """In the form that the docs teach, with no `depends_on`, its page had no "Derived from" and the audit drew no tree."""
+    folder = _rates(sandbox / "own", RATES + CHART.format(at="") + CLAIM + SHOWN)
+    _commit(folder)
+    _typed(folder, "run")
+    (record,) = [one for one in index.build_index(load_manifest(folder))["records"] if one.get("id") == f"bank/macro:claim/{claim}"]
+    assert record["inputs"] == ["bank/macro:chart/mine"]
+    done = CliRunner().invoke(main, ["audit", f"claim/{claim}", "--project-dir", str(folder), "--json"])
+    (audited,) = json.loads(done.stdout)["result"]["assets"]
+    assert {"bank/macro:dataframe/rates", "bank/macro:dataframe/recessions", "bank/macro:chart/mine"} <= {one["id"] for one in audited["cone"]}, audited
+
+
+def test_a_claim_of_another_project_comes_from_what_it_shows_there(sandbox):
+    chart = '[charts.mine]\ndata = "bank/macro:dataframe/rates"\ny = ["ten"]\n[claims.ours]\nname = "Ours"\nbody = "Up, [1.5](cb:bank/macro:claim/level#rate)."\n'
+    rates = _rates(sandbox / "rates", RATES + '\n[claims.level]\nname = "Level"\nbody = "At [1.5](#rate), from [1.5](cb:chart/theirs#ten/2020-01-01)."\ndata.rate = { value = 1.5, unit = "pct" }\n')
+    _commit(rates)
+    _typed(rates, "run", "--snapshot")
+    for how in ("store", "git"):
+        study = _study(sandbox, how, chart)
+        _typed(study, "run")
+        done = CliRunner().invoke(main, ["audit", "claim/ours", "--project-dir", str(study), "--json"])
+        (audited,) = json.loads(done.stdout)["result"]["assets"]
+        assert {"bank/macro:claim/level", "bank/macro:chart/theirs", "bank/macro:dataframe/rates"} <= {one["id"] for one in audited["cone"]}, (how, audited)
+
+
+def test_two_claims_that_cite_each_other_end_the_walk(sandbox):
+    folder = _rates(sandbox / "own", RATES + '[claims.a]\nname = "A"\nbody = "[1](#v) and [2](cb:claim/b#v)"\ndata.v = 1\n[claims.b]\nname = "B"\nbody = "[2](#v) and [1](cb:claim/a#v)"\ndata.v = 2\n')
+    _commit(folder)
+    _typed(folder, "run")
+    for asked in (["audit"], ["audit", "claim/a"], ["docs", "build", "-f"]):
+        _typed(folder, *asked)
+
+
+def test_a_claim_is_not_said_to_have_changed_for_what_its_index_says_more(sandbox):
+    """A snapshot of 0.9.2 holds of a claim's inputs its `depends_on` alone: the same claim, by this version, is unchanged."""
+    folder = _rates(sandbox / "own", RATES + CHART.format(at="") + CLAIM + SHOWN)
+    _commit(folder)
+    _typed(folder, "run")
+    now = index.build_index(load_manifest(folder))
+    before = {**now, "records": [{k: v for k, v in one.items() if one.get("kind") != "Claim" or k not in ("inputs", "pinned_inputs")} for one in now["records"]]}
+    assert indexdiff.diff(before, now).empty
+    other = {**now, "records": [{**one, "inputs": ["bank/macro:dataframe/other"]} if one.get("kind") == "Claim" else one for one in now["records"]]}
+    assert {one.kind for one in indexdiff.diff(before, other).changed} == {"Claim"}

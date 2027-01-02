@@ -33,6 +33,7 @@ The index schema is singular by design: there is one writer, this one.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
@@ -763,6 +764,21 @@ def _add_recorded_commits(dependencies: list[dict], was: object) -> None:
             dependency["location"]["commit"] = commit
 
 
+def _add_what_it_shows(
+    record: dict, body: str, name: str, declared: list, pipeline_id: str, dependencies: Mapping[str, dict], known_pipelines: Mapping[str, Path], locked,
+) -> None:
+    """Add to a claim's ``inputs`` what its text shows and cites the numbers of (:func:`chartbook.crosslinks.rests_on`): it comes from that, whether its ``depends_on`` says so too or not."""
+    from chartbook import crosslinks
+
+    inputs = list(record.get("inputs") or [])
+    shown = [ref for ref in crosslinks.rests_on(body, name) if _input_id(ref, pipeline_id, dependencies, known_pipelines) not in (*inputs, record["id"])]
+    if shown:
+        record["inputs"] = [*inputs, *(_input_id(ref, pipeline_id, dependencies, known_pipelines) for ref in shown)]
+        pinned = _pinned_inputs([*declared, *shown], dependencies, known_pipelines, locked)
+        if pinned:
+            record["pinned_inputs"] = pinned
+
+
 def _pinned_inputs(
     references: Iterable[AssetRef],
     dependencies: Mapping[str, dict],
@@ -1165,6 +1181,7 @@ def _asset_records(
         elif was is not None and isinstance(was.get("body"), str):
             body_text = was["body"]
         record["body"] = body_text
+        _add_what_it_shows(record, body_text, name, depends_refs, pipeline_id, dependencies, known_pipelines, locked)
 
         loc: dict[str, Any] = {"kind": "claim", "data_format": data_format}
         payload_rel: Optional[str] = None
