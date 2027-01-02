@@ -2282,10 +2282,12 @@ def _of_a_kind(pinned: Iterable[str], kind: str) -> list[str]:
 def _gone_from_the_pin(pipeline_dir: Path, key: str, reference, pinned: Iterable[str]) -> str:
     """That the snapshot pinned of a dependency has no asset of a name: the nearest one or those it has, and the snapshot that has it, if one does."""
     from chartbook.refs import KIND_TABLES
-    from chartbook.resolve import which_snapshot_has_it
+    from chartbook.resolve import _read_raw_manifest, results_mode_said, which_snapshot_has_it
 
     if reference.kind not in ("claim", "table") and _pinned_in_results_mode(pipeline_dir, key):
-        return f"{key!r} is pinned with mode = \"results\", for its claims and tables alone, and {reference.kind}/{reference.name} is neither. Take the mode out of [dependencies], and type `chartbook lock inputs --update {key}`."
+        declared = (_read_raw_manifest(pipeline_dir / "chartbook.toml").get("dependencies") or {}).get(key)
+        first, to_do = results_mode_said(key, declared if isinstance(declared, dict) else {}, pipeline_dir / "chartbook.toml")
+        return f"{first}, for its claims and tables alone, and {reference.kind}/{reference.name} is neither. {to_do}"
     return "\n".join([
         f"the snapshot of {key!r} pinned in chartbook.lock has no {reference.kind} {reference.name!r}. "
         + _say.nearest(reference.name, _of_a_kind(pinned, reference.kind), f"Its {KIND_TABLES[reference.kind]}"),

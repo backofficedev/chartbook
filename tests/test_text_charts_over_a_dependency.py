@@ -595,3 +595,26 @@ def test_a_claim_is_not_said_to_have_changed_for_what_its_index_says_more(sandbo
     assert indexdiff.diff(before, now).empty
     other = {**now, "records": [{**one, "inputs": ["bank/macro:dataframe/other"]} if one.get("kind") == "Claim" else one for one in now["records"]]}
     assert {one.kind for one in indexdiff.diff(before, other).changed} == {"Claim"}
+
+
+def test_a_mode_that_is_gone_from_the_manifest_is_not_asked_to_be_removed(sandbox):
+    """It is in the lockfile until the pin is made again, which is the one step that is left."""
+    rates = _rates(sandbox / "rates", RATES + '\n[claims.level]\nname = "Level"\nbody = "At [1.5](#rate)."\ndata.rate = 1.5\n')
+    _commit(rates)
+    study = _study(sandbox, "results", '[claims.ours]\nname = "Ours"\nbody = "See [the rates](cb:bank/macro:dataframe/rates)."\n')
+    _typed(study, "lock", "inputs")
+    manifest = study / "chartbook.toml"
+    was = manifest.read_text(encoding="utf-8") + CHART.format(at="bank/macro:")
+
+    def told(*asked: str) -> str:
+        said = _typed(study, *asked, code=1)
+        assert "un `chartbook lock inputs --update bank/macro` to pin a full snapshot." in said, said
+        return said
+
+    for asked in (["charts", "draw"], ["run", "--check"]):
+        _write(manifest, was)
+        assert 'Remove mode = "results"' in told(*asked)
+        _write(manifest, was.replace(', mode = "results"', ""))
+        without = told(*asked)
+        assert "Remove mode" not in without and "[dependencies] declares" not in without
+        assert 'chartbook.lock still has the pin of \'bank/macro\' that was made with mode = "results"' in without
