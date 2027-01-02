@@ -9,6 +9,7 @@ import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, assetsOf, byId, earlierCommit, earlierRemade, fmtBytes, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, readEarlier, recordAt, rowsRead, shortHash, site, usedBy, useNativePlot, type Kind, type ModelVersion, type Rec } from "../data";
 import { buildNoteCollections, isNotebookNote } from "../noteCollections";
+import { ChartFrame } from "../components/ChartFrame";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, tableDisplay } from "../components/Embeds";
 import { RowsTable } from "../components/RowsTable";
@@ -36,9 +37,10 @@ const KIND_LIST: Record<string, [string, string]> = {
 
 /**
  * A page's side column. Beside the text only where both have room (xl): the menu takes 260 px of a window
- * 1024 px wide, and the column was wider than what it stood beside. Under the text it is two columns of cards.
+ * 1024 px wide, and the column was wider than what it stood beside. Under the text it is two columns of cards, and on
+ * paper one: two that go on over a page take a third beside them, and the browser prints everything smaller for it.
  */
-const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 [&>*]:break-inside-avoid";
+const SIDE = "space-y-10 md:max-xl:columns-2 md:max-xl:gap-10 print:!columns-auto [&>*]:break-inside-avoid";
 
 /** What the line under a page's title says of the record: whether it was reviewed, a latest review that is no approval, and its tags. */
 export function HeadTags({ r, toReviews }: { r: Rec; toReviews?: () => void }) {
@@ -138,6 +140,31 @@ export function Freshness({ r }: { r: Rec }) {
     </div>
   );
 }
+
+const CodePaths = ({ r }: { r: Rec }) => (
+  <>
+    {r.code?.map(({ path, href }) => (
+      <span key={path} className="block font-mono text-[12.5px] [overflow-wrap:anywhere]">
+        {href ? (
+          <a href={href} target="_blank" rel="noreferrer" title="At the commit of this snapshot, on GitHub" className="text-accent-ink hover:underline">
+            {path} <ExternalLink className="inline size-3 align-baseline" />
+          </a>
+        ) : (
+          path
+        )}
+      </span>
+    ))}
+  </>
+);
+
+/** What an asset's `code` names: the files that make it. */
+export const MadeBy = ({ r }: { r: Rec }) =>
+  r.code?.length ? (
+    <div data-code>
+      <SectionTitle title="The files that make this, as its pipeline names them">Code</SectionTitle>
+      <CodePaths r={r} />
+    </div>
+  ) : null;
 
 /** Where an asset is kept: its file, its size and its checksum. */
 function KeptAs({ r }: { r: Rec }) {
@@ -239,11 +266,12 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           <ExhibitFile r={r} height={560} />
         ) : r.file && !useNativePlot(r) ? (
           // the chart's own file, as the pipeline made it: its scripts apart from this page
-          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[560px] w-full rounded-lg" />
+          <ChartFrame src={r.file} title={r.name} height={560} />
         ) : r.figure ? (
           <Plot
             chartKey={r.key}
             height={480}
+            words={{ title: r.name, note: r.caption, sources: r.sources_line }}
             point={part}
             onPoint={(to) => navigate({ to: ".", search: ((was: Record<string, unknown>) => ({ ...was, part: to })) as never, replace: true, resetScroll: false })}
             address={site.mode === "catalog" ? `cb:${r.id}` : `cb:chart/${name}`}
@@ -347,24 +375,32 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                     </div>
                   ))}
                 {inputs.map((d) => (
-                  <RecLink key={d.id} r={d} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
-                    <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
-                      <Database className="size-4 text-ink-2" strokeWidth={1.8} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
-                      <span className="tnum block text-[12px] text-ink-3">
-                        {rowsRead(r, d) ?? (d.location?.kind === "query" ? "query" : d.kind === "Dataframe" ? "Data" : d.kind)}
-                        {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
+                  <div key={d.id}>
+                    <RecLink r={d} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
+                      <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
+                        <Database className="size-4 text-ink-2" strokeWidth={1.8} />
                       </span>
-                      {!readEarlier(r, d) && <DoubtOf r={d} />}
-                    </span>
-                    <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
-                  </RecLink>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
+                        <span className="tnum block text-[12px] text-ink-3">
+                          {rowsRead(r, d) ?? (d.location?.kind === "query" ? "query" : d.kind === "Dataframe" ? "Data" : d.kind)}
+                          {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
+                        </span>
+                        {!readEarlier(r, d) && <DoubtOf r={d} />}
+                      </span>
+                      <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
+                    </RecLink>
+                    {d.code?.length && !readEarlier(r, d) ? (
+                      <div className="mt-1.5 flex gap-2 px-3.5 text-[12px] text-ink-3">
+                        Code <div className="min-w-0"><CodePaths r={d} /></div>
+                      </div>
+                    ) : null}
+                  </div>
                 ))}
               </div>
             </div>
           )}
+          <MadeBy r={r} />
           <UsedBy r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
@@ -711,6 +747,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                 ["Excel file", r.excel_path && <FilePath path={r.excel_path} />],
               ]}
             />
+            <MadeBy r={r} />
             <Terms r={r} />
             <div>
               <SectionTitle>{loc.kind === "query" ? "Query" : "File"}</SectionTitle>
@@ -929,6 +966,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
         </div>
         <aside className={SIDE}>
           <PipelineSide r={r} />
+          <MadeBy r={r} />
           <div>
             <SectionTitle>Trained on</SectionTitle>
             <div className="space-y-2">
@@ -1593,6 +1631,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
 
         <aside className={SIDE}>
           <PipelineSide r={r} />
+          <MadeBy r={r} />
 
           {verifiers.length > 0 && (
             <div>
@@ -1734,6 +1773,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
         </div>
         <aside className={SIDE}>
           <PipelineSide r={r} />
+          <MadeBy r={r} />
           <NoteCollectionSide r={r} />
           <div>
             <SectionTitle>File</SectionTitle>

@@ -125,3 +125,12 @@ def test_the_demo_script_stops_on_what_is_not_public(tmp_path):
         "paper.pdf: /secret/folder",
         f"paper.pdf: no page in the catalog for {DEMO.ADDRESS}/#/p/me--rates/claim/gone",
     ]
+
+
+def test_the_pictures_that_sphinx_puts_on_a_page_of_its_own_are_there():
+    """The site's theme has none of Sphinx's own, and the index of modules asked for one that was not there (404)."""
+    sphinx = pytest.importorskip("sphinx")
+    templates = (Path(sphinx.__file__).parent / "themes/basic").glob("*.html")
+    named = {name for page in templates for name in re.findall(r"_static/([\w.-]+\.(?:png|gif|svg))", page.read_text(encoding="utf-8"))}
+    assert "minus.png" in named
+    assert not {name for name in named if not (ROOT / "docs_src/_static" / name).is_file()}
