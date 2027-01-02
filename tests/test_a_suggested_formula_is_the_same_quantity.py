@@ -4,7 +4,9 @@ None that is right is refused, none that is certainly wrong is drawn, and each
 formula that a message says to write is the quantity that was typed.
 """
 
+import itertools
 import math
+import random
 from fractions import Fraction as Q
 
 import pytest
@@ -156,3 +158,97 @@ def test_no_formula_is_offered_where_its_numbers_may_be_read_in_two_ways(formula
     with pytest.raises(formulas.FormulaError, match="Correct the formula, or its `unit`|Bring them into one") as error:
         formulas.unit_of(formulas.parse(formula), {"a": "pct", "s": "decimal", "m": "USD:M", "b": "USD:B"}, unit)
     assert not isinstance(error.value, formulas.ScaleError)
+
+
+#: Weights of a portfolio, and the numbers that make a year of a day, a week, a month and a quarter
+PARTS = [Q(at, 100) for at in range(1, 100)]
+TIMES = [Q(one) for one in (1, 2, 4, 12, 52, 252, 365)]
+
+
+def _sums(at: random.Random):
+    """A sum of two or three series in one family of units, its unit, whether it is right, and what it is of; its numbers are weights or parts of a year, with the factor to one unit beside them, in them, upside down, or forgotten."""
+    kinds = at.choice([MONEY, COUNT, SHARE])
+    names, said = "abc"[:at.choice([2, 2, 3])], at.choice(list(kinds))
+    of = {name: at.choice(list(kinds)) for name in names}
+    if at.random() < 0.5:
+        first = at.sample(PARTS[1:], len(names) - 1)
+        weights = [*first, 1 - sum(first)] if sum(first) < Q(99, 100) else [*first, at.choice(PARTS[1:])]
+    else:
+        weights = [at.choice(PARTS[1:] + TIMES * 8) for _ in names]  # of 0.01 nobody can tell what it was for
+    written, right, folded = [], True, False
+    for name, weight in zip(names, weights):
+        factor, how = kinds[of[name]] / kinds[said], at.choice(["beside", "in it", "upside down", "forgotten", "forgotten"])
+        its = f"{_written(weight)} * {name}" if weight != 1 else name
+        if factor == 1 or how == "forgotten":
+            right = right and factor == 1
+        elif how == "beside":
+            its = at.choice(_turned(its, factor))
+        elif how == "in it":
+            folded = folded or weight != 1 and (Q(1, 100) <= weight * factor < 10 or weight * factor in (*TIMES, 13, 26, 250, 260, 360, 366, 99) or weight in (Q(1, 10), Q(1, 100)))
+            its = f"{_written(weight * factor)} * {name}"
+        else:
+            its, right = at.choice(_turned(its, 1 / factor)), False
+        written.append(its)
+    meant = sum(float(weight) * HELD[name] * float(kinds[of[name]]) for name, weight in zip(names, weights))
+    formula = "".join(one if not i else at.choice([" + ", " - "]) + one for i, one in enumerate(written))
+    signs = [1, *(1 if one == "+" else -1 for one in formula.split() if one in "+-")]
+    return of, formula, said, right, folded, sum(sign * float(weight) * HELD[name] * float(kinds[of[name]]) for sign, name, weight in zip(signs, names, weights)) if meant else 0.0
+
+
+def test_a_weight_is_no_bridge_between_two_scales():
+    """0.75 of a bond in billions and 0.25 of a loan in millions were added as they stood: 0.25 was taken for 250 thousandths."""
+    of = {"a": "USD:B", "b": "USD:M", "r": "decimal", "y": "pct"}
+    for weight in PARTS:
+        for formula, said, right in (
+            (f"{_written(1 - weight)} * a + {_written(weight)} * b", "USD:B", f"{_written(1 - weight)} * a + {_written(weight)} * b / 1000"),
+            (f"r / {_written(weight)} - y", "pct", f"100 * (r / {_written(weight)}) - y"), (f"{_written(weight)} * y - r", "decimal", f"{_written(weight)} * y / 100 - r"),
+        ):
+            if weight == Q(1, 100) and formula.startswith(("0.01 * y", "r / 0.01")):
+                continue  # which is the factor between them
+            with pytest.raises(formulas.FormulaError) as error:
+                formulas.unit_of(formulas.parse(formula), of, said)
+            assert isinstance(error.value, formulas.ScaleError) and error.value.formula == right
+            formulas.unit_of(formulas.parse(right), of, said)
+
+
+def test_a_random_sum_is_drawn_where_it_is_right_and_refused_where_it_is_not():
+    """Each is worked out here, in dollars or fractions. What is right is refused only where a weight and a factor are in one number that looks like a weight or a year (0.02, for 2 of a hundredth; 26, for 0.26 of a hundred; 100, for a tenth of a thousand)."""
+    at, drawn, refused = random.Random(7), 0, 0
+    for of, formula, said, right, folded, meant in itertools.islice(iter(lambda: _sums(at), None), 12_000):
+        if len(set(of.values())) == 1:
+            continue
+        what = f"{formula} of {of} [{said}]"
+        try:
+            formulas.unit_of(formulas.parse(formula), of, said)
+        except formulas.ScaleError as error:
+            value = formulas.value(formulas.parse(error.formula), HELD.__getitem__) * float(ONE_OF[error.unit])
+            assert error.unit == said and formulas.unit_of(formulas.parse(error.formula), of, said) is not None, what
+            assert not right or folded, f"{what} is right, and is refused"
+            refused += 1
+        except formulas.FormulaError:
+            assert not right or folded, f"{what} is right, and is refused"
+            refused += 1
+        else:
+            value = formulas.value(formulas.parse(formula), HELD.__getitem__) * float(ONE_OF[said])
+            assert right, f"{what} is wrong, and is drawn: {value} for {meant}"
+            assert math.isclose(value, meant, rel_tol=1e-9, abs_tol=1e-12), what
+            drawn += 1
+    assert min(drawn, refused) > 1000
+
+
+@pytest.mark.parametrize("formula, unit", [("a / b", "bps"), ("a / b * (a / b)", "bps"), ("b / a * (b / a)", "decimal"), ("a / b * (a / b) * (a / b)", "ratio"), ("a / b * (a / b) * (a / b) * (a / b)", "pct")])
+def test_a_formula_with_a_very_large_factor_is_read_when_it_is_written(formula, unit):
+    """Of 1e18 and up, the formula that was offered was refused in its turn."""
+    of = {"a": "USD:T", "b": "USD"}
+    with pytest.raises(formulas.ScaleError) as error:
+        formulas.unit_of(formulas.parse(formula), of, unit)
+    assert formulas.unit_of(formulas.parse(error.value.formula), of, unit) == formulas.UNKNOWN
+
+
+def test_no_formula_is_offered_that_is_too_long_to_be_read():
+    of = {f"a_rather_long_name_{at}": "USD:M" if at % 2 else "USD:B" for at in range(13)}
+    long = " + ".join(of)
+    assert len(long) <= formulas.LONGEST
+    with pytest.raises(formulas.FormulaError) as error:
+        formulas.unit_of(formulas.parse(long), of, "USD:M")
+    assert len(getattr(error.value, "formula", "")) <= formulas.LONGEST

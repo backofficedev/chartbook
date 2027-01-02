@@ -9,15 +9,19 @@ points, and a mean of two series is not), the chart says it (``unit``).
 
 What is certainly in another scale than it says is refused: two terms of one
 thing in two scales (a return as a fraction less a yield in percent), and a
-result that does not come out in the unit that the chart says. A number such as
-1,000 or 0.4 may turn one scale into another or weigh, and a product such as
-dollars times shares has no unit of its own: there the chart's word stands. A
-formula to write is offered only where it was computed to be the same quantity.
+result that does not come out in the unit that the chart says. Between two terms
+in two scales stands the factor that is between the scales: 1,000 of millions
+and billions, 1,200 of a monthly fraction and percent a year, and not a weight
+such as 0.25. Of a result, a number such as 1,000 or 0.4 may turn the scale or
+weigh, and a product such as dollars times shares has no unit of its own: there
+the chart's word stands. A formula to write is offered only where it was
+computed to be the same quantity.
 """
 
 from __future__ import annotations
 
 import ast
+import functools
 import keyword
 import math
 import re
@@ -193,7 +197,9 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
 
 #: How many months, weeks or days a year has: these weigh, and turn no scale into another
 _IN_A_YEAR = frozenset(map(Fraction, ("12", "13", "26", "52", "250", "252", "260", "360", "365", "365.25", "366")))
-_TENS = [Fraction(10) ** power for power in range(-16, 17)]
+_TENS = frozenset(Fraction(10) ** power for power in range(-60, 61))
+#: From a hundredth to ten, a number is read as a weight, or as a few times: 0.25, 0.04, 2.5
+_A_WEIGHT = (Fraction(1, 100), 10)
 #: What shares measure; and a ratio that is declared as one, such as a price over earnings, which is no share of anything
 _SHARE, _PLAIN = "ratio", "plain ratio"
 
@@ -212,8 +218,8 @@ class _Quantity:
 
     One of it may be any of *scales*, as its own numbers turn a scale into
     another or weigh: of ``100 * share``, 1 or 1/100. In *likely* a 100 or a
-    1/1000 does turn it, as is nearly always meant. *raw* is with no number of
-    the formula's own.
+    1/1000 does turn it and a 0.25 does not, as is nearly always meant
+    (:func:`_likely_turns`). *raw* is with no number of the formula's own.
     """
 
     dims: Optional[Counter]
@@ -266,23 +272,36 @@ def _called(found: _Quantity, scale: Fraction) -> Optional[str]:
     return next((one + period for one in named if (its := _quantity_of(one + period)) and its.dims == found.dims and its.raw == scale), None)
 
 
-def _turns(number: Fraction) -> set[Fraction]:
+@functools.lru_cache(maxsize=1024)
+def _turns(number: Fraction) -> frozenset[Fraction]:
     """The powers of ten by which a number of a formula may turn one scale into another: 1 where it weighs, as 2 and 252 do; 100 too of 100, 1,200 and 60 (0.6 of a hundred)."""
     number, one = abs(number), Fraction(1)
     if number in _TENS:
-        return {one, number}
+        return frozenset({one, number})
     if not number or number in _IN_A_YEAR:
-        return {one}
-    by_the_year = {ten for ten in _TENS if number / ten in _IN_A_YEAR}
+        return frozenset({one})
+    by_the_year = {ten for ten in _TENS if number / ten in _IN_A_YEAR and (number >= 10 or number / ten % 10)}  # 0.12 may be 12 hundredths, and 0.25 is no 250 thousandths
     if 1 < number < 10:
-        return {one, *by_the_year}
+        return frozenset({one, *by_the_year})
     its = {ten for ten in _TENS if (ten > 1) is (number > 1)}
-    return {one, *by_the_year, *(ten for ten in its if 0.1 <= number / ten < 10 or (number / ten).denominator == 1 and (number > 1 or number / ten % 10))}
+    whole = {ten for ten in its if (number / ten).denominator == 1 and (number > 1 or number / ten % 10)} if not _A_WEIGHT[0] <= number < 1 else ()
+    return frozenset({one, *by_the_year, *whole, *(ten for ten in its if 0.1 <= number / ten < 10)})
+
+
+def _likely_turns(number: Fraction) -> frozenset[Fraction]:
+    """:func:`_turns`, where a number that looks like a weight is one, and a power of ten such as 100 and 1/1000 is none: what stands between two terms in two scales has to turn one into the other for certain."""
+    sure = _turns_surely(number)
+    if sure is not None:
+        return frozenset({sure})
+    if _A_WEIGHT[0] < abs(number) < _A_WEIGHT[1]:  # a hundredth may be one percent of it, or turn percent into a fraction
+        return frozenset({Fraction(1)})
+    small = {ten for ten in _TENS if 0.01 <= abs(number) / ten < 0.1} if abs(number) not in _IN_A_YEAR else ()
+    return _turns(number) | frozenset(small)  # 50 may be 0.05 of a thousand
 
 
 def _turns_surely(number: Fraction) -> Optional[Fraction]:
     """The number itself where it is a power of ten that turns a scale nearly always, such as 100 and 1/1000."""
-    return abs(number) if abs(number) in _TENS and not 0.05 < abs(number) < 50 else None
+    return abs(number) if abs(number) in _TENS and not 0.005 < abs(number) < 50 else None
 
 
 def _exact(number: float) -> Fraction:
@@ -300,9 +319,7 @@ def _quantity(node: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[_Quan
         return _quantity(node.operand, of)
     if isinstance(node, ast.Constant) or not names(node) and _is_a_sum(node):
         number = _exact(value(node, lambda _: None))
-        scales = frozenset(1 / one for one in _turns(number))
-        sure = _turns_surely(number)
-        return _Quantity(None, scales, frozenset({1 / sure}) if sure else scales, Fraction(1))
+        return _Quantity(None, frozenset(1 / one for one in _turns(number)), frozenset(1 / one for one in _likely_turns(number)), Fraction(1))
     assert isinstance(node, ast.BinOp)
     left, right = _quantity(node.left, of), _quantity(node.right, of)
     if left is None or right is None:
@@ -318,11 +335,43 @@ def _quantity(node: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[_Quan
         return right if left.dims is None else left
     if left.kind() != right.kind() or (_PLAIN in left.dims) is not (_PLAIN in right.dims):
         return None
-    if not left.scales & right.scales:
-        its = [" or ".join(filter(None, (_called(one, scale) for scale in sorted(one.likely, reverse=True)))) or "another" for one in (left, right)]
+    # Of one scale, a number may be any weight. Of two, one of them has to be turned into the other
+    apart = left.raw != right.raw
+    likely = left.likely & right.likely
+    scales = likely if apart else likely | left.scales & right.scales
+    if not scales or apart and _weighs(node):
+        its = [" or ".join(filter(None, (_called(one, scale) for scale in sorted(one.likely, reverse=True)))) or _called(one, one.raw) or "another" for one in (left, right)]
         raise _TwoScalesError(f"it {'adds' if isinstance(node.op, ast.Add) else 'subtracts'} numbers in two units, {its[0]} and {its[1]}.", (node.left, left), (node.right, right))
-    both = replace(left, scales=left.scales & right.scales, likely=left.likely & right.likely)
+    both = replace(left, scales=scales, likely=likely)
     return replace(both, raw=both.reading() or both.raw)
+
+
+def _weighs(node: ast.expr) -> bool:
+    """Whether the numbers of a sum add up to one, or to a hundred, as they stand, such as 60 and 40: then they weigh, and none of them turns a scale."""
+    found, waiting = Fraction(0), [(node, Fraction(1))]
+    while waiting:
+        one, by = waiting.pop()
+        if _is_a_sum(one) and isinstance(one.op, ast.Add) and names(one):
+            waiting += [(one.left, by), (one.right, by)]
+        elif isinstance(one, ast.BinOp) and bool(names(one.left)) is not bool(names(one.right)):
+            its, number = (one.left, one.right) if names(one.left) else (one.right, one.left)
+            number = _number(number)
+            if not number or _is_a_sum(one) or isinstance(one.op, ast.Div) and its is one.right:
+                return False
+            waiting.append((its, by / number if isinstance(one.op, ast.Div) else by * number))
+        elif names(one) and not _is_a_sum(one):
+            found += by
+        else:
+            return False
+    return found in (1, 100)
+
+
+def _number(node: ast.expr) -> Optional[Fraction]:
+    """What a part with no series comes to; None where it cannot be computed."""
+    try:
+        return _exact(value(node, lambda _: None))
+    except FormulaError:
+        return None
 
 
 def _is_a_sum(node: ast.expr) -> bool:
@@ -359,7 +408,8 @@ def _offer(tree: ast.expr, of: Mapping[str, Optional[str]], said: Optional[str])
         meant = _meant(typed, of, numbers)
         if meant is None or not math.isclose(value(written, numbers.__getitem__) * to.raw, meant, rel_tol=1e-9, abs_tol=1e-12):
             return None
-    return _Offer(ast.unparse(written), unit, its / to.raw, was)
+    text = ast.unparse(written)
+    return _Offer(text, unit, its / to.raw, was) if len(text) <= LONGEST else None
 
 
 def _meant(node: ast.expr, of: Mapping[str, Optional[str]], numbers: Mapping[str, float]) -> Optional[float]:
