@@ -2,9 +2,12 @@
 Shared pytest fixtures for integration testing.
 """
 
+import functools
 import json
 import os
 import re
+import shutil
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -32,6 +35,11 @@ def pytest_configure(config):
     from tests.fixtures import short_base_folder
 
     os.environ.setdefault("MPLBACKEND", "Agg")
+    # matplotlib lists the computer's fonts once for each home folder, which takes seconds, and every test has a
+    # home of its own: one list for the whole run, and for the workers and the commands that it starts
+    if "MPLCONFIGDIR" not in os.environ:
+        os.environ["MPLCONFIGDIR"] = tempfile.mkdtemp(prefix="chartbook-fonts-")
+        config.add_cleanup(functools.partial(shutil.rmtree, os.environ["MPLCONFIGDIR"], ignore_errors=True))
     # The day of the whole run, which each worker of a run on several cores is handed by the run that started it
     os.environ.setdefault(THE_DAY, date.today().isoformat())  # noqa: DTZ011 - the day it is here
 
