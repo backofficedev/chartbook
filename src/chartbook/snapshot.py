@@ -7497,11 +7497,13 @@ def materialize(
     if changed:
         import tomli_w
 
-        # Strip [project] includes (and legacy claims) before writing the flattened chartbook.toml
+        from chartbook.manifest import strip_internal_keys
+
+        # Strip [project] includes (and legacy claims) and internal keys before writing the flattened chartbook.toml
         if isinstance(raw.get("project"), dict):
             raw["project"].pop("includes", None)
             raw["project"].pop("claims", None)
-        manifest_path.write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+        manifest_path.write_text(tomli_w.dumps(strip_internal_keys(raw)), encoding="utf-8", newline="\n")
     if index_record is not None:
         try:
             held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location

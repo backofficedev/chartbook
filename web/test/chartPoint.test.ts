@@ -246,3 +246,18 @@ test("isoMs and formatMs handle naive datetimes in UTC without local-timezone dr
   assert.equal(formatMs(ms, true), "2024-06-15T09:30:00");
   assert.equal(formatMs(isoMs("2024-06-15"), false), "2024-06-15");
 });
+
+test("shadeRelayout ignores script-drawn Plotly charts and clipRects keeps hidden rects hidden without yEnds", () => {
+  const scriptFig = {
+    data: [{ type: "scatter", name: "Author series", x: ["2024-01-01", "2024-12-31"], y: [1, 2] }],
+    layout: {
+      showlegend: true,
+      shapes: [{ type: "rect", xref: "x", x0: "2024-06-01", x1: "2024-09-01", yref: "paper", y0: 0, y1: 1 }],
+    },
+  } as any;
+  assert.equal(shadeRelayout(scriptFig, ["2024-01-01", "2024-12-31"]), null);
+
+  // Hidden off-range rect stays hidden if yEnds is undefined
+  const hidden = { name: "Target", type: "rect", xref: "paper", x0: 0, x1: 1, yref: "y", y0: 1, y1: 2, visible: false, showlegend: false, legendgroup: "shade-0", meta: { raw_y: [1, 2], labeled: true } };
+  assert.deepEqual(clipRects([hidden], ["2024-01-01", "2024-12-31"], undefined, "date"), []);
+});

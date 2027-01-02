@@ -116,6 +116,7 @@ export function clipRects(
   const seen = new Set<string>();
   const kept: any[] = [];
   for (const raw of rects) {
+    if (raw.visible === false && !(raw.yref === "y" && yEnds)) continue;
     const s = { ...raw };
     if (s.xref === "x" && xEnds) {
       if (xType === "date") {
@@ -176,6 +177,7 @@ export function shadeRelayout(
   yEnds?: [number, number],
   useWholeTop = true,
 ): { shapes: any[]; showlegend?: boolean } | null {
+  if (!hasPoints(fig)) return null;
   const saved = fig.layout?.meta?.whole;
   const wholeShapes = Array.isArray(saved?.shapes) ? saved.shapes : fig.layout?.shapes;
   if (!Array.isArray(wholeShapes) || !wholeShapes.some((s: any) => s?.type === "rect")) return null;

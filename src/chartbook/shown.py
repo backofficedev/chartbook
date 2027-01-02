@@ -338,6 +338,8 @@ def _clip_indexed_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Opti
     kept: dict[int, dict] = {}
     seen_legend: set[str] = set()
     for idx, rect in rect_entries:
+        if rect.get("visible") is False and not (rect.get("yref") == "y" and y_ends is not None):
+            continue
         if rect.get("xref") == "x" and x_ends is not None:
             if kind == "date":
                 x0, x1 = _moment(str(rect["x0"]), last=False), _moment(str(rect["x1"]), last=False)
@@ -476,6 +478,9 @@ def in_address(axes: Mapping[str, list], *, figure: Optional[Mapping[str, Any]] 
             showlegend = trace_legend or any(one.get("showlegend") for one in surviving.values())
             if showlegend != bool(layout.get("showlegend")):
                 asked["showlegend"] = showlegend
+                orig_t = (layout.get("margin") or {}).get("t") if isinstance(layout.get("margin"), Mapping) else None
+                if isinstance(orig_t, (int, float)):
+                    asked["margin.t"] = orig_t + (30 if showlegend else -30)
     return f"#axes={quote(jsonfile.dumps(asked), safe='')}"
 
 
@@ -485,6 +490,7 @@ def figure_of(asset: str, base: Path, manifest: Mapping[str, Any]) -> Optional[d
     :raises ShownError: Where it is here, and ChartBook did not draw it.
     """
     from chartbook import textcharts
+    from chartbook.hashing import escapes
     from chartbook.refs import parse_asset_ref
     from chartbook.resolve import FileLocation, resolve
     from chartbook.store import StoreError
@@ -493,7 +499,19 @@ def figure_of(asset: str, base: Path, manifest: Mapping[str, Any]) -> Optional[d
     if ref.is_local:
         entry = (manifest.get("charts") or {}).get(ref.name)
         if not textcharts.is_text(entry, ref.name):
-            return {} if entry is not None else None
+            if entry is None:
+                return None
+            # A published text chart whose backing dataframe had publish=false is staged as a static HTML file
+            # that still carries layout.meta.chartbook == "text": read it so shown_by validation and export still work
+            path_str = entry.get("path") if isinstance(entry, Mapping) else None
+            if isinstance(path_str, str) and path_str.strip():
+                page = base / path_str
+                if escapes(page, base) is None and page.is_file() and page.suffix.lower() in (".html", ".htm"):
+                    try:
+                        return textcharts.figure_from_html(page.read_text(encoding="utf-8", errors="replace")) or {}
+                    except OSError:
+                        return {}
+            return {}
         try:
             return textcharts.figure_now(base, ref.name, manifest)
         except textcharts.TextChartError:

@@ -250,7 +250,10 @@ export function Plot({
         const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];
         if (at < Math.min(from, to) || at > Math.max(from, to)) {
           await Plotly.relayout(node, whole(fig, compact));
-          if (live) setRange("All");
+          if (live) {
+            seen.current = { of: fig, view: viewOf(node) };
+            setRange("All");
+          }
         }
       }
       if (!live) return;

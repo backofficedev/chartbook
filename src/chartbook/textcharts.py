@@ -85,10 +85,6 @@ _INT_LIMITS = {
 }
 
 
-#: Keys that belong only to a chart written as text (not a script-drawn chart)
-SPEC_KEYS = frozenset({"data", "x", "y", "y2", "type", "y_scale", "pivot", "shade"})
-
-
 class TextChartError(ValueError):
     """What is wrong with a chart written as text, or with the data it names. Of several charts, *drawn* are those that were drawn all the same."""
 
@@ -1676,7 +1672,7 @@ _AXES_ASKED = """<script>(function () {
   try { axes = JSON.parse(decodeURIComponent(asked[1])); } catch (error) { return; }
   Object.keys(axes || {}).forEach(function (key) {
     var val = axes[key];
-    if (/^(xaxis|yaxis2?)[.](range|nticks|tickvals|zeroline)$|^shapes[[][0-9]+][.](x0|x1|y0|y1|visible|showlegend)$|^showlegend$/.test(key) && val !== null && (typeof val !== 'object' || Array.isArray(val))) {
+    if (/^(xaxis|yaxis2?)[.](range|nticks|tickvals|zeroline)$|^shapes[[][0-9]+][.](x0|x1|y0|y1|visible|showlegend)$|^showlegend$|^margin[.]t$/.test(key) && val !== null && (typeof val !== 'object' || Array.isArray(val))) {
       to[key] = val;
     }
   });

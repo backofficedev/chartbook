@@ -504,6 +504,11 @@ name = "Private shaded"
 data = "dataframe/pub"
 y = ["v"]
 shade = [{ label = "Rec", data = "dataframe/rec", start = "peak", end = "trough" }]
+
+[claims.on_priv]
+name = "Claim on downgraded published text chart"
+body = "Rate moved ([chart](cb:chart/priv_backed))."
+shown_by = [{ asset = "chart/priv_backed", x_range = ["2026-01", "2026-12"] }]
 """.strip()
         + "\n",
         encoding="utf-8",
@@ -526,6 +531,8 @@ shade = [{ label = "Rec", data = "dataframe/rec", start = "peak", end = "trough"
         assert "data" not in st and "y" not in st and "shade" not in st
 
     # Staged manifest loads cleanly both normally and under reading_a_stored_version(), with matching spec_hash on pub_chart
+    from chartbook import shown
+
     orig_manifest = manifest_mod.load_manifest(proj)
     orig_spec = hashing.hash_asset_spec("chart", orig_manifest["charts"]["pub_chart"], proj, name="pub_chart")
     for stored_mode in (False, True):
@@ -537,6 +544,8 @@ shade = [{ label = "Rec", data = "dataframe/rec", start = "peak", end = "trough"
             assert not textcharts.is_text(staged_manifest["charts"]["priv_shaded"], "priv_shaded")
             staged_spec = hashing.hash_asset_spec("chart", staged_manifest["charts"]["pub_chart"], pub_dir, name="pub_chart")
             assert staged_spec == orig_spec
+            # shown_by claim referencing the downgraded published text chart validates cleanly
+            assert shown.problem("chart/priv_backed", {"x_range": "2026-01..2026-12"}, pub_dir, staged_manifest) is None
 
 
 def _nullcontext():

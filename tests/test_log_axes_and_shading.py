@@ -339,8 +339,9 @@ shade = [{ data = "dataframe/missing_rec", start = "peak", end = "trough" }]
         assert asked_out["showlegend"] is False
         assert any(k.endswith(".visible") and asked_out[k] is False for k in asked_out if k.startswith("shapes["))
         assert any(k.endswith(".showlegend") and asked_out[k] is False for k in asked_out if k.startswith("shapes["))
-        allowlist = re.compile(r"^(xaxis|yaxis2?)\.(range|nticks|tickvals|zeroline)$|^shapes\[[0-9]+\]\.(x0|x1|y0|y1|visible|showlegend)$|^showlegend$")
+        allowlist = re.compile(r"^(xaxis|yaxis2?)\.(range|nticks|tickvals|zeroline)$|^shapes\[[0-9]+\]\.(x0|x1|y0|y1|visible|showlegend)$|^showlegend$|^margin\.t$")
         assert all(allowlist.fullmatch(k) for k in asked_out)
+        assert asked_out["margin.t"] == fig["layout"]["margin"]["t"] - 30
 
         axes_in = shown.ranges(fig, {"x_range": "2020-03..2020-08"})
         asked_in = json.loads(unquote(shown.in_address(axes_in, figure=fig)).partition("=")[2])
@@ -408,7 +409,7 @@ def test_horizontal_shade_completely_outside_auto_range_appears_on_shown_by_wide
     import json
     from urllib.parse import unquote
 
-    df = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 6, 1)], "y": [3.2, 4.1]})
+    df = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 3, 1), date(2020, 6, 1)], "y": [3.2, 3.6, 4.1]})
     fig = _mk(
         "rate",
         {"data": "dataframe/rates", "y": ["y"], "shade": [{"label": "Target", "y": [1.5, 2.5]}]},
@@ -432,12 +433,20 @@ def test_horizontal_shade_completely_outside_auto_range_appears_on_shown_by_wide
     axes = shown.ranges(fig, {"y_range": "0..5"})
     asked = json.loads(unquote(shown.in_address(axes, figure=fig)).partition("=")[2])
     assert asked["showlegend"] is True
+    assert asked["margin.t"] == fig["layout"]["margin"]["t"] + 30
     assert any(k.endswith(".visible") and asked[k] is True for k in asked if k.startswith("shapes["))
     assert any(k.endswith(".showlegend") and asked[k] is True for k in asked if k.startswith("shapes["))
 
+    # Zooming ONLY x_range keeps the off-auto-range horizontal band hidden (never unhides it!)
+    x_only = shown.limited(fig, {"x_range": "2020-02..2020-05"})
+    assert [s for s in x_only["layout"]["shapes"] if s.get("type") == "rect"] == []
+    assert x_only["layout"]["showlegend"] is False
+    # Defensive: _clip_indexed_rects never unhides a visible=False rect when y_ends is None
+    assert shown._clip_indexed_rects(fig["layout"]["shapes"], ["2020-02-01", "2020-05-01"], None, "date") == {}
+
 
 def test_says_detects_edit_to_clipped_horizontal_shade_raw_y():
-    df = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 6, 1)], "y": [3.2, 4.1]})
+    df = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 3, 1), date(2020, 6, 1)], "y": [3.2, 3.6, 4.1]})
     fig_a = _mk("rate", {"data": "dataframe/rates", "y": ["y"], "shade": [{"label": "Band", "y": [1.0, 5.0]}]}, df, {"date_col": "date"})
     fig_b = _mk("rate", {"data": "dataframe/rates", "y": ["y"], "shade": [{"label": "Band", "y": [1.5, 4.8]}]}, df, {"date_col": "date"})
     # Even though both clip to the same whole-chart auto-range, _says() sees the raw_y change in slot 1 (config)
