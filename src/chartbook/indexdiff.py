@@ -69,6 +69,8 @@ COMPUTED_WORDS = {
     "trained_with": "trained on other data",
     "trained_from": "trained from another snapshot",
     "inputs": "inputs changed",
+    "drawn_from": "drawn from another dataframe",
+    "drawn_words": "names or units of its lines changed",
     "location": "moved",
     "series": "series changed",
     "site_pages": "site pages changed",

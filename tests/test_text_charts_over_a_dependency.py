@@ -527,6 +527,30 @@ def test_a_glyph_that_is_lacking_is_told_by_the_title_as_it_is_read(tmp_path):
 # --- get-docs, and what a claim comes from --------------------------------------------------------
 
 
+@pytest.mark.parametrize("how", ["own", "store"])
+def test_get_docs_of_a_chart_says_what_it_draws(sandbox, how):
+    """It had the name, the ID and the snapshot alone, and it is what an agent asks first."""
+    chart = CHART.replace('y = ["ten", "two"]', 'y.ten = {{}}\ny.slope = "ten - two"')
+    if how == "own":
+        study = _rates(sandbox / "own", RATES + chart.format(at=""))
+        _commit(study)
+    else:
+        study = _study(sandbox, how, chart)
+    _typed(study, "run")
+    _commit(study)
+    _typed(study, "run", "--snapshot")
+    whole = "bank/macro" if how == "own" else "bank/study"
+    done = CliRunner().invoke(main, ["get-docs", f"{whole}:chart/mine"])
+    assert done.exit_code == 0, done.output
+    for said in (
+        "- Drawn from: bank/macro:rates\n", "- Shaded: Recession (", "- Sources: FRED, ICE, NBER\n", "## Lines\n",
+        "| ten | 10-year | ten | pct | left |\n", "| slope | slope | ten - two | pp | left |\n", "| jobs | Jobs | jobs | count:k | right |\n",
+    ):
+        assert said in done.output, done.output
+    answered = json.loads(CliRunner().invoke(main, ["get-docs", f"{whole}:chart/mine", "--json"]).stdout)
+    assert answered["result"]["text"] == done.stdout
+
+
 @pytest.mark.parametrize("claim", ["peak", "steep"])
 def test_a_claim_comes_from_what_it_shows_and_what_it_cites(sandbox, claim):
     """In the form that the docs teach, with no `depends_on`, its page had no "Derived from" and the audit drew no tree."""
