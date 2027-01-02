@@ -73,9 +73,13 @@ def words_staged(folder: Union[str, Path], chart: Optional[str]) -> Optional[dic
         return None
 
 
-def _stage_the_words(publish_dir: Path, base_dir: Path) -> None:
+def _stage_the_words(of: dict, publish_dir: Path, base_dir: Path) -> None:
+    """Write :data:`PUBLISHED_WORDS`, where the project, *of*, has a chart that prints words of another pipeline."""
     from chartbook import hashing, textcharts
 
+    if not any(textcharts.is_text(entry, name) and ":" in str(entry.get("data")) for name, entry in (of.get("charts") or {}).items()):
+        (Path(publish_dir) / PUBLISHED_WORDS).unlink(missing_ok=True)
+        return
     manifest = {**load_manifest(base_dir=publish_dir), "base_dir": base_dir}
     words = {}
     for name, entry in (manifest.get("charts") or {}).items():
@@ -954,7 +958,7 @@ def publish_pipeline(
     revise_published_chartbook_toml(publish_dir, base_dir=base_dir, degrade_links=allow_unpublished_links)
     if allow_unpublished_links:
         _degrade_staged_links(manifest, publish_dir)
-    _stage_the_words(publish_dir, Path(base_dir))
+    _stage_the_words(manifest, publish_dir, Path(base_dir))
     # Last: which reviews hold of what is staged is known once it is as it will be
     left_out = _stage_filtered_reviews(manifest, Path(base_dir), publish_dir)
     _name_only_staged_reviews(publish_dir)
