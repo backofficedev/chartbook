@@ -718,6 +718,31 @@ def test_a_mode_that_is_gone_from_the_manifest_is_not_asked_to_be_removed(sandbo
         _write(manifest, was)
         assert 'Remove mode = "results"' in told(*asked)
         _write(manifest, was.replace(', mode = "results"', ""))
+def test_a_catalog_says_what_the_claims_of_an_older_snapshot_come_from(sandbox, monkeypatch):
+    """The index that 0.9.2 wrote has the `depends_on` of a claim alone: `audit` added what its text cites, and the catalog's page had no "Derived from"."""
+    from chartbook import hubs, snapshot
+    from chartbook.multi_store import Stores
+
+    folder = _rates(sandbox / "own", RATES + CHART.format(at="") + CLAIM + SHOWN)
+    _commit(folder)
+    _typed(folder, "run", "--snapshot")
+
+    def derived() -> dict:
+        records = [{"kind": "Pipeline", "id": "bank/macro", "ref": {"name": "bank/macro", "kind": "pipeline"}}]
+        hubs.enrich(records, Stores.configured(sandbox / "catalog.toml"))
+        return {one["id"]: one["inputs"] for one in records if one["kind"] == "Claim"}
+
+    now, stored = derived(), snapshot.stored_index
+    assert now == {"bank/macro:claim/peak": ["bank/macro:chart/mine"], "bank/macro:claim/steep": ["bank/macro:chart/mine"]}
+
+    def as_0_9_2_wrote_it(*asked) -> tuple:
+        records, why = stored(*asked)
+        return [{key: value for key, value in one.items() if one.get("kind") != "Claim" or key not in ("inputs", "pinned_inputs")} for one in records], why
+
+    monkeypatch.setattr(snapshot, "stored_index", as_0_9_2_wrote_it)
+    assert derived() == now
+
+
         without = told(*asked)
         assert "Remove mode" not in without and "[dependencies] declares" not in without
         assert 'chartbook.lock still has the pin of \'bank/macro\' that was made with mode = "results"' in without

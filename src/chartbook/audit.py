@@ -853,16 +853,12 @@ def _by_another_id(root_id: Optional[str], made_in: Callable[[], tuple], elsewhe
 
 
 def _add_what_it_shows(record: dict[str, Any], owner: str, body: Any = None) -> None:
-    """Add to the ``inputs`` of another pipeline's claim what its text shows and cites the numbers of (:func:`chartbook.crosslinks.rests_on`), which the index of a snapshot from before 0.9.3 does not have."""
-    from chartbook.crosslinks import rests_on
+    """Add to the ``inputs`` of another pipeline's claim what its text shows and cites the numbers of (:func:`chartbook.crosslinks.inputs_it_rests_on`), which the index of a snapshot from before 0.9.3 does not have."""
+    from chartbook.crosslinks import inputs_it_rests_on
 
-    body = record.get("body") if body is None else body
-    if record.get("kind") != "Claim" or not isinstance(body, str):
-        return
-    name = str(record.get("id") or "").rpartition("/")[2]
-    shown = [str(ref.in_pipeline(owner) if ref.is_local else ref) for ref in rests_on(body, name)]
-    if shown:
-        record["inputs"] = list(dict.fromkeys([*(record.get("inputs") or []), *shown]))
+    inputs = inputs_it_rests_on(record, owner, body)
+    if inputs:
+        record["inputs"] = inputs
 
 
 def _add_reverse_edges(records: Iterable[Any], into: dict[str, list[tuple[str, str]]], named=None) -> None:
