@@ -1538,6 +1538,11 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
             if "chartbook.toml" not in entries:
                 return []
             raw = tomlfile.loads(tomlfile.text_of(read(["chartbook.toml"])["chartbook.toml"], "chartbook.toml"))
+            from chartbook import textcharts
+            from chartbook.config import reading_a_stored_version
+
+            with reading_a_stored_version():
+                textcharts.expand(raw)
             project = raw.get("project") if isinstance(raw.get("project"), Mapping) else {}
             patterns = project.get("reviews")
             said_where = isinstance(patterns, list)

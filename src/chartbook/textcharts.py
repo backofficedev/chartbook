@@ -85,6 +85,10 @@ _INT_LIMITS = {
 }
 
 
+#: Keys that belong only to a chart written as text (not a script-drawn chart)
+SPEC_KEYS = frozenset({"data", "x", "y", "y2", "type", "y_scale", "pivot", "shade"})
+
+
 class TextChartError(ValueError):
     """What is wrong with a chart written as text, or with the data it names. Of several charts, *drawn* are those that were drawn all the same."""
 
@@ -253,6 +257,7 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
         raise TextChartError('`data` is a list, and a chart is drawn of one dataframe. Write data = "dataframe/<name>".')
     if not isinstance(data, str) or not data.strip():
         raise TextChartError(f"`y` says what to draw, and `data` of which dataframe is missing. Write both:\n{example}")
+    data = data.strip()
     if given is None:
         other = next((key for key in entry if key != "y2" and key.casefold().startswith("y")), None)
         if other is not None:
@@ -1007,19 +1012,29 @@ def _shaded_bands(
         color, opacity = _SHADE_STYLES[group_idx % len(_SHADE_STYLES)]
         label = band.label or ""
         if band.y:
-            clipped_y: list[tuple[float, float, float, float]] = []
+            shown_first = False
             for lo, hi in band.y:
+                raw_meta = {"shade": group_idx, "source": "inline", "raw_y": [units._without_noise(lo), units._without_noise(hi)], "labeled": bool(label)}
                 if lo < y_high and hi > y_low:
                     clo, chi = max(lo, y_low), min(hi, y_high)
                     if clo < chi:
-                        clipped_y.append((clo, chi, lo, hi))
-            for idx, (lo, hi, raw_lo, raw_hi) in enumerate(clipped_y):
+                        show = bool(label) and not shown_first
+                        shown_first = shown_first or show
+                        rects.append({
+                            "name": label, "type": "rect", "xref": "paper", "x0": 0, "x1": 1,
+                            "yref": "y", "y0": units._without_noise(clo), "y1": units._without_noise(chi),
+                            "layer": "below", "line": {"width": 0}, "fillcolor": color, "opacity": opacity,
+                            "showlegend": show, "legendgroup": f"shade-{group_idx}",
+                            "meta": raw_meta,
+                        })
+                        continue
+                # Off the whole chart's auto-range: kept hidden so a `shown_by` claim that widens `y_range` can show it
                 rects.append({
                     "name": label, "type": "rect", "xref": "paper", "x0": 0, "x1": 1,
                     "yref": "y", "y0": units._without_noise(lo), "y1": units._without_noise(hi),
-                    "layer": "below", "line": {"width": 0}, "fillcolor": color, "opacity": opacity,
-                    "showlegend": bool(label) and idx == 0, "legendgroup": f"shade-{group_idx}",
-                    "meta": {"shade": group_idx, "source": "inline", "raw_y": [units._without_noise(raw_lo), units._without_noise(raw_hi)]},
+                    "visible": False, "layer": "below", "line": {"width": 0}, "fillcolor": color, "opacity": opacity,
+                    "showlegend": False, "legendgroup": f"shade-{group_idx}",
+                    "meta": raw_meta,
                 })
             continue
 
@@ -1598,7 +1613,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
         within_x, within_y = axes.get_xlim(), axes.get_ylim()
         if locator is not None:
             _say_the_first_year(axes, locator, within_x)
-        patches = [one for one in layout.get("shapes") or [] if one.get("type") == "rect"]
+        patches = [one for one in layout.get("shapes") or [] if one.get("type") == "rect" and one.get("visible") is not False]
         for one in patches:
             alpha = float(one.get("opacity", 1.0))
             if one.get("yref") == "y" and one.get("xref") == "paper":
@@ -1740,7 +1755,9 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
 
 
 def _rect_geometry(rect: Mapping[str, Any]) -> tuple:
-    return (rect.get("xref"), rect.get("yref"), rect.get("x0"), rect.get("x1"), rect.get("y0"), rect.get("y1"))
+    meta = rect.get("meta") if isinstance(rect.get("meta"), Mapping) else None
+    raw_y = meta.get("raw_y") if meta else None
+    return (rect.get("xref"), rect.get("yref"), rect.get("x0"), rect.get("x1"), rect.get("y0"), rect.get("y1"), raw_y, rect.get("visible", True))
 
 
 def _rect_style(rect: Mapping[str, Any]) -> tuple:

@@ -136,6 +136,8 @@ y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
 y2.policy_rate = "effr"
 ```
 
+**Log scale, shaded intervals, and long tables.** Add `y_scale = "log"` for a log left axis (refusing values ≤ 0), `shade = [...]` for inline `x`/`y` bands or a `(start, end)` interval dataframe such as NBER recessions (credited automatically in `Sources:`), and `pivot = { on = "country", values = "spread" }` to reshape a single-key long table wide before drawing. {ref}`All the keys <config-text-charts>`.
+
 **The part that a sentence is about.** A claim can show the chart with dates of its own, and the paper prints it so:
 
 ```toml

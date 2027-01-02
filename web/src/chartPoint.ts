@@ -85,7 +85,7 @@ export function upright(axis: "yaxis" | "yaxis2", ends: [number, number], ticks?
 export type AxisRanges = Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>> & { yticks?: number[] };
 
 /** Parse an ISO date/datetime string (with T or space separator) as a UTC timestamp in ms for interval clipping. */
-function isoMs(value: string): number {
+export function isoMs(value: string): number {
   const clean = value.trim().replace(" ", "T");
   if (!clean) return Number.NaN;
   const withTime = clean.includes("T") ? clean : `${clean}T00:00:00`;
@@ -93,12 +93,12 @@ function isoMs(value: string): number {
   return Date.parse(hasZone ? withTime : `${withTime}Z`);
 }
 
-function hasClockTime(ms: number): boolean {
+export function hasClockTime(ms: number): boolean {
   const d = new Date(ms);
   return Boolean(d.getUTCHours() || d.getUTCMinutes() || d.getUTCSeconds() || d.getUTCMilliseconds());
 }
 
-function formatMs(ms: number, timed: boolean): string {
+export function formatMs(ms: number, timed: boolean): string {
   const iso = new Date(ms).toISOString().replace(/Z$/, "");
   return timed ? iso.replace(/\.000$/, "") : iso.slice(0, 10);
 }
@@ -112,7 +112,7 @@ export function clipRects(
 ): any[] {
   const rects = shapes.filter((s) => s?.type === "rect");
   if (!rects.length) return [];
-  const hadLegend = new Set<string>(rects.filter((s) => s.showlegend).map((s) => String(s.legendgroup ?? s.name ?? "")));
+  const hadLegend = new Set<string>(rects.filter((s) => s.showlegend || s.meta?.labeled).map((s) => String(s.legendgroup ?? s.name ?? "")));
   const seen = new Set<string>();
   const kept: any[] = [];
   for (const raw of rects) {
@@ -161,6 +161,7 @@ export function clipRects(
     }
     const group = String(s.legendgroup ?? s.name ?? "");
     const show = Boolean(s.name) && hadLegend.has(group) && !seen.has(group);
+    s.visible = true;
     s.showlegend = show;
     if (show) seen.add(group);
     kept.push(s);
@@ -172,20 +173,26 @@ export function clipRects(
 export function shadeRelayout(
   fig: PlotFigure,
   xEnds?: [string | number, string | number],
+  yEnds?: [number, number],
+  useWholeTop = true,
 ): { shapes: any[]; showlegend?: boolean } | null {
   const saved = fig.layout?.meta?.whole;
   const wholeShapes = Array.isArray(saved?.shapes) ? saved.shapes : fig.layout?.shapes;
   if (!Array.isArray(wholeShapes) || !wholeShapes.some((s: any) => s?.type === "rect")) return null;
   const isLog = fig.layout?.yaxis?.type === "log";
-  const yRaw = Array.isArray(saved?.yaxis) ? saved.yaxis : fig.layout?.yaxis?.range;
-  const yLinear: [number, number] | undefined = Array.isArray(yRaw)
-    ? (isLog ? [10 ** Number(yRaw[0]), 10 ** Number(yRaw[1])] : [Number(yRaw[0]), Number(yRaw[1])])
-    : undefined;
-  const topShapes = wholeShapes.filter((s: any) => s?.type !== "rect");
-  const rects = xEnds ? clipRects(wholeShapes, xEnds, yLinear, fig.layout?.xaxis?.type) : wholeShapes.filter((s: any) => s?.type === "rect");
+  const yRaw = yEnds ? undefined : (useWholeTop && Array.isArray(saved?.yaxis) ? saved.yaxis : fig.layout?.yaxis?.range);
+  const yLinear: [number, number] | undefined = yEnds
+    ? yEnds
+    : Array.isArray(yRaw)
+      ? (isLog ? [10 ** Number(yRaw[0]), 10 ** Number(yRaw[1])] : [Number(yRaw[0]), Number(yRaw[1])])
+      : undefined;
+  const activeShapes = Array.isArray(fig.layout?.shapes) ? fig.layout.shapes : wholeShapes;
+  const topShapes = (useWholeTop ? wholeShapes : activeShapes).filter((s: any) => s?.type !== "rect");
+  const clipNow = Boolean(xEnds || yEnds || !useWholeTop);
+  const rects = clipNow ? clipRects(wholeShapes, xEnds, yLinear, fig.layout?.xaxis?.type) : wholeShapes.filter((s: any) => s?.type === "rect");
   const traceLegend = Boolean(fig.layout?.meta?.trace_legend ?? fig.data.length > 1);
   const wholeShowLegend = typeof saved?.showlegend === "boolean" ? saved.showlegend : fig.layout?.showlegend;
-  const showlegend = xEnds ? traceLegend || rects.some((s: any) => s.showlegend) : wholeShowLegend;
+  const showlegend = clipNow ? traceLegend || rects.some((s: any) => s.showlegend) : wholeShowLegend;
   return { shapes: [...topShapes, ...rects], ...(typeof showlegend === "boolean" ? { showlegend } : {}) };
 }
 

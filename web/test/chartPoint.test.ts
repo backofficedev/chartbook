@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, clipRects, findPoint, inRows, shadeRelayout, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
+import { addressOf, clipRects, findPoint, formatMs, inRows, isoMs, shadeRelayout, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -197,4 +197,52 @@ test("clipRects and withAxes expand pre-clipped horizontal y bands via meta.raw_
   const widened = withAxes(chart, { yaxis: [0, 4] });
   const rect = widened.layout.shapes.find((s: any) => s.type === "rect");
   assert.deepEqual([rect.y0, rect.y1], [1.5, 2.5]);
+});
+
+test("shadeRelayout with useWholeTop=false preserves active shown_by top line and clips against active yEnds", () => {
+  const wholeTop = { name: "top", type: "line", y0: 10, y1: 10, visible: true };
+  const activeTop = { name: "top", type: "line", y0: 4, y1: 4, visible: true };
+  const highBand = { name: "High", type: "rect", xref: "paper", x0: 0, x1: 1, yref: "y", y0: 5, y1: 8, showlegend: true, legendgroup: "shade-0", meta: { shade: 0, raw_y: [5, 8], labeled: true } };
+  const shownByFig = {
+    data: [{ type: "scatter", name: "Rate", x: ["2020-01-01", "2022-01-01"], y: [2, 9], meta: { series: "rate" } }],
+    layout: {
+      meta: {
+        chartbook: "text",
+        trace_legend: false,
+        whole: { yaxis: [0, 10], shapes: [wholeTop, highBand], showlegend: true },
+      },
+      showlegend: false,
+      xaxis: { type: "date", range: ["2020-01-01", "2021-01-01"] },
+      yaxis: { range: [2, 4] },
+      shapes: [activeTop],
+    },
+  } as any;
+
+  const patch = shadeRelayout(shownByFig, ["2020-01-01", "2021-01-01"], [2, 4], false)!;
+  assert.equal(patch.shapes.length, 1);
+  assert.equal(patch.shapes[0].y0, 4); // active top line preserved, NOT overwritten with whole y0=10!
+  assert.equal(patch.showlegend, false); // highBand [5, 8] stays excluded!
+});
+
+test("clipRects unhides an off-auto-range horizontal y shade band when y_range widens to include it", () => {
+  const top = { name: "top", type: "line", y0: 4.5, y1: 4.5, visible: true };
+  const hiddenBand = { name: "Target", type: "rect", xref: "paper", x0: 0, x1: 1, yref: "y", y0: 1.5, y1: 2.5, visible: false, showlegend: false, legendgroup: "shade-0", meta: { shade: 0, raw_y: [1.5, 2.5], labeled: true } };
+  const chart = {
+    data: [{ type: "scatter", name: "Rate", x: ["2020-01-01", "2020-06-01"], y: [3.2, 4.1], meta: { series: "rate" } }],
+    layout: { meta: { chartbook: "text", trace_legend: false }, showlegend: false, xaxis: { type: "date" }, yaxis: { range: [3, 4.5] }, shapes: [top, hiddenBand] },
+  } as any;
+
+  const widened = withAxes(chart, { yaxis: [0, 5] });
+  const rect = widened.layout.shapes.find((s: any) => s.type === "rect");
+  assert.equal(rect.visible, true);
+  assert.equal(rect.showlegend, true);
+  assert.deepEqual([rect.y0, rect.y1], [1.5, 2.5]);
+  assert.equal(widened.layout.showlegend, true);
+});
+
+test("isoMs and formatMs handle naive datetimes in UTC without local-timezone drift", () => {
+  const ms = isoMs("2024-06-15T09:30:00");
+  assert.equal(ms, Date.UTC(2024, 5, 15, 9, 30, 0));
+  assert.equal(formatMs(ms, true), "2024-06-15T09:30:00");
+  assert.equal(formatMs(isoMs("2024-06-15"), false), "2024-06-15");
 });

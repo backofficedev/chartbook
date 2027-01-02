@@ -458,3 +458,177 @@ y = ["v"]
         assert [d.name for d in err.drawn] == ["a_first"]
     else:
         raise AssertionError("Expected TextChartError on second chart failure")
+
+
+def test_publish_text_chart_keeps_canonical_declaration_and_stages_unpublished_backing_as_static(tmp_path: Path):
+    from chartbook import publish, tomlfile
+
+    proj = tmp_path / "proj"
+    (proj / "_data").mkdir(parents=True)
+    pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 12, 1)], "v": [1.0, 2.0]}).write_parquet(proj / "_data/pub.parquet")
+    pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 12, 1)], "v": [3.0, 4.0]}).write_parquet(proj / "_data/priv.parquet")
+    pl.DataFrame({"peak": [date(2026, 2, 1)], "trough": [date(2026, 4, 1)]}).write_parquet(proj / "_data/rec.parquet")
+    (proj / "chartbook.toml").write_text(
+        """
+[project]
+id = "acme/pub"
+name = "Pub"
+
+[dataframes.pub]
+path = "./_data/pub.parquet"
+date_col = "date"
+series.v = { name = "V", unit = "pct" }
+
+[dataframes.priv]
+path = "./_data/priv.parquet"
+date_col = "date"
+publish = false
+series.v = { name = "Private", unit = "pct" }
+
+[dataframes.rec]
+path = "./_data/rec.parquet"
+publish = false
+
+[charts.pub_chart]
+name = "Public"
+data = "dataframe/pub"
+y = ["v"]
+
+[charts.priv_backed]
+name = "Private backed"
+data = "dataframe/priv"
+y = ["v"]
+
+[charts.priv_shaded]
+name = "Private shaded"
+data = "dataframe/pub"
+y = ["v"]
+shade = [{ label = "Rec", data = "dataframe/rec", start = "peak", end = "trough" }]
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    _git_init(proj)
+    _git_commit(proj)
+    textcharts.draw(proj)
+
+    pub_dir = tmp_path / "staged"
+    publish.publish_pipeline(pub_dir, proj)
+
+    raw_staged = tomlfile.read(pub_dir / "chartbook.toml")
+    # Public text chart has no loader-filled path on disk, so it stays a canonical text chart even under reading_a_stored_version()
+    assert "path" not in raw_staged["charts"]["pub_chart"]
+    assert raw_staged["charts"]["pub_chart"]["data"] == "dataframe/pub"
+    # Charts whose backing data or shade dataframe had publish=false become static rendered charts
+    for static_name in ("priv_backed", "priv_shaded"):
+        st = raw_staged["charts"][static_name]
+        assert st["path"] == textcharts.paths_of(static_name)[0]
+        assert "data" not in st and "y" not in st and "shade" not in st
+
+    # Staged manifest loads cleanly both normally and under reading_a_stored_version(), with matching spec_hash on pub_chart
+    orig_manifest = manifest_mod.load_manifest(proj)
+    orig_spec = hashing.hash_asset_spec("chart", orig_manifest["charts"]["pub_chart"], proj, name="pub_chart")
+    for stored_mode in (False, True):
+        ctx = config.reading_a_stored_version() if stored_mode else _nullcontext()
+        with ctx:
+            staged_manifest = manifest_mod.load_manifest(pub_dir)
+            assert textcharts.is_text(staged_manifest["charts"]["pub_chart"], "pub_chart")
+            assert not textcharts.is_text(staged_manifest["charts"]["priv_backed"], "priv_backed")
+            assert not textcharts.is_text(staged_manifest["charts"]["priv_shaded"], "priv_shaded")
+            staged_spec = hashing.hash_asset_spec("chart", staged_manifest["charts"]["pub_chart"], pub_dir, name="pub_chart")
+            assert staged_spec == orig_spec
+
+
+def _nullcontext():
+    import contextlib
+
+    return contextlib.nullcontext()
+
+
+def test_merged_manifest_cache_separates_normal_and_stored_version_reads(tmp_path: Path):
+    (tmp_path / "_output").mkdir()
+    (tmp_path / "_output/curve.html").write_text("<html><body>script chart</body></html>", encoding="utf-8")
+    (tmp_path / "chartbook.toml").write_text(
+        '[project]\nid = "acme/cache"\nname = "Cache"\n\n[charts.curve]\nname = "Curve"\npath = "./_output/curve.html"\ndata = "FRED"\n',
+        encoding="utf-8",
+    )
+    with config.reading_a_stored_version():
+        loaded = manifest_mod.load_manifest(tmp_path)
+        assert not textcharts.is_text(loaded["charts"]["curve"], "curve")
+    # Immediately reading the same folder outside reading_a_stored_version() must NOT hit the stored cache
+    try:
+        manifest_mod.load_manifest(tmp_path)
+    except ValueError as err:
+        assert "path" in str(err)
+    else:
+        raise AssertionError("Expected local manifest load to refuse path + data after stored read")
+
+
+def test_adopted_definition_review_on_text_chart_in_git_dependency_matches_method_hash(tmp_path: Path, monkeypatch):
+    from tests.fixtures import kept_out_of_home
+
+    with kept_out_of_home(tmp_path / "home"):
+        up = tmp_path / "up"
+        (up / "_data").mkdir(parents=True)
+        pl.DataFrame({"date": [date(2026, 1, 1), date(2026, 1, 2)], "v": [1.0, 2.0]}).write_parquet(up / "_data/y.parquet")
+        (up / "chartbook.toml").write_text(
+            """
+[project]
+id = "acme/up"
+name = "Up"
+
+[dataframes.y]
+path = "./_data/y.parquet"
+date_col = "date"
+series.v = { name = "V", unit = "pct" }
+
+[charts.c]
+name = "C"
+data = "dataframe/y"
+y = ["v"]
+""".strip()
+            + "\n",
+            encoding="utf-8",
+        )
+        _git_init(up)
+        loaded = manifest_mod.load_manifest(up)
+        method_h = hashing.method_hash("chart", loaded["charts"]["c"], up, name="c")
+        spec_h = hashing.hash_asset_spec("chart", loaded["charts"]["c"], up, name="c")
+        (up / "reviews").mkdir()
+        (up / "reviews/c.toml").write_text(
+            f'[[review]]\nasset = "chart/c"\nscope = "definition"\ntarget_hash = "{spec_h}"\nverdict = "approved"\nreviewer = "ann"\nreviewed_at = "2026-01-01"\n',
+            encoding="utf-8",
+        )
+        _git_commit(up, "init with definition review")
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=up, capture_output=True, text=True, check=True).stdout.strip()
+
+        records_by_id = {
+            "acme/up:chart/c": {"id": "acme/up:chart/c", "kind": "Chart", "method_hash": method_h},
+        }
+        found = reviews._reviews_of_a_dependency(
+            tmp_path,
+            "acme/up",
+            {"git": str(up)},
+            {"kind": "git", "url": str(up), "commit": commit},
+            records_by_id,
+            None,
+            None,
+        )
+        assert len(found) == 1
+        assert found[0].current is True and found[0].target_hash == spec_h
+
+
+def test_missing_detects_chart_only_pipeline_with_included_text_charts(tmp_path: Path):
+    from chartbook import missing
+
+    proj = tmp_path / "inc_proj"
+    proj.mkdir()
+    (proj / "charts.toml").write_text('[charts.c]\nname = "C"\ndata = "dataframe/y"\ny = ["v"]\n', encoding="utf-8")
+    (proj / "chartbook.toml").write_text(
+        '[project]\nid = "acme/inc"\nname = "Inc"\nincludes = ["charts.toml"]\n\n[dataframes.y]\npath = "./_data/y.parquet"\n',
+        encoding="utf-8",
+    )
+    place = missing._Place(files=proj, base=proj, shown=str(proj))
+    walk = missing._Walk(store.FolderStore(tmp_path / "store"), None, lambda _s: None, tmp_path, tmp_path, None)
+    _needs, _untold, builds = walk.needs(place)
+    assert builds is True

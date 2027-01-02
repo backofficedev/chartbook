@@ -3189,7 +3189,7 @@ def expand_project_globs(
 
 #: Cache for :func:`read_merged_manifest_with_files`. Always re-expands include globs on disk
 #: before reusing a cached entry so ``chartbook docs build --watch`` sees newly created ``.toml`` files.
-_merged_manifest_cache: dict[tuple[Path, bool], tuple] = {}
+_merged_manifest_cache: dict[tuple[Path, bool, bool], tuple] = {}
 
 
 def _file_stamp(path: Path) -> tuple[str, int, int]:
@@ -3277,11 +3277,13 @@ def read_merged_manifest_with_files(
     Always re-expands ``[project] includes`` globs on disk before hitting the cache so
     ``chartbook docs build --watch`` sees newly created ``.toml`` files immediately.
     """
+    from chartbook.config import stored_version_build
     from chartbook.identity import read_version_file
 
     base = Path(base_dir).resolve()
     if stored_version is None:
         stored_version = bool(read_version_file(base))
+    reading_stored = stored_version_build()
     catalog_toml = base / "catalog.toml"
     if catalog_toml.is_file() and raw_root is None:
         return copy.deepcopy(_read_manifest_file(base)), {}, [], []
@@ -3297,7 +3299,7 @@ def read_merged_manifest_with_files(
     if raw_root is None and root_toml.is_file():
         st = root_toml.stat()
         root_stamp = (st.st_mtime_ns, st.st_size)
-        cache_key = (root_toml, stored_version)
+        cache_key = (root_toml, stored_version, reading_stored)
         cached = _merged_manifest_cache.get(cache_key)
         if cached is not None:
             c_root_stamp, c_patterns, c_extra_stamps, c_empty, c_review_stamps, c_merged, c_smap, c_files = cached
@@ -3446,7 +3448,7 @@ def read_merged_manifest_with_files(
     if root_stamp is not None:
         extra_stamps = tuple(_file_stamp(p) for p in matched_files)
         review_stamps = tuple(_file_stamp(p) for p in review_files)
-        _merged_manifest_cache[(root_toml, stored_version)] = (
+        _merged_manifest_cache[(root_toml, stored_version, reading_stored)] = (
             root_stamp,
             list(patterns),
             extra_stamps,
@@ -3881,8 +3883,9 @@ def validate_depends_on(
                         if stored_version:
                             continue  # e.g. a chart omitted by too_long in a historical snapshot
                         declared = ", ".join(sorted(declared_local.get(reference.kind, set()))) or "(none)"
-                        shade_datas = [one.get("data") for one in (entry.get("shade") if isinstance(entry.get("shade"), list) else ()) if isinstance(one, Mapping)]
-                        named_by = "data" if kind == "chart" and entry.get("data") == text else "shade" if kind == "chart" and text in shade_datas else "depends_on"  # which textcharts.expand puts in it
+                        shade_datas = [one.get("data").strip() for one in (entry.get("shade") if isinstance(entry.get("shade"), list) else ()) if isinstance(one, Mapping) and isinstance(one.get("data"), str)]
+                        data_ref = entry.get("data").strip() if isinstance(entry.get("data"), str) else None
+                        named_by = "data" if kind == "chart" and data_ref == text else "shade" if kind == "chart" and text in shade_datas else "depends_on"  # which textcharts.expand puts in it
                         raise ValueError(
                             f"{where}: {named_by} names {text!r}, which is not declared in "
                             f"[{KIND_TABLES[reference.kind]}] (declared: {declared})."

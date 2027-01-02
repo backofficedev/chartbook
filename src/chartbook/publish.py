@@ -754,11 +754,21 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
     ``verified_by`` (uncopied tests/proofs), omitted local ``depends_on`` edges, and
     loader-filled ``file://`` ``site_url`` values.
     """
+    from chartbook import textcharts
     from chartbook.manifest import _read_manifest_file
     from chartbook.refs import KIND_TABLES, parse_asset_ref
 
     manifest = load_manifest(base_dir=base_dir)
     omitted = _omitted_local_assets(manifest)
+
+    def _is_omitted_ref(text: object) -> bool:
+        if not isinstance(text, str) or not text.strip():
+            return False
+        try:
+            parsed = parse_asset_ref(text.strip(), require_kind=False)
+        except ValueError:
+            return False
+        return parsed.is_local and (parsed.kind, parsed.name) in omitted
 
     for section in KIND_TABLES.values():
         entries = manifest.get(section)
@@ -771,6 +781,20 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
             clean = dict(entry)
             clean.pop("verified_by", None)
             clean.pop("publish", None)
+            if section == "charts" and textcharts.is_text(entry, asset_id):
+                shade_refs = [one.get("data") for one in (clean.get("shade") if isinstance(clean.get("shade"), list) else ()) if isinstance(one, dict)]
+                if omitted and any(_is_omitted_ref(ref) for ref in (clean.get("data"), *shade_refs)):
+                    # Backing dataframe is unpublished: stage the already-rendered HTML/PDF as a static chart
+                    for key in textcharts.SPEC_KEYS:
+                        clean.pop(key, None)
+                    clean.pop("_text_chart", None)
+                else:
+                    # Keep the canonical text-chart declaration on disk (no loader-filled path/preview_path)
+                    html_p, pdf_p = textcharts.paths_of(asset_id)
+                    if clean.get("path") == html_p:
+                        clean.pop("path", None)
+                    if clean.get("preview_path") == pdf_p:
+                        clean.pop("preview_path", None)
             if degrade_links:
                 # A text in the manifest names no asset that is not staged (--allow-unpublished-links)
                 for field in ("description", "docs", "body"):

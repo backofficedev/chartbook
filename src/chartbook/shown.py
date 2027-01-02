@@ -330,7 +330,11 @@ def _clip_indexed_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Opti
     rect_entries = [(idx, dict(one)) for idx, one in enumerate(shapes) if one.get("type") == "rect"]
     if not rect_entries:
         return {}
-    had_legend: set[str] = {str(one.get("legendgroup") or one.get("name") or "") for _, one in rect_entries if one.get("showlegend")}
+    had_legend: set[str] = {
+        str(one.get("legendgroup") or one.get("name") or "")
+        for _, one in rect_entries
+        if one.get("showlegend") or (isinstance(one.get("meta"), Mapping) and one["meta"].get("labeled"))
+    }
     kept: dict[int, dict] = {}
     seen_legend: set[str] = set()
     for idx, rect in rect_entries:
@@ -371,6 +375,7 @@ def _clip_indexed_rects(shapes: list[dict], x_ends: Optional[list], y_ends: Opti
             rect["y0"], rect["y1"] = cy0, cy1
         group = str(rect.get("legendgroup") or rect.get("name") or "")
         show = bool(rect.get("name")) and group in had_legend and group not in seen_legend
+        rect["visible"] = True
         rect["showlegend"] = show
         if show:
             seen_legend.add(group)

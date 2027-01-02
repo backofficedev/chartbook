@@ -402,3 +402,92 @@ def test_expand_strips_shade_data_whitespace_and_vertical_log_empty_fallback():
     textcharts.expand(raw)
     assert raw["charts"]["c"]["depends_on"] == ["dataframe/rates", "dataframe/rec"]
     assert shown._vertical("y_range", "0.5..", [], bars=False, log=True) == [0.5, 1.0]
+
+
+def test_horizontal_shade_completely_outside_auto_range_appears_on_shown_by_widening():
+    import json
+    from urllib.parse import unquote
+
+    df = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 6, 1)], "y": [3.2, 4.1]})
+    fig = _mk(
+        "rate",
+        {"data": "dataframe/rates", "y": ["y"], "shade": [{"label": "Target", "y": [1.5, 2.5]}]},
+        df,
+        {"date_col": "date"},
+    )
+    # Whole chart hides the off-range band and keeps showlegend False; PDF renders cleanly without it
+    raw_rect = next(s for s in fig["layout"]["shapes"] if s.get("type") == "rect")
+    assert raw_rect["visible"] is False and raw_rect["showlegend"] is False
+    assert fig["layout"]["showlegend"] is False
+    assert textcharts.pdf_of(fig).startswith(b"%PDF")
+
+    # Widening y_range via shown_by unhides the band and enables its legend in limited(), PDF, and Sphinx in_address()
+    widened = shown.limited(fig, {"y_range": "0..5"})
+    w_rect = next(s for s in widened["layout"]["shapes"] if s.get("type") == "rect")
+    assert w_rect["visible"] is True and w_rect["showlegend"] is True
+    assert (w_rect["y0"], w_rect["y1"]) == (1.5, 2.5)
+    assert widened["layout"]["showlegend"] is True
+    assert textcharts.pdf_of(widened).startswith(b"%PDF")
+
+    axes = shown.ranges(fig, {"y_range": "0..5"})
+    asked = json.loads(unquote(shown.in_address(axes, figure=fig)).partition("=")[2])
+    assert asked["showlegend"] is True
+    assert any(k.endswith(".visible") and asked[k] is True for k in asked if k.startswith("shapes["))
+    assert any(k.endswith(".showlegend") and asked[k] is True for k in asked if k.startswith("shapes["))
+
+
+def test_says_detects_edit_to_clipped_horizontal_shade_raw_y():
+    df = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 6, 1)], "y": [3.2, 4.1]})
+    fig_a = _mk("rate", {"data": "dataframe/rates", "y": ["y"], "shade": [{"label": "Band", "y": [1.0, 5.0]}]}, df, {"date_col": "date"})
+    fig_b = _mk("rate", {"data": "dataframe/rates", "y": ["y"], "shade": [{"label": "Band", "y": [1.5, 4.8]}]}, df, {"date_col": "date"})
+    # Even though both clip to the same whole-chart auto-range, _says() sees the raw_y change in slot 1 (config)
+    assert textcharts._says(fig_a)[0] == textcharts._says(fig_b)[0]
+    assert textcharts._says(fig_a)[1] != textcharts._says(fig_b)[1]
+
+
+def test_whitespace_in_data_and_shade_data_reports_right_field_and_strips_drawn_from(tmp_path: Path):
+    from chartbook import hashing
+
+    (tmp_path / "chartbook.toml").write_text(
+        """
+[project]
+id = "acme/ws"
+name = "WS"
+
+[dataframes.present]
+path = "./_data/p.parquet"
+
+[charts.bad_data]
+name = "Bad"
+data = "  dataframe/missing_df  "
+y = ["v"]
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="data names 'dataframe/missing_df'"):
+        manifest_mod.load_manifest(tmp_path)
+
+    (tmp_path / "chartbook.toml").write_text(
+        """
+[project]
+id = "acme/ws"
+name = "WS"
+
+[dataframes.present]
+path = "./_data/p.parquet"
+
+[charts.bad_shade]
+name = "Bad"
+data = "dataframe/present"
+y = ["v"]
+shade = [{ label = "S", data = "  dataframe/missing_s  ", start = "a", end = "b" }]
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="shade names 'dataframe/missing_s'"):
+        manifest_mod.load_manifest(tmp_path)
+
+    spec = hashing.asset_spec_dict("chart", {"name": "C", "data": "  dataframe/present  ", "y": ["v"]}, tmp_path, name="c")
+    assert spec["drawn_from"] == "dataframe/present"

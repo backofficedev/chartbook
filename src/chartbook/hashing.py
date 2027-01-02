@@ -1661,7 +1661,7 @@ def asset_spec_dict(
 
         if textcharts.is_text(entry, name):
             # Of the dataframes in `depends_on`, the one that a chart written as text is drawn from
-            spec["drawn_from"] = _canonical_spec_value(entry["data"])
+            spec["drawn_from"] = _canonical_spec_value(entry["data"].strip())
 
     # Canonical series specifications on Dataframes (units, bounds, range, descriptions)
     if kind_lower == "dataframe" and isinstance(entry.get("series"), dict) and entry["series"]:
