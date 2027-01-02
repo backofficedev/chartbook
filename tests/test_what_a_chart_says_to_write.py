@@ -131,6 +131,15 @@ def test_a_name_in_other_capitals_is_the_one_meant(long):
         textcharts.make_figure("c", {"data": "dataframe/d", "y": ["MORTGAGE30US"], "path": html, "preview_path": pdf}, pl.DataFrame({"date": MONTHS, "MORTGAGE30_us": [1.0] * 3, "mortgage30us": [1.0] * 3}), {"date_col": "date"})
 
 
+@pytest.mark.parametrize("lines", ['y = ["us10"]', 'y.gap = "us10 - us2"', 'y = ["ten"]'])
+def test_a_series_whose_column_is_gone_is_not_what_was_meant(lines):
+    """"no column 'us10'. Did you mean 'us10'?", of a series that is declared and whose column has another name now."""
+    with pytest.raises(textcharts.TextChartError) as error:
+        _draw(lines, 'series.us10 = { name = "10-year" }\nseries.ten = { column = "ten_year" }\nseries.us2 = { column = "other" }', "us_10", False)
+    missing, meant = re.search(r"no column '(\w+)'", str(error.value))[1], re.search(r"Did you mean '(\w+)'", str(error.value))
+    assert missing in ("us10", "ten_year") and (meant is None or meant[1] in ("us_10", "other", "us2")), error.value
+
+
 def test_the_pivot_of_a_long_table_is_suggested_with_its_own_column():
     """Of a formula it named the line, which is no column: values = "gap"."""
     html, pdf = textcharts.paths_of("c")

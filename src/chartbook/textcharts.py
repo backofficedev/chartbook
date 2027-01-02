@@ -1786,7 +1786,8 @@ def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: M
         if signs:
             how = _names_apart(line, signs, pivoted=False, series=series, taken=known)
             return f"{_listed_names(signs)} a column of {spec.data}, and a formula reads the signs in such a name as its own. {how or 'Name it without them in the script that writes the dataframe.'}"
-    named = [*columns, *map(str, series)]
+    # And the series whose column is there: of a column that was renamed, the series still has the old name
+    named = [*columns, *(str(key) for key, one in series.items() if str(key) != said and (one.get("column", key) if isinstance(one, Mapping) else key) in columns)]
     near = [one for one in named if one.casefold() == said.casefold()] or difflib.get_close_matches(said, named, n=1)
     shown = ", ".join(columns[:12]) + (", ..." if len(columns) > 12 else "")
     return f"{spec.data} has no column {column!r}." + (f" Did you mean {near[0]!r}?" if near else "") + f" Its columns: {shown}."
