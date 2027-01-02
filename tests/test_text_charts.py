@@ -101,7 +101,7 @@ def test_what_depends_on_says_already_stays(tmp_path):
         ('data = "dataframe/treasury_yields"\ny = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]', "at most 8"),
         ('data = "dataframe/treasury_yields"\ny.slope = "dgs10 ** 2"', "'dgs10 ** 2' is not read. A formula has series, numbers"),
         ('data = "dataframe/treasury_yields"\ny.slope = "log(dgs10)"', "'log(dgs10)' is not read"),
-        ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If it is the name of a column, write y.slope = { column = "10-year yield" }'),
+        ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If all of it is the name of one column, write y.slope = { column = "10-year yield" }'),
         ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "it names no series"),
         ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'y.short_key = "dgs10 - dgs2" if it is a formula'),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10 - dgs2"]', 'Give the line a short key: y.short_key = "dgs10 - dgs2"'),

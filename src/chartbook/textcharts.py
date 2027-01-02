@@ -460,7 +460,7 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
     if isinstance(given, str):
         if _KEY.fullmatch(given):
             raise TextChartError(f'{axis} = "{given}" is one word, and `{axis}` is a list. Write {axis} = ["{given}"].')
-        raise TextChartError(f"A formula has a short key, by which its points are cited. {_with_a_short_key(axis, given)}")
+        raise TextChartError(f"A formula has a short key, by which its points are cited. {_with_a_short_key(axis, given, pivoted=allow_unit)}")
     if isinstance(given, list):
         if not all(isinstance(one, str) for one in given):
             raise TextChartError(listed)
@@ -468,32 +468,87 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
             raise TextChartError(f"`{axis}` names {next(one for one in given if given.count(one) > 1)!r} twice.")
         lines = [Line(one, one) for one in given]
     elif isinstance(given, Mapping):
-        lines = [_read_line(axis, str(key), said, allow_unit=allow_unit) for key, said in given.items()]
+        keys = {said["column"]: str(key) for key, said in given.items() if isinstance(said, Mapping) and isinstance(said.get("column"), str)} if allow_unit else {}
+        lines = [_read_line(axis, str(key), said, allow_unit=allow_unit, keys=keys) for key, said in given.items()]
     else:
         raise TextChartError(listed)
     if not lines:
         raise TextChartError(f"`{axis}` is empty: name at least one series to draw" + (", or remove it." if axis == "y2" else "."))
     for line in lines:
         if not _KEY.fullmatch(line.key) or line.key in (".", ".."):
-            how = _with_a_short_key(axis, line.key) if isinstance(given, list) else f"Write {_as_written(replace(line, key='short_key', right=axis == 'y2'))}"
+            how = _with_a_short_key(axis, line.key, pivoted=allow_unit) if isinstance(given, list) else f"Write {_as_written(replace(line, key='short_key', right=axis == 'y2'))}"
             raise TextChartError(f"{line.key!r} cannot be part of an address (#{line.key}/2026-12-31), which takes letters, digits, '.', '_' and '-'. {how}")
     return lines
 
 
-def _with_a_short_key(axis: str, text: str) -> str:
+#: A name in quotes of any kind in a formula; or, in none, words with spaces between them
+_QUOTED = re.compile(r"""'([^']+)'|"([^"]+)"|`([^`]+)`""")
+_WORDS = re.compile(r"(?<![\w.])([^\W\d]\w*(?: +\w+)+)(?![\w.])")
+
+
+def _short_name(name: str) -> str:
+    """A name as a formula can have it: ``united_states`` for United States."""
+    short = re.sub(r"\W+", "_", name).strip("_").lower()
+    return short if short.isidentifier() and not keyword.iskeyword(short) else f"s_{short}"
+
+
+def _names_apart(line: Line, names: Sequence[str], *, pivoted: bool, keys: Mapping[str, str] = {}) -> Optional[str]:
+    """How to write a formula with *names* that a formula cannot have, each by a short one that is said beside it. None where the formula is not read then either.
+
+    :param names: Each as it stands in the formula, with its quotes.
+    :param keys: The key of each line that is there already, by the entity it is of.
+    """
+    text, beside = str(line.formula), []
+    for written in sorted(set(names), key=lambda one: (-len(one), one)):
+        quoted = _QUOTED.fullmatch(written)
+        name = next(one for one in quoted.groups() if one) if quoted else written
+        short = name if re.fullmatch(r"[^\W\d]\w*", name) and not keyword.iskeyword(name) else keys.get(name) or _short_name(name)
+        text = text.replace(written, short)
+        if short != name and name not in keys:
+            beside.append(_as_written(Line(short, name, right=line.right)) if pivoted else f"series.{short} = {{ column = {_in_quotes(name)} }}")
+    try:
+        formulas.parse(text)
+    except formulas.FormulaError:
+        return None
+    formula = _as_written(replace(line, formula=text))
+    if not beside:
+        return f"Write {formula}"
+    if pivoted:
+        return f"Write {' and '.join([*beside, formula])}"
+    return f"Where the dataframe is declared, give it a short name, {' and '.join(beside)}, with the unit if it has one. Then write {formula}"
+
+
+def _with_names_apart(line: Line, *, pivoted: bool, keys: Mapping[str, str] = {}) -> Optional[str]:
+    """What to write in the place of a formula that is not read because a name in it has a space or stands in quotes; None where that is not why."""
+    text = str(line.formula)
+    quoted = [one[0] for one in _QUOTED.finditer(text)]
+    words = [] if quoted else [one[1] for one in _WORDS.finditer(text)]
+    if not quoted and not words or text.strip() in (*quoted, *words):
+        return None
+    how = _names_apart(line, quoted or words, pivoted=pivoted, keys=keys)
+    if how is None:
+        return None
+    said = f"In a formula, a name with a space goes by a short one. {how}"
+    return said if quoted else f"{said}. If all of it is the name of one column, write {_as_written(replace(line, column=text, formula=None, unit=None))}"
+
+
+def _with_a_short_key(axis: str, text: str, *, pivoted: bool = False) -> str:
     """How to write a line that is given as *text* alone: a formula, or the name of a column. Of one that may be either, each."""
     said = _in_quotes(text)
     column = f"{axis}.short_key = {{ column = {said} }}"
     try:
         formulas.parse(text)
     except formulas.FormulaError as error:
+        apart = _with_names_apart(Line("short_key", "short_key", formula=text, right=axis == "y2"), pivoted=pivoted)
+        if apart is not None:
+            return apart
         if re.search(r"\w\(", text):  # a.log()
             return f"As a formula, {error} If it is the name of a column, write {column}"
         return f"Give the line a short key: {column}"
     return f"Give the line a short key: {axis}.short_key = {said} if it is a formula, and {column} if that is the name of a column."
 
 
-def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False) -> Line:
+def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False, keys: Mapping[str, str] = {}) -> Line:
     if isinstance(said, str):
         said = {"column" if re.fullmatch(r"\w+", said) else "formula": said}
     at = f"{axis}.{key}"
@@ -515,6 +570,9 @@ def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False) -
     try:
         formulas.parse(formula)
     except formulas.FormulaError as error:
+        apart = _with_names_apart(Line(key, key, said.get("label"), formula, said.get("unit"), right=axis == "y2"), pivoted=allow_unit, keys=keys)
+        if apart is not None:
+            raise TextChartError(f"{at} = {_in_quotes(formula)} is not read. {apart}") from None
         raise TextChartError(f'{at} = "{formula}" is read as a formula, and {error} If it is the name of a column, write {axis}.{_toml_key(key)} = {{ column = {_in_quotes(formula)} }}') from None
     return Line(key, key, said.get("label"), formula, said.get("unit"))
 
@@ -839,7 +897,9 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
             raise TextChartError(f"`pivot`: {whole.formula!r} is in {on_col} of {spec.data}, and is read as a formula. Write {_as_written(replace(whole, column=whole.formula, formula=None))}")
         signs = _name_with_signs(spec, missing, others, {line.key: needs.get(line.key, []) for line in spec.lines})
         if signs is not None:
-            raise TextChartError(f"`pivot`: {signs!r} is in {on_col} of {spec.data}, and a formula reads the signs in its name as its own. Name it without them in the script that writes the dataframe.")
+            line = next(line for line in spec.lines if line.formula and missing in needs[line.key] and signs in line.formula)
+            how = _names_apart(line, [signs], pivoted=True, keys={one.column: one.key for one in spec.lines if not one.formula and one.key != one.column})
+            raise TextChartError(f"`pivot`: {signs!r} is in {on_col} of {spec.data}, and a formula reads the signs in its name as its own. {how or 'Name it without them in the script that writes the dataframe.'}")
         near = [one for one in others if one.casefold() == missing.casefold()] or difflib.get_close_matches(missing, others, n=1, cutoff=0.5)
         hint = f" Did you mean {near[0]!r}?" if near else (f" It has {', '.join(others)}." if 0 < len(others) <= 8 else "")
         raise TextChartError(f"`pivot`: {spec.data} has no row where {on_col} is {missing!r}.{hint}")
@@ -1532,8 +1592,7 @@ def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: M
         return f"{whole.formula!r} is a column of {spec.data}, and is read as a formula. Write {_as_written(replace(whole, column=whole.formula, formula=None, unit=None))}"
     signs = _name_with_signs(spec, said, columns, wanted)
     if signs is not None:
-        short = re.sub(r"\W+", "_", signs).strip("_").lower()
-        short = short if short.isidentifier() and not keyword.iskeyword(short) else f"s_{short}"
+        short = _short_name(signs)
         its = {"column": signs, **{key: one for key, one in (series.get(signs) or {}).items() if isinstance(one, str)}}
         table = ", ".join(f"{key} = {_in_quotes(one)}" for key, one in its.items())
         return f"{signs!r} is a column of {spec.data}, and a formula reads the signs in its name as its own. Give it a short name where the dataframe is declared, series.{_toml_key(short)} = {{ {table} }}, and write {short} in the formula."

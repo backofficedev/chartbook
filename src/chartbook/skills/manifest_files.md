@@ -444,6 +444,7 @@ y = ["dgs10", "dgs2"]
 - `x` is the dataframe's `date_col` unless written. It holds dates or numbers; bars stand over names too.
 - `y` is a list of columns of one unit, or a row each: `y.two = { column = "dgs2", label = "2-year" }`.
   A row may be a formula: `y.slope = "dgs10 - dgs2"`, or `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
+  A name with a space goes by a short one in it (SKILL.md, Charts).
 - `y2` takes the same, and is read on a second axis, on the right. `y` and `y2` have at most 8 lines together.
 - `type = "bar"` draws `y` as bars. `y2` is always lines.
 - `y_scale = "log"` draws a log vertical axis (lines only, no `y2`, refuses values `<= 0`).
