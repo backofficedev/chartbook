@@ -335,7 +335,7 @@ shown_by = [{ asset = "chart/cds_log", x_range = ["2020-07", "2020-12"] }]
         _git(folder, "init", "--quiet", "-b", "main")
         assert cli("charts", "draw", folder=folder).exit_code == 0
         _commit(folder, "Init")
-        assert cli("docs", "build", folder=folder).exit_code == 0
+        chartbook(folder, "docs build")
 
         site = folder / "docs"
         # Full chart page: log axis + 2 shaded rects (Recession + High zone)
