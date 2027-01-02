@@ -583,6 +583,8 @@ def test_two_claims_that_cite_each_other_end_the_walk(sandbox):
     _typed(folder, "run")
     for asked in (["audit"], ["audit", "claim/a"], ["docs", "build", "-f"]):
         _typed(folder, *asked)
+    tree = _typed(folder, "audit", "claim/a")
+    assert "not found" not in tree and "claim/a   above" in tree, "the claim that was asked for is not in its own tree"
 
 
 def test_a_claim_is_not_said_to_have_changed_for_what_its_index_says_more(sandbox):

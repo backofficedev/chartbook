@@ -510,6 +510,8 @@ class AssetReviewSummary:
     #: Of another pipeline, whose own reviews of it are not read here (``[policy.dependencies] reviews``): with none
     #: recorded here, it may well be reviewed there
     theirs: bool = False
+    #: Where the walk ends: the pipeline that reads it, of an asset that this project does not name and nothing here describes (:func:`is_for_this_project`)
+    read_by: Optional[str] = None
     #: The ``git diff`` that shows what became of the code a review read, where the audit is of this one asset
     see_the_change: Optional[str] = None
     #: The numbers typed in its text that are not the stored ones (:data:`chartbook.reviewed.NOT_AS_STORED`)
@@ -551,6 +553,7 @@ class AssetReviewSummary:
             "open_hole": self.open_hole,
             "unprovenanced": self.unprovenanced,
             "theirs": self.theirs,
+            "read_by": self.read_by,
         }
 
 
@@ -573,6 +576,8 @@ class LicenseIssue:
     expiration: str
     expired: bool
     message: str
+    #: Whether the asset lies behind what this project names and pins: said, and no failure here (:func:`is_for_this_project`)
+    behind: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -630,7 +635,7 @@ class ClaimAuditReport:
             and not self.made_before_pins
             and not self.older
             and not any(v.status in ("failed", "static_error") for v in self.verifiers)
-            and not any(li.expired for li in self.license_issues)
+            and not any(li.expired and not li.behind for li in self.license_issues)
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -1032,6 +1037,30 @@ def _shown(asset_id: str) -> str:
         return parse_asset_ref(asset_id).explicit_str()
     except ValueError:
         return asset_id
+
+
+def is_for_this_project(named_by: Iterable[str], root: str) -> bool:
+    """Whether an asset upstream that nothing here describes is wrong here: where one of the project's own assets names it.
+
+    How far a check walks into other projects, with :func:`held_to_the_policy`: what a project names and
+    pins is checked; what lies behind what it pins is its owner's to check, in its own project, and is
+    where a tree ends here (as :func:`chartbook.sourcing.sources_behind` ends the sources of a chart).
+    """
+    return any(one.rpartition(":")[0] == root for one in named_by)
+
+
+def held_to_the_policy(own: Iterable[Mapping[str, Any]], pinned: Iterable[str], described: Mapping[str, Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The records that a policy's rules are for: a project's own, and the assets that its ``chartbook.lock`` pins.
+
+    Those are what ``chartbook review add`` takes a review of, so that the audit, ``chartbook run --check``
+    and ``chartbook review ls`` ask for no other.
+
+    :param pinned: The assets of the lockfile, by ID.
+    :param described: What is known of each asset, by ID.
+    """
+    own = list(own)
+    listed = {one.get("id") for one in own if isinstance(one, Mapping)}
+    return [*own, *(described[aid] for aid in pinned if aid not in listed and aid in described)]
 
 
 #: What to do about a repository that no command here has fetched: the pins stay where they are
@@ -1493,7 +1522,6 @@ def policy_violations(
     if not policy:
         return []
     base = Path(base_dir).resolve()
-    listed_ids = {r.get("id") for r in records if isinstance(r, Mapping)}
     by_id: dict[str, Mapping[str, Any]] = {
         r["id"]: r for r in records if isinstance(r, Mapping) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
     }
@@ -1501,10 +1529,8 @@ def policy_violations(
         locked = lock.read_lock(base)
     except lock.LockError:
         locked = None  # `chartbook run --check` says what is wrong with the lockfile
-    if locked is not None:
-        for aid, rec in locked.assets.items():
-            if isinstance(rec, Mapping):
-                by_id.setdefault(aid, rec)
+    pinned = {aid: rec for aid, rec in locked.assets.items() if isinstance(rec, Mapping)} if locked is not None else {}
+    by_id = {**pinned, **by_id}
     reviews_by_asset: dict[str, list[Mapping[str, Any]]] = {}
     for rec in records:
         if isinstance(rec, Mapping) and rec.get("kind") == "Review" and isinstance(rec.get("asset"), str):
@@ -1517,7 +1543,7 @@ def policy_violations(
         for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
     return evaluate_review_policies(
-        [*records, *(r for aid, r in by_id.items() if aid not in listed_ids)],
+        held_to_the_policy(records, pinned, by_id),
         policy,
         reviews_by_asset=reviews_by_asset,
         root=str((manifest.get("project") or {}).get("id") or ""),
@@ -1670,7 +1696,7 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                     records, _ = snapshot_mod.stored_index(taken, held)
                     by_ref = {
                         ((r.get("ref") or {}).get("kind"), (r.get("ref") or {}).get("name")): r
-                        for r in records if isinstance(r, dict) and isinstance(r.get("ref"), dict)
+                        for r in records if isinstance(r, dict) and isinstance(r.get("ref"), dict) and not r["ref"].get("part")  # a series is no dataframe
                     }
                     for ref in refs:
                         own = by_ref.get((ref.kind, ref.name))
@@ -2040,8 +2066,8 @@ def _audit(
     if is_pipeline:
         reached: set[str] = set()
         frontier = [p for aid in list(records_by_id) for p in _extract_parents(aid, records_by_id, provenance_by_id)]
-        # (A chart of a git dependency is in the lockfile, which does not say what it is drawn from)
-        bare = {aid for aid, rec in records_by_id.items() if aid in pinned_recs and rec.get("kind") == "Chart" and "inputs" not in rec}
+        # (chartbook.lock does not say what a dataframe, a table or a chart is made from; of a claim, it is read with its text)
+        bare = {aid for aid, rec in records_by_id.items() if aid in pinned_recs and rec.get("kind") != "Claim" and "inputs" not in rec}
         for _ in range(DEEPEST):
             unknown = {aid for aid in frontier if (aid not in records_by_id or aid in bare) and aid not in reached}
             if not unknown:
@@ -2049,7 +2075,9 @@ def _audit(
             reached |= unknown
             upstream = _upstream_records(base, manifest, unknown, store=store, unfetched=unfetched)
             for aid, urec in upstream.items():
-                records_by_id[aid] = {**urec, **records_by_id.get(aid, {})}
+                known = records_by_id.get(aid)
+                # To what the lockfile says of an asset, what it does not say: its hashes there are those that reviews are held to
+                records_by_id[aid] = urec if known is None else {**{key: urec[key] for key in ("inputs", "provenance", *UPSTREAM_FIELDS) if key in urec}, **known}
             frontier = [p for aid in upstream for p in _extract_parents(aid, records_by_id, provenance_by_id)]
 
     # Build parent adjacency map across all known records + provenance
@@ -2107,8 +2135,11 @@ def _audit(
         unresolved_ids: list[str] = []
         for aid in cone_order:
             arec = records_by_id.get(aid)
-            if arec is None and is_pipeline:
-                # Named by a depends_on, and described by nothing: not declared there, or not readable
+            named_by = [one for one in (cid, *cone_order) if aid in parents_map.get(one, ())] if arec is None else []
+            # (That a dependency's repository is not on this computer yet is said as that)
+            elsewhere = arec is None and is_pipeline and aid.rpartition(":")[0] not in unfetched and not is_for_this_project(named_by, root_id)
+            if arec is None and is_pipeline and not elsewhere:
+                # Named here, by a depends_on or a text, and described by nothing: not declared there, or not readable
                 unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map, unfetched))
                 unresolved_ids.append(aid)
             owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
@@ -2123,6 +2154,8 @@ def _audit(
                 unprovenanced_list.append(aid)
             asum = _summarize_reviews(aid, arec, reviews_by_asset, unprovenanced=is_unprov)
             asum.theirs = is_pipeline and not adopts and owner_pipe != root_id
+            if elsewhere:
+                asum.read_by, asum.open_hole = next((one.rpartition(":")[0] for one in named_by), owner_pipe), False
             cone_summaries.append(asum)
             if kind == "Claim":
                 cone_claim_ids.append(aid)
@@ -2189,6 +2222,9 @@ def _audit(
             within_days=within_days,
             today=today,
         )
+        for issue in lic_issues:
+            issue.behind = is_pipeline and issue.asset_id not in pinned_recs and not is_for_this_project(
+                [issue.asset_id, *(one for one in (cid, *cone_order) if issue.asset_id in parents_map.get(one, ()))], root_id)
 
         claim_reports.append(
             ClaimAuditReport(
@@ -2221,9 +2257,8 @@ def _audit(
         )
 
     # Evaluate declarative [policy.reviews] and [policy.units]
-    listed_ids = {r.get("id") for r in all_records if isinstance(r, dict)}
     policy_violations = evaluate_review_policies(
-        [*all_records, *(r for aid, r in records_by_id.items() if aid not in listed_ids)],
+        held_to_the_policy(all_records, pinned_recs, records_by_id),
         active_policy,
         reviews_by_asset=reviews_by_asset,
         root=root_id if is_pipeline else "",
@@ -3091,13 +3126,14 @@ def _chain_said(c, root: str) -> list[str]:
         return []
     of = {a.asset_id: a for a in c.cone_assets}
     rows: list[tuple[str, str]] = []
-    drawn: set[str] = set()
+    drawn: set[str] = {c.claim_id}  # two claims may cite each other
 
     def draw(aid: str, before: str, last: bool) -> None:
         again = aid in drawn
         drawn.add(aid)
         at = f" at {c.pinned_at[aid][:7]}" if c.pinned_at.get(aid) else ""
-        said = "above" if again else f"{_mark_of(of[aid])} {_reviews_said(of[aid])}" if aid in of else "not found"
+        ends = of[aid].read_by if aid in of else None
+        said = "above" if again else f"· read by {ends}, not by this project" if ends else f"{_mark_of(of[aid])} {_reviews_said(of[aid])}" if aid in of else "not found"
         rows.append((f"{before}{'└── ' if last else '├── '}{_here(aid, root)}{at}", said))
         below = [] if again else c.rests_on.get(aid, ())
         for position, parent in enumerate(below):
@@ -3316,7 +3352,7 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), reviewed: 
     lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors) if said not in below]
     if c.fails_policy:
         lines.append("✗ the policy asks more of it: see below")
-    lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
+    lines += [f"{'✗' if li.expired and not li.behind else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
     for v in c.verifiers:
         mark = "✓" if v.status in ("passed", "static_ok") else "✗" if v.status in ("failed", "static_error") else "-"
         lines.append(f"{mark} [{v.tool}] {v.target}: {v.status}" + (f", {v.message}" if v.message else ""))

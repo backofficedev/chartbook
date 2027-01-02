@@ -35,6 +35,8 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - A catalog with no policy says in Diagnostics which charts do not name their data, and still lists what else each asset could say. The count in the menu is of those charts.
 - The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
 - **What a claim shows, and what it cites a number of, is what it comes from,** with no `depends_on`: its page has "Derived from", and `chartbook audit claim/NAME` draws the tree down to the sources. No hash and no review changes by it.
+- **What a dependency is made from is for its own project to check.** `chartbook audit` of a claim that rests on another project ends the tree where that one reads a third: `read by acme/spreads, not by this project`. It failed there, with a command that could not help. A licence that has expired there is said, and is no failure here; one of data that you read yourself is, also where `chartbook.lock` pins them, which was not looked at.
+- `chartbook audit`, `chartbook run --check` and `chartbook review ls` ask for the same reviews: of the project's own assets and of those that its `chartbook.lock` pins, which are those that `chartbook review add` records one of.
 - `chartbook run --check` no longer says OK where something could not be looked at, as where a dependency's snapshot is not on this computer: it says what was not checked, and why.
 - `chartbook get-docs` of a chart written as text says its dataframe, its lines with their formulas and units, and its sources.
 - On a chart's page, what you zoomed to stays when you choose a point or go between light and dark. A link to a point outside of it, or of a hidden line, shows that point.
