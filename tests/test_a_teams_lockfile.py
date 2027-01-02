@@ -430,3 +430,36 @@ def test_a_snapshot_into_a_store_that_may_only_be_read_says_so(work, monkeypatch
     (work / "mine").mkdir()
     _say_in(folder, monkeypatch, f"store add mine {shlex.quote(str(work / 'mine'))}")
     assert "Snapshot made: acme/a" in _say_in(folder, monkeypatch, "snapshot --as-is --store mine")
+
+
+class TestADependencyThatIsListedOtherwiseThanItIsPinned:
+    """With `commit = "..."` taken out, `lock --check` said "pinned from acme/a, from the store and [dependencies] now says acme/a, from the store"."""
+
+    @pytest.mark.parametrize("more", [{}, {"mode": "results"}])
+    @pytest.mark.parametrize("key, value", [("commit", "d07ccdb"), ("rev", "v1"), (None, None)])
+    @pytest.mark.parametrize("held", [{"_store": "acme/a"}, {"_from_id": "acme/a"}, {"git": "../a"}])
+    def test_each_thing_taken_out_is_said(self, held, key, value, more):
+        if key == "commit" and "_store" not in held or not (key or more):
+            return
+        was = lock._dependency_entry("acme/a", {**held, **more, **({key: value} if key else {})})
+        now = lock._dependency_entry("acme/a", held)
+        assert lock._declared_elsewhere(was, now)
+        gone = [f"`{one}`" for one in (key, *more) if one]
+        said = lock._described_now(was, now)
+        assert said.startswith(lock._describe_entry(now)) and said.endswith(f" (its {' and its '.join(gone)} {'was' if len(gone) == 1 else 'were'} taken out)")
+        assert lock._described_now(now, was) == lock._describe_entry(was) != lock._describe_entry(now), "what is put in is there to read"
+
+    def test_a_commit_that_was_taken_out(self, work, monkeypatch):
+        first = _upstream(work, "a", 1)
+        folder = _reader(work, ("a",))
+        toml = (folder / "chartbook.toml").read_text(encoding="utf-8")
+        (folder / "chartbook.toml").write_text(toml.replace('[dependencies."acme/a"]', f'[dependencies."acme/a"]\ncommit = "{first[:7]}"'), encoding="utf-8")
+        _say_in(folder, monkeypatch, "lock inputs --update acme/a")
+        _say_in(folder, monkeypatch, "lock --check")
+        (folder / "chartbook.toml").write_text(toml, encoding="utf-8")
+        wanted = "[dependencies] now says acme/a, from the store (its `commit` was taken out)"
+        said = " ".join(_say_in(folder, monkeypatch, "lock --check", code=1).split())
+        assert f"is pinned from acme/a at {first[:7]}, from the store and {wanted}. `chartbook lock inputs --update acme/a` follows it." in said, said
+        assert f"{wanted}, and it stays pinned where it was. To follow it:" in _say_in(folder, monkeypatch, "lock inputs")
+        _say_in(folder, monkeypatch, "lock inputs --update acme/a")
+        _say_in(folder, monkeypatch, "lock --check")

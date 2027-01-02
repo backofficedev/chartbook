@@ -250,10 +250,10 @@ Where a declared file is missing, or a page links to something left out, `publis
 **The snapshots themselves.** Write them into a folder that you can send:
 
 ```bash
-chartbook store export ana/oil_prices --latest --to ~/for-lee
+chartbook store export ana/oil_prices --latest --store lab --to ~/for-lee
 ```
 
-It holds everything the snapshot does, assets marked `publish = false` too. It then says which folder to send. Lee takes it into a store of theirs with `chartbook store import FOLDER`. Without `--latest`, every snapshot goes.
+It holds everything the snapshot does, assets marked `publish = false` too. It then says which folder to send. Lee takes it into a store of theirs with `chartbook store import FOLDER`. Without `--latest`, every snapshot goes. `--store` is for a project that is in two of your stores, as this one is by now.
 
 (catalog-on-the-web)=
 ## Put the catalog on the web

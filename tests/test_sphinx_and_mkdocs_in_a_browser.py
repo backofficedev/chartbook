@@ -124,7 +124,7 @@ def test_every_page_is_drawn(sites, browser, which):  # noqa: F811
     context = browser.new_context(viewport={"width": 1280, "height": 900})
     context.route(re.compile(r"^https?:"), _answer)
     page, said = context.new_page(), []
-    page.on("console", lambda m: said.append(f"console: {m.text[:200]}") if m.type == "error" and "invalid theme mode" not in m.text else None)  # that one is the theme's, once
+    page.on("console", lambda m: said.append(f"console: {m.text[:200]}") if m.type == "error" else None)
     page.on("pageerror", lambda error: said.append(f"error: {str(error)[:200]}"))
     page.on("requestfailed", lambda request: said.append(f"not loaded: {request.url[-120:]}") if "ERR_ABORTED" not in str(request.failure) else None)
     pages = sorted(path for path in site.rglob("*.html") if not NO_PAGES & set(path.relative_to(site).parts) and path.name != "404.html")

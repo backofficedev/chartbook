@@ -229,13 +229,39 @@ def test_a_ratio_is_called_one_and_is_cited_as_any_number(tmp_path):
         assert any(said in one for one in found) is not right, found
 
 
-def test_every_unit_that_chartbook_converts_has_words_on_its_axis():
-    """An axis with no words over it has numbers that are counted, and nothing else."""
+def _documented() -> list[str]:
+    """Each unit in the table of docs_src/reference/claims-and-tables.md, and what it says any of them can be."""
+    page = (Path(__file__).parents[1] / "docs_src/reference/claims-and-tables.md").read_text(encoding="utf-8")
+    table = page.partition("| Kind | Units |")[2].partition("\n\n")[0]
+    return list(dict.fromkeys(re.findall(r"`([^`]+)`", table.replace("`ROE`", "").replace("`GDP`", ""))))
+
+
+def test_no_unit_that_is_documented_is_left_to_its_code():
+    """Of a payroll in `count:k` the axis said count:k, and the point 91.198 count:k, beside another chart's "Billions of USD"."""
     from chartbook import units
 
-    for unit in {one for one, *_ in units._BUILTIN_NUMERATORS.values()} | {"ratio", "USD", "USD:M"}:
-        assert textcharts.unit_words(unit) or unit == "count", unit
+    found = {*_documented(), *(one for one, *_ in units._BUILTIN_NUMERATORS.values()), "ratio", *(f"{of}:{scale}" for of in ("count", "bbl", "USD") for scale in "kMB")}
+    assert len(_documented()) > 20 and {"count:k", "qtr", "hr", "stat", "USD:T", "BTC"} <= found
+    for unit in [*found, *(f"{one}/{period}" for one in found for period in units.PERIODS)]:
+        words, after = textcharts.unit_words(unit), textcharts.words_after_a_value(unit)
+        code = units.parse_unit(unit).canonical
+        assert words and ":" not in words + after and "/" not in words + after, unit
+        assert words != code or units.parse_unit(unit).currency, unit
+        assert after or code in ("count", "stat"), unit
     assert textcharts.unit_words("decimal/yr") == "Fraction per year (0.01 = 1 percent)" and textcharts.unit_words("count/mo") == "Number per month"
+    assert [textcharts.words_after_a_value(one) for one in ("count:k/mo", "count/mo", "bbl:M", "USD", "USD/yr", "index", "ROE", "Billions of Dollars", None)] == [
+        "thousands per month", "per month", "millions of barrels", "USD", "USD per year", "index", "ROE", "Billions of Dollars", "",
+    ]
+
+
+@pytest.mark.parametrize(("unit", "axis", "after"), [("count:k", "Thousands", "thousands"), ("hr", "Hours", "hours"), ("count", "Number", ""), ("USD:B/yr", "Billions of USD per year", "billions of USD per year")])
+def test_its_words_are_on_the_axis_of_the_page_and_of_the_pdf_and_after_a_value(tmp_path, unit, axis, after):
+    from tests.drawn_charts import in_a_pdf
+
+    figure = _figure(_project(tmp_path, 'y = ["a"]', series=f'series.a = {{ unit = "{unit}" }}\n'))
+    assert textcharts.unit_over(figure["layout"], "yaxis") == axis == in_a_pdf(figure).axes[0].get_title(loc="left")
+    assert figure["layout"]["meta"]["unit_words"] == {figure["data"][0]["meta"]["unit"]: after}
+
 
 
 # --- a table with a row for each of several things -------------------------------------------------

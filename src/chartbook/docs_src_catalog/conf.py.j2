@@ -239,6 +239,9 @@ html_js_files = [
     "https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js",
     "chartbook-custom.js",
     "chartbook-freshness.js",
+    # The theme asks for a mode that no page gives, says so in the console, and takes this one. Given as
+    # html_context's default_mode, it would leave a page without colours where no script runs
+    (None, {"body": 'document.documentElement.dataset.mode ||= "auto";'}),
 ]
 
 html_css_files = [

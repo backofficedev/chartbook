@@ -1,5 +1,6 @@
 // A point of a chart that ChartBook drew (chartbook.textcharts): its address is its line and its date,
 // `dgs10/2026-12-31`, which a link gives as `?part=` and a write-up as `cb:chart/yields#dgs10/2026-12-31`.
+import { own } from "./own.ts";
 import type { PlotFigure } from "./plotTheme";
 
 export type ChartPoint = { trace: number; index: number; x: string | number; y: number; name: string; unit?: string };
@@ -12,17 +13,6 @@ export const areDots = (trace: any): boolean => trace?.meta?.dots_of !== undefin
 
 /** A place along the axis as an address has it (`as_address` of chartbook.textcharts): letters, digits, `.`, `_` and `-`. A time has dashes for its colons, a name one for what stands between its words, and a number no plus sign. */
 const place = (x: unknown): string => (typeof x === "string" ? x.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") : String(x).replaceAll("+", ""));
-
-/** A name in rows of at most so many letters, broken between its words. */
-export function inRows(name: string, letters: number): string[] {
-  const rows: string[] = [];
-  for (const word of name.split(" ")) {
-    const last = rows.at(-1);
-    if (last !== undefined && last.length + 1 + word.length <= letters) rows[rows.length - 1] = `${last} ${word}`;
-    else rows.push(word);
-  }
-  return rows;
-}
 
 /** The address of one point; undefined where the figure gives it none, or there is no value there. */
 export function addressOf(fig: PlotFigure, trace: number, index: number): string | undefined {
@@ -94,16 +84,10 @@ export function hiddenBands(shapes: unknown, before: ReadonlySet<string> = new S
 export const withHidden = (shapes: any[], hidden: ReadonlySet<string>): any[] =>
   shapes.map((s) => (hidden.has(s?.legendgroup) && s.visible !== false ? { ...s, visible: "legendonly" } : s));
 
-/** What the value of a point is in, in the words that stand over its axis; as its series declares it where that axis has two units of one kind. */
+/** What the value of a point is in, in words that follow a number (`words_after_a_value` of chartbook.textcharts); "" for one that is counted, and where nothing says it. */
 export function unitWords(fig: PlotFigure, trace: number): string {
   const unit = fig.data[trace]?.meta?.unit;
-  if (typeof unit !== "string") return "";
-  const axisOf = (t: any) => (t?.yaxis === "y2" ? "yaxis2" : "yaxis");
-  const axis = axisOf(fig.data[trace]);
-  const words = (fig.layout?.annotations ?? []).find((a: any) => a?.name === `unit of ${axis}`)?.text;
-  const alone = fig.data.every((t) => axisOf(t) !== axis || areDots(t) || t.meta?.unit === unit);
-  if (typeof words !== "string" || !words || !alone || words === unit) return unit;
-  return /^[A-Z][a-z]/.test(words) ? words[0].toLowerCase() + words.slice(1) : words;
+  return typeof unit === "string" ? String(own<string>(fig.layout?.meta?.unit_words, unit) ?? unit) : "";
 }
 
 /** How many digits a value has that say something: 4.18 has three, and a mean of three rates that is 4.17333333333 twelve. */

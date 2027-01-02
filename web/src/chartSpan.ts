@@ -64,3 +64,9 @@ export function lastYears(fig: PlotFigure, years: number): [string, string] | un
   const timed = hasClockTime(start) || hasClockTime(end);
   return [formatMs(start, timed), formatMs(end, timed)];
 }
+
+/** Of some numbers of years, those that show less than all of a chart: a button for five years over two years of data would change nothing. */
+export function spansOf<T extends { years: number }>(fig: PlotFigure, spans: T[]): T[] {
+  const whole = lastYears(fig, 9999)?.[0];
+  return spans.filter(({ years }) => whole !== undefined && lastYears(fig, years)?.[0] !== whole);
+}

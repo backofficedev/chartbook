@@ -30,6 +30,7 @@ from __future__ import annotations
 import calendar
 import contextlib
 import contextvars
+import functools
 import io
 import json
 import logging
@@ -72,9 +73,16 @@ ON_THE_RIGHT = " (right axis)"
 #: Neutral grey and subtle warm tint for up to two distinct shaded bands, translucent so overlaps remain visible
 _SHADE_STYLES = (("#cbd5e1", 0.42), ("#e5ccb0", 0.38))
 
-_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "Fraction (0.01 = 1 percent)", "ratio": "Ratio", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
+#: Each unit that ChartBook converts (:mod:`chartbook.units`) as the title of an axis. None of them is left to its code: ``tests/test_units_of_charts.py``
+_UNIT_WORDS = {
+    "pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "Fraction (0.01 = 1 percent)", "ratio": "Ratio", "count": "Number", "stat": "Test statistic",
+    "sec": "Seconds", "min": "Minutes", "hr": "Hours", "day": "Days", "wk": "Weeks", "mo": "Months", "qtr": "Quarters", "yr": "Years",
+    "bbl": "Barrels", "Wh": "Watt-hours", "kWh": "Kilowatt-hours", "MWh": "Megawatt-hours", "GWh": "Gigawatt-hours", "TWh": "Terawatt-hours",
+}
 _SCALE_WORDS = {"k": "Thousands", "M": "Millions", "B": "Billions", "T": "Trillions"}
-_PERIOD_WORDS = {"yr": "year", "qtr": "quarter", "mo": "month", "wk": "week", "day": "day"}
+_PERIOD_WORDS = {"sec": "second", "min": "minute", "hr": "hour", "day": "day", "wk": "week", "mo": "month", "qtr": "quarter", "yr": "year"}
+#: What is not said after a value: a number that is counted is that number
+_NOT_AFTER_A_VALUE = ("Number", "Test statistic")
 _INT_LIMITS = {
     "Int8": (-(2**7), 2**7 - 1),
     "Int16": (-(2**15), 2**15 - 1),
@@ -720,16 +728,23 @@ def unit_words(unit: Optional[str]) -> str:
         return unit
     if spec.custom:
         return "Index" if unit == "index" else unit
-    base = spec.canonical.split("/", 1)[0]
-    if spec.currency:
-        scale = _SCALE_WORDS.get(base.partition(":")[2])
-        words = f"{scale} of {spec.currency}" if scale else spec.currency
-    else:
-        words = _UNIT_WORDS.get(base, base)
+    base, _, scale = spec.canonical.split("/", 1)[0].partition(":")
+    words = spec.currency or _UNIT_WORDS[base]
+    if scale:
+        words = _SCALE_WORDS[scale] + ("" if base == "count" else f" of {spec.currency or words.lower()}")
     if not spec.period:
         return words
-    words, bracket, rest = (words or "Number").partition(" (")
-    return f"{words} per {_PERIOD_WORDS.get(spec.period, spec.period)}{bracket}{rest}"
+    words, bracket, rest = words.partition(" (")
+    return f"{words} per {_PERIOD_WORDS[spec.period]}{bracket}{rest}"
+
+
+def words_after_a_value(unit: Optional[str]) -> str:
+    """A unit as it is said after a number: 4.18 percent, 3 billions of USD, 12 per month; "" of one that is counted."""
+    words = unit_words(unit)
+    for none in _NOT_AFTER_A_VALUE:
+        if words == none or words.startswith(f"{none} "):
+            words = words[len(none):].strip()
+    return words if words == unit or not re.match("[A-Z][a-z]", words) else words[0].lower() + words[1:]
 
 
 def _x_values(column, name: str, data: str, *, bars: bool = False) -> list:
@@ -1315,8 +1330,8 @@ def _render_figure(
             **({"barmode": "group", "bargap": gap, "bargroupgap": 0.06 if gap else 0} if bars else {}),
             "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom", **({"traceorder": "normal"} if dots else {})},
             "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if legend else 85) + 22 * (len(heading) - 1), "b": 45},
-            "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
-            "meta": {"chartbook": "text", "trace_legend": trace_legend, **({"to_know": to_know} if to_know else {})},
+            "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": _FACES, "color": _INK},
+            "meta": {"chartbook": "text", "trace_legend": trace_legend, **({"unit_words": after} if (after := {unit: words_after_a_value(unit) for unit in unit_of.values() if unit}) else {}), **({"to_know": to_know} if to_know else {})},
         },
     }
 
@@ -1782,8 +1797,8 @@ def _few_whole_numbers(x: list) -> bool:
 def _words_of_x(x_name: str, series: Mapping[str, Any]) -> str:
     """What stands under an axis of numbers: the name and the unit of its column, or the column."""
     name, unit = series.get("name"), _canonical(series.get("unit"))
-    words = unit_words(unit).partition(" (")[0] if unit else ""
-    return (name if isinstance(name, str) and name.strip() else x_name) + (f" ({words[0].lower()}{words[1:]})" if words else "")
+    words = words_after_a_value(unit).partition(" (")[0]
+    return (name if isinstance(name, str) and name.strip() else x_name) + (f" ({words})" if words else "")
 
 
 _A_DATE = re.compile(r"\d{4}-\d{2}-\d{2}(T|$)")
@@ -2096,14 +2111,30 @@ def _say_the_first_year(axes, locator, within: tuple) -> None:
     axes.xaxis.set_major_formatter(FixedFormatter(labels))
 
 
+def _dates_said(locator):
+    """What is written under an axis of dates: as little as tells them apart, and at its end what they have in common, as the page says it: ``Jan 5, 2026``."""
+    from matplotlib.dates import ConciseDateFormatter
+
+    class Dates(ConciseDateFormatter):
+        def format_ticks(self, values):
+            return [re.sub(r"^([A-Za-z]+) 0(\d)\Z", r"\1 \2", one) for one in super().format_ticks(values)]
+
+        def get_offset(self):
+            return re.sub(r" 0(\d),", r" \1,", super().get_offset())
+
+    day = "%b %d, %Y"
+    return Dates(locator, zero_formats=["", "%Y", "%b", "%b %d", "%H:%M", "%H:%M"], offset_formats=["", "%Y", "%b %Y", day, day, f"{day} %H:%M"])
+
+
 def _pdf_of(figure: Mapping[str, Any]) -> bytes:
     """:func:`pdf_of`, which keeps matplotlib's own words off the terminal meanwhile."""
     try:
         import matplotlib
         from matplotlib.backends.backend_pdf import FigureCanvasPdf
-        from matplotlib.dates import YEARLY, AutoDateLocator, ConciseDateFormatter
+        from matplotlib.dates import YEARLY, AutoDateLocator
         from matplotlib.figure import Figure
-        from matplotlib.font_manager import fontManager
+        from matplotlib.font_manager import FontProperties, fontManager
+        from matplotlib.textpath import text_to_path
         from matplotlib.ticker import MaxNLocator
         from matplotlib.transforms import Bbox, TransformedBbox
     except ModuleNotFoundError as error:
@@ -2138,6 +2169,12 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
         if "yaxis2" in layout:
             sides["y2"] = axes.twinx()
         kind, named, shown = layout["xaxis"]["type"], layout["xaxis"].get("categoryarray"), []
+        letters, page, under = FontProperties(size=size), 72 * drawn.get_figwidth() - 6, 0.0
+
+        def wide(text: str) -> float:
+            """How wide a text is in the letters of this chart, in points."""
+            return text_to_path.get_text_width_height_descent(text, letters, False)[0]
+
         bars = [trace for trace in traces if trace["type"] == "bar"]
         period = bars[0].get("xperiod") if bars else None
         width = 0.0
@@ -2202,23 +2239,20 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             locator = AutoDateLocator(minticks=3, maxticks=9)
             locator.intervald[YEARLY] = [1, 2, 5, 10, 20, 50, 100, 200, 500]  # and not 4, which looks like elections
             axes.xaxis.set_major_locator(locator)
-            axes.xaxis.set_major_formatter(ConciseDateFormatter(locator))
+            axes.xaxis.set_major_formatter(_dates_said(locator))
         elif kind == "category":
-            long = sum(map(len, named)) + 2 * len(named) > 95  # what fits in one row of the width
-            steep = len(named) > 26  # and how many fit aslant; upright, 40
             every = math.ceil(len(named) / 40)
-            in_rows = [textwrap.wrap(one, max(90 // len(named), 1)) for one in named] if long and len(named) <= 7 else []
-            if in_rows and max(map(len, in_rows)) <= 4:  # a few long names: each in rows under its own place
-                long, named = False, ["\n".join(one) for one in in_rows]
-            words = [one if not long or len(one) <= 36 else one[:35].rstrip() + "…" for one in named]
-            axes.set_xticks(range(0, len(named), every), words[::every], **({"rotation": 90 if steep else 35, "ha": "right", "va": "center" if steep else "baseline", "rotation_mode": "anchor"} if long else {}))
+            words, stand = _names_under_bars(named, size)
+            under = max(len(row) for one in words for row in one.split("\n")) * 0.52 * size * math.sin(math.radians(stand.get("rotation", 0)))
+            axes.set_xticks(range(0, len(named), every), words[::every], **stand)
             axes.tick_params(axis="x", length=0)
         else:
-            axes.set_xlabel(layout["xaxis"]["title"]["text"])
+            axes.set_xlabel("\n".join(_rows_within(layout["xaxis"]["title"]["text"], 0.8 * page, wide)))
             if "tickvals" in layout["xaxis"]:
                 axes.set_xticks(layout["xaxis"]["tickvals"], layout["xaxis"]["ticktext"])
-        for axis, side in zip(("yaxis", "yaxis2"), sides.values()):
-            side.set_title(unit_over(layout, axis), loc="left" if axis == "yaxis" else "right")
+        said = dict(zip(("yaxis", "yaxis2"), _units_within(unit_over(layout, "yaxis"), unit_over(layout, "yaxis2"), page, wide)))
+        for axis, side in zip(said, sides.values()):
+            side.set_title(said[axis], loc="left" if axis == "yaxis" else "right")
         if layout["xaxis"].get("range"):  # a claim's own limits (chartbook.shown)
             axes.set_xlim(*_places(kind, named)(layout["xaxis"]["range"]))
         within_x, within_y = axes.get_xlim(), axes.get_ylim()
@@ -2236,22 +2270,26 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
         if patches:
             axes.set_xlim(*within_x)
             axes.set_ylim(*within_y)
+        tall = max(0.0, under - 110)  # the names under the bars, where they are longer than the page has room for
         if layout.get("showlegend"):
             names = [*(trace["name"] for trace in traces), *(one["name"] for one in patches if one.get("showlegend"))]
-            order, columns = _in_rows(names, size)
-            rows_n = math.ceil(len(names) / columns)
-            drawn.set_size_inches(6.5, 3.1 + max(0, rows_n - 2) * size * 1.6 / 72)
+            entries = [_rows_within(name, page - 3 * size, wide) for name in names]
+            order, columns = _in_rows([max(rows, key=len) for rows in entries], size)
+            names = ["\n".join(rows) for rows in entries]
+            rows_n = sum(max(map(len, entries[at : at + columns])) for at in range(0, len(entries), columns))
+            tall += max(0, rows_n - 2) * size * 1.6
             drawn.legend([shown[i] for i in order], [names[i] for i in order], loc="outside upper left", ncols=columns, frameon=False, handlelength=1.4, handletextpad=0.5, columnspacing=1.4, borderpad=0, borderaxespad=0.2)
+        drawn.set_size_inches(6.5, 3.1 + tall / 72)
         held = io.BytesIO()
         with warnings.catch_warnings(record=True) as told:
             warnings.simplefilter("always")
             # The unit of each axis at the edge of the page, over its numbers and under the legend: one edge, and not three
             drawn.draw_without_rendering()
             drawn.set_layout_engine("none")
-            for axis, side in zip(("yaxis", "yaxis2"), sides.values()):
+            for axis, side in zip(said, sides.values()):
                 box, pad = side.get_position(), 3 / 72 / drawn.get_figwidth()
                 edge = pad if axis == "yaxis" else 1 - pad
-                side.set_title(unit_over(layout, axis), loc="left" if axis == "yaxis" else "right", x=(edge - box.x0) / box.width)
+                side.set_title(said[axis], loc="left" if axis == "yaxis" else "right", x=(edge - box.x0) / box.width)
             # No time and no version in it: drawn again from the same data, it is the same file
             drawn.savefig(held, format="pdf", metadata={"Creator": "ChartBook", "Producer": None, "CreationDate": None})
     lacking = sorted({chr(int(number)) for one in told for number in re.findall(r"^Glyph (\d+) ", str(one.message))})
@@ -2266,6 +2304,52 @@ def _gap(places: int, named: bool) -> float:
     return 0.44 if named and places <= 4 else 0.34 if named and places <= 12 else 0.0 if places > 120 else 0.24
 
 
+def _rows_within(text: str, room: float, wide: Callable[[str], float]) -> list[str]:
+    """A text in rows that are at most *room* wide, broken between its words, and a word that is wider alone within it (``rowsOf`` in ``keep_apart.js``)."""
+    rows: list[str] = []
+    for word in text.split():
+        longer = f"{rows[-1]} {word}" if rows else word
+        if rows and wide(longer) <= room:
+            rows[-1] = longer
+            continue
+        row = ""
+        for letter in word:
+            if row and wide(row + letter) > room:
+                rows.append(row)
+                row = ""
+            row += letter
+        rows.append(row)
+    return rows or [text]
+
+
+def _units_within(left: str, right: str, room: float, wide: Callable[[str], float]) -> tuple[str, str]:
+    """What stands over the two axes, each in rows where one row has no room for both (``keepApart`` in ``keep_apart.js``)."""
+    gap, widths = room / 30, (wide(left), wide(right))
+    half = (room - gap) / 2
+    if left and right and sum(widths) + gap > room:
+        most = [own if own <= half else max(half, room - gap - min(widths)) for own in widths]
+    else:
+        most = [room, room]
+    first, second = ("\n".join(_rows_within(text, one, wide)) if text else "" for text, one in zip((left, right), most))
+    return first, second
+
+
+def _names_under_bars(names: list[str], size: float) -> tuple[list[str], dict]:
+    """The names under the bars of a PDF, whole, and how they stand: in one row, each in rows under its own bar, aslant, or upright."""
+    if sum(map(len, names)) + 2 * len(names) <= 95:  # what fits in one row of the width
+        return names, {}
+    in_rows = [textwrap.wrap(one, max(90 // len(names), 1)) for one in names] if len(names) <= 7 else []
+    if in_rows and max(map(len, in_rows)) <= 4:
+        return ["\n".join(one) for one in in_rows], {}
+    steep = len(names) > 26  # how many fit aslant; upright, 40
+    # As many rows as there is room for between one bar and the next, and longer ones where that is not enough
+    apart = 430 / min(len(names), 40) * (1 if steep else math.sin(math.radians(35)))
+    most = max(1, int(apart / (1.25 * size)))
+    letters = next((letters for letters in range(36, 200, 4) if all(len(textwrap.wrap(one, letters)) <= most for one in names)), 200)
+    aslant = {"rotation": 90 if steep else 35, "ha": "right", "va": "center" if steep else "baseline", "rotation_mode": "anchor", "linespacing": 1.0}
+    return ["\n".join(textwrap.wrap(one, letters)) for one in names], aslant
+
+
 def _in_rows(names: list[str], size: float) -> tuple[list[int], int]:
     """The legend of a PDF: in which order matplotlib is to have its entries, and in how many columns, so that they fill one row, or as few as they need, from left to right."""
     room, wide = 6.4 * 72 / size, [1.9 + sum(1.0 if letter > "\u2e80" else 0.7 if letter.isupper() else 0.52 for letter in name) for name in names]  # in letters of this size: the sign and the gap after it, and the name
@@ -2276,6 +2360,8 @@ def _in_rows(names: list[str], size: float) -> tuple[list[int], int]:
 
 #: The ink of a chart's words, the paler one of its numbers and units, and its grid's
 _INK, _PALE, _RULE = "#2b2f36", "#5c636e", "#dfe3e8"
+#: The letters of a chart's own page
+_FACES = "Inter, system-ui, sans-serif"
 #: The letters of ``font = "sans"``: Inter, which the React site has, under the SIL Open Font License beside it
 _INTER = Path(__file__).parent / "fonts" / "Inter-Regular.ttf"
 
@@ -2298,6 +2384,63 @@ _AXES_ASKED = """<script>(function () {
   }, 50);
 })();</script>
 """
+
+
+#: What keeps the words of a chart's own page apart, whatever width it is opened at (``keep_apart.js``, in place of ``KEEP_APART``)
+_KEPT_APART = """<script>(function () {
+  KEEP_APART
+  var TOP = 20, was = '', first = null, runs = 0, on = document.createElement('canvas').getContext('2d');
+  function wide(text, size) { on.font = size + 'px FONT'; return on.measureText(text).width; }
+  function joined(rows) { return rows.join('<br>'); }
+  function whole(text) { return String(text || '').replace(/<br>/g, ' '); }
+  function keep(chart) {
+    var full = chart._fullLayout, size = full && full._size;
+    if (!size || chart.clientWidth < 50) { return; }
+    first = first || {
+      names: chart.data.map(function (one) { return one.name; }), shapes: (chart.layout.shapes || []).map(function (one) { return one.name; }),
+      title: whole((chart.layout.title || {}).text), under: whole(((chart.layout.xaxis || {}).title || {}).text), units: (chart.layout.annotations || []).map(function (one) { return one.text; }), height: chart.clientHeight
+    };
+    var lines = [], bands = [];
+    if (full.showlegend) {
+      chart.data.forEach(function (one, i) { if (one.showlegend !== false) { lines.push(i); } });
+      (chart.layout.shapes || []).forEach(function (one, i) { if (one.showlegend && one.visible !== false) { bands.push(i); } });
+    }
+    var sides = ['yaxis', 'yaxis2'].map(function (axis) { return (chart.layout.annotations || []).findIndex(function (one) { return one.name === 'unit of ' + axis; }); });
+    var found = keepApart({
+      title: first.title, under: first.under, units: sides.map(function (i) { return i < 0 ? '' : first.units[i]; }),
+      names: lines.map(function (i) { return first.names[i]; }).concat(bands.map(function (i) { return first.shapes[i]; }))
+    }, size.w, wide);
+    var high = found.high, under = TOP + high.title + 6, top = under + high.legend + (high.units ? high.units + 11 : 0);
+    var tall = Math.max(first.height, top + Math.ceil(size.b) + 200);
+    var now = JSON.stringify([found, tall, lines, bands, chart.clientWidth]);
+    if (now === was || ++runs > 200) { return; }
+    was = now;
+    var to = {
+      autosize: true, 'margin.t': top, 'title.text': joined(found.title), 'title.yref': 'container', 'title.y': 1, 'title.yanchor': 'top', 'title.pad.t': TOP + (found.title.length > 1 ? 10 : 0),
+      'legend.yref': 'container', 'legend.y': 1 - under / tall, 'legend.yanchor': 'top', 'legend.maxheight': 10000, 'legend.traceorder': 'normal'
+    };
+    if (found.under.length) { to['xaxis.title.text'] = joined(found.under); }
+    sides.forEach(function (i, side) { if (i >= 0) { to['annotations[' + i + '].text'] = joined(found.units[side]); to['annotations[' + i + '].align'] = side ? 'right' : 'left'; } });
+    bands.forEach(function (i, at) { to['shapes[' + i + '].name'] = joined(found.names[lines.length + at]); });
+    chart.style.height = tall + 'px';
+    if (lines.length) { window.Plotly.update(chart, { name: lines.map(function (_, at) { return joined(found.names[at]); }) }, to, lines); } else { window.Plotly.relayout(chart, to); }
+  }
+  var tries = 0, waiting = setInterval(function () {
+    var chart = document.getElementById('ELEMENT');
+    if (window.Plotly && chart && chart._fullLayout && chart.on) { clearInterval(waiting); chart.on('plotly_afterplot', function () { keep(chart); }); keep(chart); }
+    if (++tries > 2000) { clearInterval(waiting); }
+  }, 10);
+})();</script>
+"""
+
+
+@functools.lru_cache(maxsize=1)
+def _kept_apart() -> str:
+    """:data:`_KEPT_APART` with ``keep_apart.js`` in it, which the React site is built with too, as a page has it: without its comments."""
+    source = (Path(__file__).parent / "keep_apart.js").read_text(encoding="utf-8")
+    for comment in (r"(?s)/\*\*.*?\*/\s*", r"(?m)^\s*//.*\n", r"(?m)^export "):
+        source = re.sub(comment, "", source)
+    return _KEPT_APART.replace("KEEP_APART", source.strip()).replace("FONT", _FACES)
 
 
 def _write(path: Path, content: bytes) -> bool:
@@ -2581,7 +2724,7 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
             one = Drawn(name, html, pdf, to_know=to_know_of(figure))
             figure["layout"]["meta"].pop("to_know", None)  # said to who draws it, and no part of the page
             element = f"chartbook-{re.sub(r'[^A-Za-z0-9_-]', '-', name)}"
-            page = plotly_html(figure, element) + _AXES_ASKED.replace("ELEMENT", element)
+            page = plotly_html(figure, element) + (_kept_apart() + _AXES_ASKED).replace("ELEMENT", element)
             for path, content in ((html, page.encode("utf-8")), (pdf, pdf_of(figure))):
                 if _write(path, content):
                     one.written.append(path)

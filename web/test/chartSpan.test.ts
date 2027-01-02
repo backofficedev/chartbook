@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isoMs } from "../src/chartPoint.ts";
-import { lastYears, standsAt } from "../src/chartSpan.ts";
+import { lastYears, spansOf, standsAt } from "../src/chartSpan.ts";
 
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -57,6 +57,25 @@ for (const [kind, drawn] of Object.entries(KINDS))
         assert.ok(shown >= wanted, `${shown} of ${wanted} in ${years}`);
       }
     });
+
+test("a number of years is offered only where it shows less than the whole", () => {
+  const offered = (...data: any[]) => spansOf({ data, layout: {} }, [1, 5, 10].map((years) => ({ years }))).map((r) => r.years);
+  const daily = (count: number) => Array.from({ length: count }, (_, i) => iso(Date.UTC(2026, 11, 31) - (count - 1 - i) * DAY));
+  for (const type of ["scatter", "bar"]) {
+    const of = (x: string[]) => offered(trace(type, x));
+    assert.deepEqual(of(daily(60)), []);
+    assert.deepEqual(of(["2026-01-05T09:30:00", "2026-01-05T09:35:00", "2026-01-05T16:00:00"]), []);
+    assert.deepEqual(of(["2026-01-05"]), []);
+    assert.deepEqual(of(daily(365)), []);
+    assert.deepEqual(of(daily(400)), [1]);
+    assert.deepEqual(of(daily(365 * 8)), [1, 5]);
+    assert.deepEqual(of(daily(365 * 12)), [1, 5, 10]);
+  }
+  assert.deepEqual(offered(trace("bar", every(12, 10, 1), { xperiod: "M12", xperiodalignment: "middle" })), [1, 5]);
+  assert.deepEqual(offered(trace("bar", every(12, 11, 1), { xperiod: "M12", xperiodalignment: "middle" })), [1, 5, 10]);
+  assert.deepEqual(offered(trace("scatter", daily(60)), trace("scatter", daily(700))), [1], "the longest of its lines decides");
+  for (const none of [[], [trace("scatter", ["x", null])], [{ type: "pie" }]]) assert.deepEqual(offered(...none), []);
+});
 
 test("a year back from the end of February is the end of February", () => {
   const ends = (x: string[]) => lastYears({ data: [trace("scatter", x)], layout: {} }, 1);

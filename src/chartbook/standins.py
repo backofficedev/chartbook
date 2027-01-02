@@ -38,7 +38,7 @@ import json
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import Any, Mapping, Optional
 
 from chartbook import jsonfile, rowhash
 from chartbook.replacing import replace_when_let
@@ -72,6 +72,8 @@ class Met:
     record: Optional[dict] = None
     as_of: Optional[str] = None
     newer: int = 0
+    #: The type of the column its rows are dated by, where a time of day is to be told (:func:`chartbook.rowhash.stamp_said`)
+    dates: Any = None
 
 
 @dataclass
@@ -257,19 +259,34 @@ def compare(taken, records: Mapping, store, *, pinned_pipeline: Optional[str] = 
                 )
                 continue
             if compared.same:
-                found.met[asset_id] = Met(asset_id, "rows", theirs, record.get("as_of"), compared.newer)
+                found.met[asset_id] = Met(asset_id, "rows", theirs, record.get("as_of"), compared.newer, _dates_of(record, theirs, taken, store))
             else:
-                found.unmet.append(Unmet(asset_id, said(compared, record), compared.index_column))
+                found.unmet.append(Unmet(asset_id, said(compared, record, dates=_dates_of(record, theirs, taken, store)), compared.index_column))
     return found
 
 
-def _between(period: str) -> str:
+def _between(period: str, dates=None) -> str:
     """A period of a rows hash as a line says it: ``between 2024-01-02 and 2024-12-31``, or ``of 2024-01-02`` for one day."""
     first, _, last = period.partition("/")
-    return f"between {first} and {last}" if last and last != first else f"of {first}"
+    return f"between {first} and {rowhash.stamp_said(last, dates)}" if last and last != first else f"of {rowhash.stamp_said(first, dates)}"
 
 
-def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", yours: str = "your build's table", earlier: bool = False) -> str:
+def _dates_of(said_by: Mapping, record: Mapping, taken, store, at_hand=None):
+    """The type of the column that the rows of a snapshot's table are dated by; None where it cannot be read, and not asked for where *said_by*, whose last date is told, has no time of day."""
+    from chartbook.resolve import _held
+
+    if "T" not in str(said_by.get("as_of") or ""):
+        return None
+    try:
+        table = at_hand() if at_hand is not None else None
+        return (table or rowhash.Table.at(_held(store, dict(record), taken.pipeline))).schema().get(record.get("date_col"))
+    except Exception:  # noqa: BLE001 - its zone is then not said
+        return None
+
+
+def said(
+    compared: "rowhash.Compared", record: Mapping, than: str = "the pin", yours: str = "your build's table", earlier: bool = False, dates=None,
+) -> str:
     """Where a table's rows are not a pin's, in one line: ``some rows between 2024-01-02 and 2024-12-31 differ``.
 
     Some, since a hash is of a whole period: that one of its rows differs
@@ -280,11 +297,12 @@ def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", y
     :param earlier: Whether the table is the earlier of the two, held beside
         the record of the later one (a table that ends sooner than it did,
         :func:`_since`): a row it has more of is one the later one lacks.
+    :param dates: The type of the column of dates, where it is known.
     """
     has, had_not, had_none = ("the earlier one had", "it does not have", "it has none") if earlier else ("it has", f"{than} did not have", f"{than} had none")
     if compared.undated:
         return f"{yours} has no column {record.get('date_col')!r} that holds dates, which {than}'s rows are dated by"
-    periods = [_between(key) for key in compared.differ if key not in (rowhash.NO_DATE, rowhash.ALL)]
+    periods = [_between(key, dates) for key in compared.differ if key not in (rowhash.NO_DATE, rowhash.ALL)]
     parts = []
     if rowhash.ALL in compared.differ:
         # One hash of all its rows: with no date column, a row more is a difference like any other
@@ -299,7 +317,7 @@ def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", y
         parts.append("some rows with no date differ")
     if compared.outside:
         one = compared.outside == 1
-        through = f" up to {record['as_of']}" if record.get("as_of") else ""
+        through = f" up to {rowhash.stamp_said(record['as_of'], dates)}" if record.get("as_of") else ""
         parts.append(f"{has} {compared.outside:,} row{'' if one else 's'}{through} that {had_not}")
     if compared.no_date:
         one = compared.no_date == 1
@@ -397,13 +415,14 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
     # The last date said is the later record's, by the same column: else there is none to say
     same_column = after.get("date_col") == before.get("date_col")
     one = compared.newer == 1
+    dates = _dates_of(after, after, taken, store, at_hand) if read else None
     new = f"{compared.newer:,} new row{'' if one else 's'}" + (
-        f", through {after['as_of']}" if same_column and after.get("as_of") else ""
+        f", through {rowhash.stamp_said(after['as_of'], dates)}" if same_column and after.get("as_of") else ""
     )
     if compared.same:
         return f"{new}; earlier rows unchanged" if compared.newer else "the same rows, in other bytes"
     sooner = same_column and isinstance(before.get("as_of"), str) and isinstance(after.get("as_of"), str) and after["as_of"] < before["as_of"]
-    ends = f"it ends sooner, at {after['as_of']}, and ended at {before['as_of']}{counted}" if sooner else ""
+    ends = f"it ends sooner, at {rowhash.stamp_said(after['as_of'], dates)}, and ended at {rowhash.stamp_said(before['as_of'], dates)}{counted}" if sooner else ""
     gone, new_ones = _columns_changed(before, after, taken, store, read)
     if gone or new_ones:
         # Every row's hash is another then, so what its other columns hold is not told by the hashes
@@ -420,8 +439,8 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
             back = rows_compared(after, before, taken, store, read)
         except Exception:  # noqa: BLE001 - the earlier table is not in the store, or may not be read
             return f"{ends}; whether the rows up to there changed could not be told"
-        return f"{ends}; the rows up to there are unchanged" if back.same else f"{ends}; and rows up to there changed: {said(back, after, 'it', 'the earlier one', earlier=True)}"
-    told = f"earlier rows changed: {said(compared, before, 'the earlier one', 'it')}" + (f"; {new}" if compared.newer else "")
+        return f"{ends}; the rows up to there are unchanged" if back.same else f"{ends}; and rows up to there changed: {said(back, after, 'it', 'the earlier one', earlier=True, dates=dates)}"
+    told = f"earlier rows changed: {said(compared, before, 'the earlier one', 'it', dates=dates)}" + (f"; {new}" if compared.newer else "")
     if compared.index_column:
         from chartbook.resolve import _held
 
@@ -685,6 +704,12 @@ class OutputCheck:
     drift_source: Optional[str] = None
     drift_newer: int = 0
     drift_as_of: Optional[str] = None
+    #: The type of the column its rows are dated by, where they were compared
+    dates: Any = None
+
+    def at(self, stamp: Optional[str]) -> str:
+        """One of its timestamps as a person is told it (:func:`chartbook.rowhash.stamp_said`)."""
+        return rowhash.stamp_said(stamp, self.dates)
 
     @property
     def unread(self) -> bool:
@@ -956,39 +981,40 @@ def compare_local_table(
             as_of=as_of, detail=f"the rows could not be verified ({type(error).__name__}: {error})",
         )
 
+    dates = actual_schema.get(date_col)
     if compared.same:
         if compared.newer > 0:
             actual_as_of = _max_date_text(table, date_col)
             one = compared.newer == 1
-            through = f" through {actual_as_of}" if actual_as_of else ""
+            through = f" through {rowhash.stamp_said(actual_as_of, dates)}" if actual_as_of else ""
             if strict_dates:
                 return OutputCheck(
                     name=name, kind=kind, status="MISMATCH", expected=expected_dict,
                     actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
                     as_of=as_of, actual_as_of=actual_as_of, newer=compared.newer,
-                    compared=compared,
-                    detail=f"{compared.newer:,} newer row{'' if one else 's'}{through} after {as_of} (--strict-dates)",
+                    compared=compared, dates=dates,
+                    detail=f"{compared.newer:,} newer row{'' if one else 's'}{through} after {rowhash.stamp_said(as_of, dates)} (--strict-dates)",
                 )
-            label = f"rows match through {as_of}" if as_of else "rows match"
+            label = f"rows match through {rowhash.stamp_said(as_of, dates)}" if as_of else "rows match"
             return OutputCheck(
                 name=name, kind=kind, status="APPENDED", expected=expected_dict,
                 actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
                 as_of=as_of, actual_as_of=actual_as_of, newer=compared.newer,
-                compared=compared,
+                compared=compared, dates=dates,
                 detail=f"{label} (+{compared.newer:,} newer row{'' if one else 's'}{through})",
             )
-        label = f"rows match through {as_of} (different file bytes)" if as_of else "rows match (different file bytes)"
+        label = f"rows match through {rowhash.stamp_said(as_of, dates)} (different file bytes)" if as_of else "rows match (different file bytes)"
         return OutputCheck(
             name=name, kind=kind, status="MATCH", expected=expected_dict,
             actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
-            as_of=as_of, compared=compared, detail=label,
+            as_of=as_of, compared=compared, detail=label, dates=dates,
         )
 
-    detail = said(compared, expected, "chartbook.lock", "it")
+    detail = said(compared, expected, "chartbook.lock", "it", dates=dates)
     if compared.newer > 0:
         one = compared.newer == 1
         actual_as_of = _max_date_text(table, date_col)
-        through = f" through {actual_as_of}" if actual_as_of else ""
+        through = f" through {rowhash.stamp_said(actual_as_of, dates)}" if actual_as_of else ""
         detail += f"; {compared.newer:,} newer row{'' if one else 's'}{through}"
     else:
         actual_as_of = None
@@ -1002,6 +1028,6 @@ def compare_local_table(
         name=name, kind=kind, status="MISMATCH", expected=expected_dict,
         actual_content_hash=actual_content_hash, actual_size_bytes=actual_size_bytes,
         as_of=as_of, actual_as_of=actual_as_of, newer=compared.newer,
-        detail=detail, compared=compared, column_changes=col_changes,
+        detail=detail, compared=compared, column_changes=col_changes, dates=dates,
         index_column=bool(compared.index_column),
     )

@@ -1,5 +1,6 @@
 // The picture that a chart's page downloads: the drawing, with its title over it and its note and sources under it, as
 // the page and a paper have them. On a slide or in a mail nothing else says what it shows.
+import { rowsOf } from "../../src/chartbook/keep_apart.js";
 import type { PlotFigure } from "./plotTheme";
 
 /** What stands around a chart on its page: its title, and under it its note and the line of its sources. */
@@ -12,17 +13,6 @@ const LOOK = { title: { size: 17, weight: 600, ink: "#141413", row: 23 }, under:
 export function pictureName(title: string | undefined): string {
   const plain = (title ?? "").replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100).replace(/^[. ]+|[. ]+$/g, "");
   return `${plain || "chart"}.png`;
-}
-
-/** A text in rows that are at most so wide, broken between its words. */
-export function rowsOf(text: string, width: number, wide: (row: string) => number): string[] {
-  const rows: string[] = [];
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const longer = rows.length ? `${rows.at(-1)} ${word}` : word;
-    if (rows.length && wide(longer) <= width) rows[rows.length - 1] = longer;
-    else rows.push(word);
-  }
-  return rows;
 }
 
 /** Downloads *picture*, drawn so many pixels wide and high, with its words around it. */

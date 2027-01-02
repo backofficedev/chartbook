@@ -139,7 +139,13 @@ def _say_newer_rows(asset: AssetRef, location) -> None:
         return
     _said_newer.add(said)
     if location.as_of:
-        through = f"after {location.as_of}, the last date chartbook.lock pins"
+        from chartbook.rowhash import Table, stamp_said
+
+        try:
+            dates = Table.at(location).schema().get(location.date_col) if "T" in location.as_of else None
+        except Exception:  # noqa: BLE001 - a file that cannot be read now: its zone is not said
+            dates = None
+        through = f"after {stamp_said(location.as_of, dates)}, the last date chartbook.lock pins"
         yours = f"keeps the rows up to data.as_of({str(asset)!r})"
     else:
         # A pin of rows with no date alone: it has no last date, and data.as_of() gives None

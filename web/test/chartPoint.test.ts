@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, clipRects, findPoint, formatMs, hiddenBands, inRows, isoMs, shadeRelayout, ticksOf, unitWords, upright, withAxes, withHidden, withPoint, withWordsUnderThePointer } from "../src/chartPoint.ts";
+import { addressOf, clipRects, findPoint, formatMs, hiddenBands, isoMs, shadeRelayout, ticksOf, unitWords, upright, withAxes, withHidden, withPoint, withWordsUnderThePointer } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -147,12 +147,6 @@ test("two distinct shade bands keep distinct colours in light and dark themes", 
   assert.equal(themed.layout.shapes[2].fillcolor, "#d4a373");
 });
 
-test("a long name goes on in a second row, and no word is cut", () => {
-  assert.deepEqual(inRows("Industrial production, percent change from 3 months earlier", 39), ["Industrial production, percent change", "from 3 months earlier"]);
-  assert.deepEqual(inRows("10-year", 39), ["10-year"]);
-  assert.deepEqual(inRows("Donaudampfschifffahrt", 5), ["Donaudampfschifffahrt"]);
-});
-
 test("clipRects handles space-separated timestamps, midnight dates, and invalid bounds safely", () => {
   const spaced = { name: "Event", type: "rect", xref: "x", x0: "2020-02-01 09:30:00", x1: "2020-02-03 16:00:00", yref: "paper", y0: 0, y1: 1, showlegend: true, legendgroup: "shade-0" };
   const bad = { name: "Bad", type: "rect", xref: "x", x0: "not-a-date", x1: "2020-02-03", yref: "paper", y0: 0, y1: 1, showlegend: true, legendgroup: "shade-1" };
@@ -203,20 +197,20 @@ test("shadeRelayout clips and restores shading on normal chart pages (without me
 
 test("under the pointer a value has its unit, and digits that say something", () => {
   const chart = (y: unknown[], unit: string, words: string, more: object = {}) =>
-    ({ data: [{ type: "scatter", x: y.map((_, i) => `202${i}-01-01`), y, meta: { series: "a", unit }, ...more }], layout: { meta: { chartbook: "text" }, annotations: [{ name: "unit of yaxis", text: words }] } }) as any;
+    ({ data: [{ type: "scatter", x: y.map((_, i) => `202${i}-01-01`), y, meta: { series: "a", unit }, ...more }], layout: { meta: { chartbook: "text", unit_words: { [unit]: words } } } }) as any;
   const said = (...of: Parameters<typeof chart>) => {
     const t = withWordsUnderThePointer(chart(...of)).data[0];
     return [t.hovertemplate, t.yhoverformat];
   };
-  assert.deepEqual(said([0.595324485325, null, 1.2], "pp", "Percentage points"), ["%{y} percentage points", ",.5~r"]);
-  assert.deepEqual(said([4.18, 5.33, 0.1 + 0.2], "pct", "Percent"), ["%{y} percent", undefined]);
-  assert.deepEqual(said([31442.48366013072], "USD:B", "Billions of USD"), ["%{y} billions of USD", ",.5~r"]);
-  assert.deepEqual(said([1234567.8901234], "USD:B", "Billions of USD"), ["%{y} billions of USD", ",.7~r"]);
-  assert.deepEqual(said([1.485895664], "pct", "Percent", { yhoverformat: ",.6~r", hovertemplate: "%{x}: %{y}" }), ["%{x}: %{y} percent", ",.6~r"]);
+  assert.deepEqual(said([0.595324485325, null, 1.2], "pp", "percentage points"), ["%{y} percentage points", ",.5~r"]);
+  assert.deepEqual(said([4.18, 5.33, 0.1 + 0.2], "pct", "percent"), ["%{y} percent", undefined]);
+  assert.deepEqual(said([31442.48366013072], "USD:B", "billions of USD"), ["%{y} billions of USD", ",.5~r"]);
+  assert.deepEqual(said([1234567.8901234], "USD:B", "billions of USD"), ["%{y} billions of USD", ",.7~r"]);
+  assert.deepEqual(said([1.485895664], "pct", "percent", { yhoverformat: ",.6~r", hovertemplate: "%{x}: %{y}" }), ["%{x}: %{y} percent", ",.6~r"]);
   const script = { data: [{ y: [0.595324485325] }], layout: {} } as any;
   assert.equal(withWordsUnderThePointer(script), script);
   const dots = { mode: "markers", y: [1], meta: { dots_of: "a" }, hoverinfo: "skip" };
-  const both = chart([1], "pct", "Percent");
+  const both = chart([1], "pct", "percent");
   assert.equal(withWordsUnderThePointer({ ...both, data: [...both.data, dots] }).data[1], dots);
 });
 
@@ -328,16 +322,10 @@ test("a band that the legend hides stays hidden, out of view and back in it", ()
   assert.deepEqual([...hiddenBands(undefined, hidden)], ["shade-0"]);
 });
 
-test("a point's value is in the words that its axis has, and in its own unit where the axis has two", () => {
-  const drawn = (units: string[], words: string, axes: string[] = []) => ({ data: units.map((unit, i) => ({ meta: { unit }, ...(axes[i] && { yaxis: axes[i] }) })), layout: { annotations: [{ name: "unit of yaxis", text: words }, { name: "unit of yaxis2", text: "Percent" }] } });
-  assert.equal(unitWords(drawn(["USD:B"], "Billions of USD"), 0), "billions of USD");
-  assert.equal(unitWords(drawn(["USD"], "USD"), 0), "USD");
-  assert.equal(unitWords(drawn(["pct", "pp"], "Percent"), 1), "pp");
-  assert.equal(unitWords(drawn(["USD:B", "pct"], "Billions of USD", ["", "y2"]), 1), "percent");
-  // The dots on a line's lone points are of that line, and no second unit
-  const dotted = drawn(["USD:B"], "Billions of USD");
-  dotted.data.push({ type: "scatter", mode: "markers", meta: { dots_of: "a" } } as any);
-  assert.equal(unitWords(dotted, 0), "billions of USD");
+test("a point's value is in the words that its chart has for its unit, and in the unit itself where it has none", () => {
+  const drawn = (...units: string[]) => ({ data: units.map((unit) => ({ meta: { unit } })), layout: { meta: { unit_words: { "USD:B": "billions of USD", pct: "percent", pp: "percentage points", count: "" } } } });
+  const all = drawn("USD:B", "pct", "pp", "count", "toString", "ROE");
+  assert.deepEqual(all.data.map((_, i) => unitWords(all, i)), ["billions of USD", "percent", "percentage points", "", "toString", "ROE"]);
   assert.equal(unitWords({ data: [{}], layout: {} }, 0), "");
   assert.equal(unitWords({ data: [{ meta: { unit: "bps" } }], layout: {} }, 0), "bps");
 });

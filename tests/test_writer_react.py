@@ -82,6 +82,22 @@ class TestReadingFiles:
         (line,) = thumbnail({"data": [{"type": "scatter", "x": [1, 2], "y": [90, 100]}]})
         assert "base" not in line and [y for _, y in line["pts"]] == [0, 1]
 
+    @pytest.mark.parametrize("mode", ["lines", "markers"])
+    @pytest.mark.parametrize("value", [0, 4.33, -2, 1e-9, 3e12])
+    @pytest.mark.parametrize("count", [2, 90, 1000])
+    def test_a_series_of_one_value_is_drawn_in_the_middle(self, tmp_path, value, mode, count):
+        """It lay on the bottom edge of its card, and of its column's row, and read as zero; of many, the means of its pieces differ in the last digit."""
+        flat = {"type": "scatter", "mode": mode, "x": list(range(count)), "y": [value] * count}
+        (line,) = thumbnail({"data": [flat]})
+        assert {y for _, y in line["pts"]} == {0.5} and line["pts"][0][0] == 0
+        beside = thumbnail({"data": [flat, {**flat, "y": [value, value + 1], "x": [0, 1], "yaxis": "y2"}], "layout": {"yaxis2": {"overlaying": "y", "side": "right"}}})
+        assert [{y for _, y in line["pts"]} for line in beside] == [{0.5}, {0, 1}]
+        import datetime
+
+        days = [datetime.date(2020, 1, 1) + datetime.timedelta(days=day) for day in range(count)]
+        pl.DataFrame({"date": days, "flat": [float(value)] * count}).write_parquet(tmp_path / "flat.parquet")
+        assert set(describe_frame(tmp_path / "flat.parquet", "date")["sparks"].get("flat", [0.5])) == {0.5}
+
     def test_two_vertical_axes_have_a_scale_each_and_grouped_bars_stand_side_by_side(self):
         """A line in basis points on the right axis flattened the one in percent to the foot of the card."""
         left, right = {"x": [1, 2, 3], "y": [1, 2, 3]}, {"x": [1, 2, 3], "y": [100, 300, 200], "yaxis": "y2"}

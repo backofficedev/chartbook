@@ -31,6 +31,9 @@ test("markers go, the words and their inner underscores stay", () => {
   assert.equal(withoutMarkers("Notes on `repo_rate` and fed_funds_rate"), "Notes on repo_rate and fed_funds_rate");
   assert.equal(withoutMarkers("Other *page* and **bold** and _it_"), "Other page and bold and it");
   assert.equal(withoutMarkers("2*3"), "2*3");
+  assert.equal(withoutMarkers("2 * 3 and 100 * (a - b) * c"), "2 * 3 and 100 * (a - b) * c");
+  assert.equal(withoutMarkers("* * *"), "  ");
+  assert.equal(withoutMarkers("* *one* of two"), " one of two");
 });
 
 test("a code span is kept as written; a heading of markers only is no title", () => {
