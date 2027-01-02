@@ -46,12 +46,12 @@ In `treasury-rate-forecasts`, declare the dependency with `chartbook add`:
 
 ```console
 $ chartbook add backofficedev/us_treasury_curve
-backofficedev/us_treasury_curve: 6 pinned
-  From its snapshot at 18b51f3, made 2026-12-28 10:50 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
+backofficedev/us_treasury_curve: 9 pinned
+  From its snapshot at 9825608, made 2027-01-02 06:52 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Added to [dependencies] in chartbook.toml: "backofficedev/us_treasury_curve" = {}
 ```
 
-`chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes the commit of its snapshot, and the hash of each thing in it, to `chartbook.lock` (commit both files in git). Six are pinned here: four dataframes, a model and a claim.
+`chartbook add` adds `"backofficedev/us_treasury_curve" = {}` to `[dependencies]` in `chartbook.toml` and writes the commit of its snapshot, and the hash of each thing in it, to `chartbook.lock` (commit both files in git). Nine are pinned here: six dataframes, a model, a table and a claim.
 
 The tutorial's own repositories declare this already, and keep `chartbook.lock` out of git. To follow along there, first take the entry out of `[dependencies]` in `chartbook.toml` and the line `chartbook.lock` out of `.gitignore`.
 
@@ -99,14 +99,16 @@ When `us_treasury_curve` has a new snapshot, `treasury_rate_forecasts` stays on 
 
 ```console
 $ chartbook lock inputs --update
-backofficedev/us_treasury_curve: 6 moved
+backofficedev/us_treasury_curve: 8 moved, 1 already pinned
   claim/curve_at_end: c20debe -> 6f747dd
   fed_yield_curve: 129 new rows, through 2026-06-30; earlier rows unchanged
   model/term_premium_ar1: c6a2200 -> d2c9108
   repo_public: 181 new rows, through 2026-06-30; earlier rows unchanged
-  term_premium: 129 new rows, through 2026-06-30; earlier rows unchanged
+  table/year_end_yields: d21e366 -> 36d9c8a
+  term_premium: 124 new rows, through 2026-06-30; earlier rows unchanged
+  yield_curve_current: its rows changed (30 rows before, 30 now)
   yield_slopes: 129 new rows, through 2026-06-30; earlier rows unchanged
-  From its snapshot at b5dd3e8, made 2026-12-28 10:58 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
+  From its snapshot at 1ae11ba, made 2027-01-02 06:56 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Wrote chartbook.lock.
 ```
 
@@ -145,7 +147,7 @@ git checkout HEAD~1 -- chartbook.lock
 chartbook run
 ```
 
-To stay on one snapshot whatever comes after it, name its commit in `chartbook.toml`, `"backofficedev/us_treasury_curve" = { commit = "b5dd3e8" }`, and run `chartbook lock inputs --update` once.
+To stay on one snapshot whatever comes after it, name its commit in `chartbook.toml`, `"backofficedev/us_treasury_curve" = { commit = "1ae11ba" }`, and run `chartbook lock inputs --update` once.
 
 Each downstream asset page in the catalog records the pinned upstream inputs, commit, and content hash it was built from:
 
@@ -296,9 +298,9 @@ The side you take is a whole file. `chartbook lock inputs` adds what only the ot
 
 ```console
 $ chartbook lock inputs
-backofficedev/us_macro_indicators: 5 already pinned
+backofficedev/us_macro_indicators: 4 already pinned
   From the other side of the merge, which alone changed it: now at 83f3a52.
-backofficedev/us_treasury_curve: 6 already pinned
+backofficedev/us_treasury_curve: 9 already pinned
 Wrote chartbook.lock.
 ```
 

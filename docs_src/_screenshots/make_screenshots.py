@@ -85,8 +85,10 @@ CATALOG_SHOTS = [
     ("tutorial-versions", "#/p/backofficedev--us_treasury_curve?tab=snapshots", (1440, 900), 0),
     ("tutorial-lineage", "#/lineage", (1440, 860), 0),
     ("guide-notebook", "#/p/backofficedev--us_treasury_curve/notebook/02_term_premium_analysis", (1440, 900), 0),
-    ("guide-note", "#/p/backofficedev--us_rates_outlook/note/yield_outlook", (1440, 900), 0),
+    ("guide-note", "#/p/backofficedev--us_rates_outlook/note/yield_outlook", (1440, 1040), 0),
     ("guide-chart", "#/p/backofficedev--us_treasury_curve/chart/term_premium_10y_1y", (1440, 900), 0),
+    # A chart of a few lines of chartbook.toml, with a log axis and the recessions shaded
+    ("guide-text-chart", "#/p/backofficedev--us_macro_indicators/chart/gdp_chart", (1440, 900), 0),
     ("guide-dataframe", "#/p/backofficedev--us_macro_indicators/data/fred", (1440, 900), 0),
     ("guide-table", "#/p/backofficedev--us_rates_outlook/table/rmse_by_horizon", (1440, 900), 0),
     ("guide-claim", "#/p/backofficedev--us_rates_outlook/claim/forecast_band", (1440, 900), 0),
@@ -97,10 +99,10 @@ OUTLOOK_SHOTS = [("guide-reviewed-claim", "#/p/acme--outlook/claim/payrolls", (1
 #: Optional callout annotations: name -> list of (target_xy, box_xy, label).
 ANNOTATIONS: dict[str, list[tuple[tuple[int, int], tuple[int, int], str]]] = {
     "guide-dataframe": [
-        ((615, 512), (795, 540), "Copy-paste data.load() & versions"),
+        ((612, 494), (795, 520), "Copy-paste data.load() & versions"),
     ],
     "guide-note": [
-        ((868, 806), (905, 790), "Live table embedded via cb:"),
+        ((868, 884), (905, 868), "Live table embedded via cb:"),
     ],
     "guide-claim": [
         ((450, 360), (710, 368), "Verified against TOML values"),

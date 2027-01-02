@@ -6,7 +6,7 @@ Run from the repository root, with Docker running and the network at hand:
 
 Each ``*.tape`` here is a script of what is typed and when; ``_settings.tape`` is what they share.
 They are recorded in an image of VHS with Python and this checkout's ChartBook (built into a
-wheel here, so the recordings show the ChartBook of the checkout; ``--wheel`` gives another), and written to
+wheel here, so the recordings show the ChartBook of the checkout; ``--wheels`` gives others), and written to
 ``docs_src/_static/tapes/``, which the pages embed. Each runs in a container of its own, from
 nothing: the Quickstart's files (``docs_src/_examples/quickstart/``) are all it is given. The
 tutorial's tapes read a store and clones that are made beforehand: ``--store`` is a store that holds
@@ -26,10 +26,11 @@ OUT = ROOT / "docs_src" / "_static" / "tapes"
 IMAGE = "chartbook-vhs"
 
 
-def build_image(wheel=None) -> None:
+def build_image(wheels: Path | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix="cbtapes-") as context:
-        if wheel:
-            shutil.copy(wheel, context)
+        if wheels:
+            for wheel in wheels.glob("chartbook*.whl"):
+                shutil.copy(wheel, context)
         else:
             subprocess.run(["uv", "build", "--all-packages", "--wheel", "-o", context], cwd=ROOT, check=True)
         shutil.copy(HERE / "Dockerfile", context)
@@ -58,12 +59,12 @@ def record(tape: Path, store: Path | None = None, repos: Path | None = None) -> 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--wheel", type=Path, help="Record with this wheel of ChartBook, not one built from the checkout")
+    parser.add_argument("--wheels", type=Path, help="A folder with the wheels of chartbook and chartbook-cli to record with, in place of the checkout's")
     parser.add_argument("--store", type=Path, help="Tutorial store directory to mount at /store inside the container")
     parser.add_argument("--repos", type=Path, help="Cloned tutorial repositories directory to mount at /repos inside the container")
     parser.add_argument("tapes", nargs="*", help="The tapes to record, by name (all if none)")
     arguments = parser.parse_args()
-    build_image(arguments.wheel)
+    build_image(arguments.wheels)
     tapes = [HERE / f"{name.removesuffix('.tape')}.tape" for name in arguments.tapes] or sorted(
         tape for tape in HERE.glob("*.tape") if not tape.name.startswith("_")
     )

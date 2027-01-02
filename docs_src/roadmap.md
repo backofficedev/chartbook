@@ -1,7 +1,7 @@
 # Roadmap
 
-What ChartBook does now, what is an early experiment, and what may come next. Nothing below the first
-section is a promise; it is where the work is pointed.
+What ChartBook does now, and what may come next. Nothing below the first section is a promise; it is where
+the work is pointed. What each version brought is in the {doc}`changelog`.
 
 ## Now: catalogs of snapshots across several stores
 
@@ -19,95 +19,6 @@ or in a synced folder such as Google Drive, Dropbox or OneDrive (`CHARTBOOK_STOR
 in the settings; see {doc}`reference/configuration`).
 
 The work now is to make this smooth from end to end, for one person on one machine first.
-
-## 0.3.0
-
-0.3.0 carries out {design}`plan-0.3.0`. At its centre is a store a person can find their way
-around: one folder for each pipeline, which can be sent to someone else and added to their store,
-by hand or with `chartbook store export` and `store import`. Inside it, each snapshot has a folder
-holding the pipeline's files under their own names, and each file is kept once, however many
-snapshots hold it, so a dataset that grows by a file a year no longer stores a full copy each time.
-With it come files that are not tables, tables stored as CSV, JSON lines or Arrow IPC, more for
-datasets of many files, and a clear message about long paths on Windows. A store made by 0.2 is
-moved to it once with `chartbook store migrate` (the {doc}`changelog`, "Read this first").
-
-## 0.4.0
-
-0.4.0 carries out {design}`plan-0.4.0`. A catalog becomes a list of stores, and nothing else:
-every pipeline with a snapshot in any of them, every version of each rendered from the store alone,
-with the data dictionary as it was then and what changed between versions, and a page for the
-stores themselves. A machine may have several stores, one Drive folder per collaborator, say, with
-each pipeline's new snapshots routed to the stores that should hold it, and a dependency may name a
-public store by URL so that a stranger who clones a downstream repository can fetch what its
-lockfile pins. Working folders leave the catalog; a `chartbook.links.toml` beside a pipeline's
-manifest is how two pipelines are worked on at once. `chartbook build` goes: `chartbook run` runs
-the build script, `chartbook docs build` renders the site.
-
-## 0.5.0: data reads
-
-0.5.0 carries out {design}`plan-data-reads` (proposed 2026-10-31, released 2026-11-02). A version of a dataset whose files are kept
-in several snapshot folders is read from where they sit: no gathered copy on each machine, so
-nothing under `~/.chartbook` grows with every catalog build. The catalog renders a version from
-its snapshot's index and documents alone, reading no data. `data.path` writes your own outputs
-and gives one path, `data.load` and `data.sql` read anyone's data in any shape, and `data.files`
-lists the files for a build tool. The store says in plain words which snapshot folders stand
-alone and which share files, and `store gc` is the one way to remove them. The guide is
-rewritten around what a person is trying to do.
-
-## 0.6.0: pins a rebuild can meet, and fewer commands to know
-
-Released 2026-11-30. Two things. Where no store is shared, each person builds the pipelines they
-depend on themselves, and what they build now meets a pin: a lockfile holds dataframes and models
-only, and a dataframe is pinned by its rows as well as its file ({design}`pins-and-rebuilds`). And
-the commands are fewer to learn: `chartbook run` builds and checks what it built; `chartbook
-snapshot` puts the build in your store, for other pipelines; `chartbook pin --update` (now
-`chartbook lock inputs --update`) takes newer data; `chartbook catalog open` shows it all ({design}`one-command`).
-
-A store in a bucket is withdrawn in this version. 0.6.0 lays a store out anew (complete snapshots
-and increments), and a bucket has not been brought to that layout: a command that meets one stops
-and says so, and says to use a store in a folder. The bucket is as it was, and 0.5 still reads and
-writes it.
-
-## 0.7.0: React sites, units, `cb:` links, claims and tables
-
-Released 2026-12-21, from {design}`plan-0.7.0`. A site is the React site unless your settings say
-otherwise, and Sphinx is an extra (`chartbook-cli[sphinx]` from 0.9.0 on). The rest is about numbers and
-who checked them:
-
-- **Gradual dimensional units ({design}`units-and-types`):** optional unit and bound declarations
-  shared across `[dataframes.x.series.*]` and `[claims.*]` (`decimal`/`pct`/`bps`, scaled
-  currencies like `USD:M`/`USD:B`, per-period units without silent compounding), giving exact
-  dimensional checks without FRED-vs-CRSP unit errors.
-- **Universal `cb:` cross-linking ({design}`cross-links`):** writer-agnostic `[label](cb:<ref>)`
-  Markdown links across claim bodies, `[notes]`, `docs_src/site/*.md`, asset write-ups, and
-  notebook Markdown cells, validated by `chartbook run --check` and generating automatic **"Cited by"**
-  backlinks on every asset page.
-- **First-class Claims & `mode = "results"` ({design}`claims`):** git-committed plain-text TOML with co-located `{ value / values, unit }` typing, inline prose number
-  checking, the `chartbook.claims` Python/CLI front door (leaving LaTeX `tabular` formatting to
-  user scripts), `\cbcheck` `.tex` prose checking, automatic claim pinning in `chartbook.lock`,
-  lightweight `mode = "results"` git dependencies (zero Parquet store or upstream build required),
-  and version-to-version claim diffs on catalog sites.
-- **Append-only reviews, verifiers & Layer 1 audit ({design}`reviews-and-audit`):** free-form,
-  hash-bound `[[review]]` logs (`definition` vs. `value` scope) across all asset kinds for repeated
-  human and AI-agent reviews, `verified_by` test/proof hooks, deterministic `chartbook claims audit`
-  pedigree/open-hole/shared-source/blast-radius reporting, `[policy.reviews]` gates, and the
-  opt-in `chartbook.auditors` plugin seam.
-- **Tables, live notes and one grammar ({design}`tables-and-unified-grammar-0.7.0`):** a
-  `[tables.*]` asset in three tiers, `.tex` tables drawn with no TeX installed, `\cbcheck` read
-  as regression packages write numbers, `![caption](cb:...)` live embeds, `chartbook export tex`,
-  top-level `chartbook audit`, and `depends_on`, `publish` and `[project] includes` on every kind.
-
-## 0.8.0: output locks and unified `chartbook lock`
-
-`chartbook.lock` moves to `chartbook/lock/v4` with separate `inputs` (upstream dependency snapshots)
-and `outputs` (canonical row-period and content hashes of a pipeline's own dataframes, verifiable
-directly on disk without a shared store). `chartbook lock` replaces `chartbook pin` with
-`chartbook lock inputs`, `chartbook lock outputs`, and `chartbook lock --check`
-({design}`output-locks`).
-
-A store has an owner, and its notes say who uses it, which project and when last. One
-`chartbook store gc` looks at every store in the catalog and asks once, and moves things only out of
-the stores you own ({design}`store-owners-and-gc`).
 
 ## Next: ideas, each with the question that holds it
 
@@ -270,7 +181,7 @@ Found while 0.9.2 was made:
 - In a column of numbers, whole ones get a comma and others do not: `12,345` and `13579.5`.
 - `chartbook store export ID --latest` in the sharing guide needs `--store` for a project in two stores.
 - "The commit is not pushed" is said of a commit that came from the remote.
-- A claim could point at a view of a chart, a table or a dataset, as it points at a number.
+- A claim could show a part of a table or of a dataset, as it shows a part of a chart (`shown_by`).
 - `chartbook run --snapshot` builds before it finds that its store is away. It could say so before.
 - A results file taken back with git (`git checkout claims`) after a build is not made again: `doit` looks at what a step reads, and
   not at what its output holds. The run, the audit and the snapshot then agree on the numbers of before. Delete such a file instead,

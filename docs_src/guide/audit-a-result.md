@@ -265,9 +265,9 @@ $ chartbook audit claim/forecast_band
 Audit of backofficedev/us_rates_outlook: OK (1 claim, 9 \cbcheck citations)
   ✓ claim/forecast_band   numbers match; method reviewed by lee (approved); text reviewed by sam (approved)
 claim/forecast_band rests on:
-  ├── backofficedev/us_treasury_curve:claim/curve_at_end at e661106              ✓ method reviewed by lee (approved)
-  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at e661106   · not reviewed here
-  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 61c10ba       · not reviewed here
+  ├── backofficedev/us_treasury_curve:claim/curve_at_end at 9825608              ✓ method reviewed by lee (approved)
+  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at 9825608   · not reviewed here
+  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 0980775       · not reviewed here
 ```
 
 A dependency's asset is `not reviewed here` where this project has no review of it. Its owner may have one, which counts where your policy adopts it (`[policy.dependencies]`, {ref}`the rules <review-policies>`).
@@ -308,11 +308,11 @@ $ chartbook audit --impact table/rmse_by_horizon
   chart/rmse_by_horizon
   claim/mae_to_rmse_ratio
   note/yield_outlook        by a link
-  paper/main.tex:168   \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
-  paper/main.tex:169   \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
-  paper/main.tex:171   \cbcheck{0.757}{claim/mae_to_rmse_ratio#ratio_20d}
-  paper/main.tex:183   \cbtable{rmse_by_horizon}
-  paper/main.tex:215   \cbchart[width=0.82\linewidth]{rmse_by_horizon}
+  paper/main.tex:195   \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
+  paper/main.tex:196   \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
+  paper/main.tex:198   \cbcheck{0.757}{claim/mae_to_rmse_ratio#ratio_20d}
+  paper/main.tex:210   \cbtable{rmse_by_horizon}
+  paper/main.tex:242   \cbchart[width=0.82\linewidth]{rmse_by_horizon}
 In the catalog, nothing of the 3 other pipelines depends on it, by the newest snapshot of each.
 What a pipeline changed since its snapshot is not known here, nor what its paper cites.
 ```
@@ -324,7 +324,7 @@ $ cd ../us-treasury-curve
 $ chartbook audit --impact claim/curve_at_end
 Nothing in this project depends on claim/curve_at_end: no asset, no citation.
 In the catalog, 7 assets of 1 other pipeline depend on it, by the newest snapshot of each:
-  backofficedev/us_rates_outlook at 54763f7, made 2027-01-01 15:20 UTC
+  backofficedev/us_rates_outlook at 53c8915, made 2027-01-02 06:53 UTC
     backofficedev/us_rates_outlook:claim/curve_slope
     backofficedev/us_rates_outlook:claim/forecast_band
     backofficedev/us_rates_outlook:note/yield_outlook            by a link
@@ -346,8 +346,8 @@ On the site, an asset's page has the same in two lists: **Used by**, what names 
 ```console
 $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
-├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 61c10ba; not walked further
-└── backofficedev/us_treasury_curve: pinned from its git clone at e661106; not walked further
+├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 0980775; not walked further
+└── backofficedev/us_treasury_curve: pinned from its git clone at 9825608; not walked further
 No gaps.
 ```
 

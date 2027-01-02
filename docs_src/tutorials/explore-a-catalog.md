@@ -86,10 +86,12 @@ Trusted to run: …/us-treasury-curve (backofficedev/us_treasury_curve)
 $ chartbook run
 backofficedev/us_treasury_curve: build
 …
-Locked 3 outputs in chartbook.lock:
+Locked 5 outputs in chartbook.lock:
   fed_yield_curve: 16,841 rows, through 2025-12-31
+  nber_recessions: 12 rows
   repo_public: 8,612 rows, through 2025-12-31
-  term_premium: 16,841 rows, through 2025-12-31
+  term_premium: 13,564 rows, through 2025-12-31
+  yield_curve_current: 30 rows
 Built backofficedev/us_treasury_curve.
 …
 ```
@@ -100,8 +102,8 @@ That ran the project's own build script, and checked that it made what the file 
 
 ```console
 $ chartbook snapshot
-Snapshot made: backofficedev/us_treasury_curve at e661106
-  13 assets; 31 files, 35.3 MB
+Snapshot made: backofficedev/us_treasury_curve at 9825608
+  16 assets; 43 files, 16.5 MB
 …
 You have no catalog yet, the site that shows your snapshots.
 Make one for your store at ~/.chartbook/store? [Y/n]:
@@ -109,7 +111,7 @@ Made ~/.chartbook/catalog.toml.
 …
 ```
 
-A snapshot is a copy that never changes, named by the git commit that made it: here `e661106`. It is in your *store*, the folder `~/.chartbook/store`. Other projects read it there, and your catalog shows it. If the command stops because of an old catalog, see {ref}`tutorial-stops`.
+A snapshot is a copy that never changes, named by the git commit that made it: here `9825608`. It is in your *store*, the folder `~/.chartbook/store`. Other projects read it there, and your catalog shows it. If the command stops because of an old catalog, see {ref}`tutorial-stops`.
 
 ## 3. Build a project that reads the first
 
@@ -144,18 +146,30 @@ $ cd ../treasury-rate-forecasts
 $ chartbook trust .
 …
 $ chartbook run
-backofficedev/us_treasury_curve: 6 pinned
-  From its snapshot at e661106, made 2027-01-01 15:07 UTC, …
+backofficedev/us_treasury_curve: 9 pinned
+  From its snapshot at 9825608, made 2027-01-02 06:52 UTC, …
 Wrote chartbook.lock.
 …
 Built backofficedev/treasury_rate_forecasts.
 …
 $ chartbook snapshot
-Snapshot made: backofficedev/treasury_rate_forecasts at 61c10ba
+Snapshot made: backofficedev/treasury_rate_forecasts at 0980775
 …
 ```
 
-New here is the **pin**. The run wrote down by itself which snapshot it read, and the six things in it: four datasets, a model and a claim (a sentence with its numbers). Every later run reads the same one, until you {ref}`ask for a newer one <tutorial-newer-data>`.
+New here is the **pin**. The run wrote down by itself which snapshot it read, and the nine things in it: six datasets, a model, a table and a claim (a sentence with its numbers). Every later run reads the same one, until you {ref}`ask for a newer one <tutorial-newer-data>`.
+
+**A chart with no script.** This project has one chart, and it is a few lines of its `chartbook.toml`:
+
+```toml
+[charts.ten_year_yield]
+name = "10-Year Yield and the Test Sample"
+data = "us_treasury_curve:dataframe/fed_yield_curve"
+y = ["SVENY10"]
+shade = [{ label = "Test sample", x = ["2015-02-26", ""] }]
+```
+
+`chartbook run` drew it from the pinned data. It shades the days that the forecast is tested on. You see it in the catalog in step 5.
 
 ## 4. Build the paper, and break a number
 
@@ -166,12 +180,12 @@ $ cd ../us-rates-outlook
 $ chartbook trust .
 …
 $ chartbook run
-backofficedev/treasury_rate_forecasts: fetched https://github.com/… at 61c10ba
+backofficedev/treasury_rate_forecasts: fetched https://github.com/… at 0980775
 backofficedev/treasury_rate_forecasts: 3 pinned
-backofficedev/us_treasury_curve: fetched https://github.com/… at e661106
-backofficedev/us_treasury_curve: 1 pinned
+backofficedev/us_treasury_curve: fetched https://github.com/… at 9825608
+backofficedev/us_treasury_curve: 2 pinned
 …
-OK: 59 \cbcheck citations verified.
+OK: 63 \cbcheck citations verified.
 …
 Wrote paper/main.pdf
 …
@@ -181,7 +195,7 @@ Built backofficedev/us_rates_outlook.
 
 Reading them from git is a choice, made with `mode = "results"` in the paper's `chartbook.toml`: a co-author can build the paper without building the other two. A project that needs the data itself reads a snapshot, as in step 3.
 
-`\cbcheck` is how the paper ties a number to its value, and all 59 are right. The PDF is `paper/main.pdf`. Without `xelatex`, the build says that it skips the PDF, and [ours](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) is the same paper.
+`\cbcheck` is how the paper ties a number to its value, and all 63 are right. The PDF is `paper/main.pdf`. Without `xelatex`, the build says that it skips the PDF, and [ours](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) is the same paper.
 
 ### Make a number wrong
 
@@ -191,7 +205,7 @@ Open `paper/main.tex` in an editor. On line 91, change `4.26` to `4.30`, and sav
 $ chartbook claims check-tex
 FAIL paper/main.tex:91: \cbcheck{4.30\%}{us_treasury_curve:claim/curve_at_end#ten_year}: the text says '4.30\%', the data says '4.26\%' (exactly 4.2568 pct).
 
-1 of 59 \cbcheck citations failed.
+1 of 63 \cbcheck citations failed.
 ```
 
 It names the line, what you wrote, and what the data says. `chartbook run` would stop here too, so a paper with a wrong number is not built. A number that was right fails in the same way once the paper pins newer results that differ.
@@ -201,7 +215,7 @@ Put the number back:
 ```console
 $ git checkout paper/main.tex
 $ chartbook claims check-tex
-OK: 59 \cbcheck citations verified.
+OK: 63 \cbcheck citations verified.
 ```
 
 ### Link each number to its source
@@ -262,8 +276,8 @@ Then keep the results of this project too:
 
 ```console
 $ chartbook snapshot
-Snapshot made: backofficedev/us_rates_outlook at 54763f7
-  18 assets; 66 files, 14.0 MB
+Snapshot made: backofficedev/us_rates_outlook at 53c8915
+  20 assets; 71 files, 14.0 MB
 …
 ```
 
@@ -332,6 +346,7 @@ Open **Lineage**. It shows which chart, table and claim was made from which data
 ```console
 $ chartbook ls
 backofficedev/treasury_rate_forecasts   Treasury Rate Forecasts
+  chart/ten_year_yield            10-Year Yield and the Test Sample
   table/diebold_li                Random walk and AR(1) forecasts, as in …
   table/forecast_eval             AR(1) forecasts of the 10-year yield, by horizon
   model/rate_forecast             10-Year Rate AR(1)
@@ -351,7 +366,7 @@ chartbook get-docs backofficedev/us_treasury_curve:claim/curve_at_end
 $ cd ../treasury-rate-forecasts
 $ chartbook lineage
 backofficedev/treasury_rate_forecasts (this folder)
-└── backofficedev/us_treasury_curve at e661106, made 2027-01-01 15:07 UTC
+└── backofficedev/us_treasury_curve at 9825608, made 2027-01-02 06:52 UTC
 No gaps: 1 snapshot upstream.
 ```
 
@@ -359,7 +374,7 @@ This is how a coding agent finds your data as well: {doc}`../guide/agents`.
 
 ### One more project
 
-`us-macro-indicators` has charts of growth, inflation and unemployment. Add it in the same way:
+`us-macro-indicators` has growth, inflation, unemployment and the federal funds rate. Add it in the same way:
 
 ```bash
 cd ..
@@ -370,6 +385,19 @@ chartbook run
 chartbook snapshot
 chartbook catalog open
 ```
+
+**From a sentence to its data.** Open **Claims**, then **The rise of the federal funds rate, 2022 to 2023**. The sentence cites two points of a chart, and under it is the part of the chart that it is about. Click `5.33%`: the whole chart opens, with that point marked. Under **Made from** is the dataset, `fred`, with what each column means and where it was downloaded. Its page names the code that did it too, `src/pull_fred.py`, with a link to that file on GitHub as it was at the snapshot's commit.
+
+The sentence is an entry of `chartbook.toml` too:
+
+```toml
+[claims.rate_rise]
+name = "The rise of the federal funds rate, 2022 to 2023"
+body = "The federal funds rate rose from [0.20%](cb:chart/fedfunds_chart#FEDFUNDS/2022-03-01) in March 2022 to [5.33%](cb:chart/fedfunds_chart#FEDFUNDS/2023-08-01) in August 2023, its highest since early 2001."
+shown_by = [{ asset = "chart/fedfunds_chart", x_range = ["2021-01", "2025-12"] }]
+```
+
+Type a wrong number there, and `chartbook run --check` names it, as the check of the paper did.
 
 ## When it is your own project
 
@@ -418,7 +446,7 @@ Clone a project that yours reads beside it, and never inside it: {ref}`where-to-
 
 ## When you are done
 
-You can delete the folder `chartbook-tutorial`: with the Python packages of each project, it takes about 1.6 GB, and 2.4 GB with the fourth project. The snapshots stay in `~/.chartbook/store`, and your catalog shows them as before. To hide a project there, type `chartbook catalog disable` and its name, such as `backofficedev/us_rates_outlook`.
+You can delete the folder `chartbook-tutorial`: with the Python packages of each project, it takes about 1.6 GB, and 2.3 GB with the fourth project. The snapshots stay in `~/.chartbook/store`, and your catalog shows them as before. To hide a project there, type `chartbook catalog disable` and its name, such as `backofficedev/us_rates_outlook`.
 
 ## Next
 

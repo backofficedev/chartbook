@@ -13,7 +13,7 @@ Show
 
 Type "chartbook ls dataframes" Sleep 300ms Enter
 Sleep 2.5s
-Type `chartbook search "yield"` Sleep 300ms Enter
+Type `chartbook search "yield" --limit 5` Sleep 300ms Enter
 Sleep 3s
 Hide
 Type "clear" Enter

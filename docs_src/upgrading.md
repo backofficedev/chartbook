@@ -22,15 +22,18 @@ With pipx: `pipx upgrade chartbook-cli`. If you installed it with pip, `pip inst
 Then in each project, for its own `chartbook` package and for what your coding agent reads:
 
 ```bash
-uv add "chartbook>=0.9.2"
+uv add "chartbook>=0.9.3"
 chartbook install agents
+chartbook run --check
 ```
 
 A project that installs with pip: `pip install --upgrade chartbook`. The second line is for a project that has ChartBook's files for agents already. Commit what the two changed. Snapshots, stores and pins stay as they are.
 
+The third line finds what 0.9.3 asks of your charts. A project without charts has nothing to do.
+
 ### If a chart does not name its data
 
-From 0.9.3, `chartbook run --check` fails on a chart with no `depends_on`. Name the dataframes it is drawn from, or say that there are none:
+`chartbook run --check` fails on a chart with no `depends_on`. Name the dataframes it is drawn from, or say that there are none:
 
 ```toml
 [charts.curve]
@@ -44,7 +47,20 @@ To ask nothing of charts, as before, write `charts = []` under `[policy.required
 
 ### If a chart has a `y`, a `y2` or a `data` of your own
 
-From 0.9.3 these say what ChartBook draws ({ref}`config-text-charts`). If a script draws the chart and you had given it one of them, every command now stops and names it. Give it another name. That changes what a review of the chart's method covers, as does taking a `y` out, so such a review is out of date and is given again.
+These three now say what ChartBook draws ({ref}`config-text-charts`). If a script draws the chart and you had given it one of them, every command stops and names the chart. Give your field another name, such as `axis_title`. That changes what a review of the chart's method covers, so such a review is given again.
+
+### If a script answers ChartBook's questions
+
+`yes | chartbook store gc` stops now: a question is asked only at a terminal. Write the option that the message names, here `chartbook store gc --yes`. In CI, nothing waits for an answer any more.
+
+### If your reports read what ChartBook prints
+
+- `chartbook run --check` ends with `no problem found, but not all of it could be checked`, and not with `OK`, where something could not be looked at, such as a dependency whose snapshot is not on this computer. It still exits 0.
+- With `--json`, `to_type` of `chartbook review ls` is null where a rule asks for a person's review.
+
+### If you would like the old colours
+
+The charts on a site have new ones. `chart_style = "bright"` under `[site]` in {ref}`your settings <config-site>` gives the old ones back.
 
 (upgrading-reviews)=
 ### If you have reviews

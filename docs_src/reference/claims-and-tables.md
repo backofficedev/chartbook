@@ -213,7 +213,7 @@ What `the data says` in quotes is what to type there, as it stands: in the unit,
 **A pin stays where it is until you move it.** Where a store of yours has a snapshot of that project which is newer than the commit pinned, `chartbook run` and `chartbook lock inputs` say what changed and the line that moves the pin:
 
 ```text
-backofficedev/us_treasury_curve: 3 already pinned, 1 changed upstream (claim/curve_at_end)
+backofficedev/us_treasury_curve: 2 changed upstream (claim/curve_at_end, table/year_end_yields)
 To move the pins to what is newest:
   chartbook lock inputs --update
 ```

@@ -75,6 +75,7 @@ To list one kind, name it: `chartbook ls dataframes`, `ls charts`, `ls tables`, 
 $ chartbook ls claims
 claim/curve_slope                                    Yield curve level and 10y-2y slope         this folder
 claim/forecast_band                                  A band around the twenty-day forecast      this folder
+…
 backofficedev/us_treasury_curve:claim/curve_at_end   The yield curve at the end of the sample
 ```
 

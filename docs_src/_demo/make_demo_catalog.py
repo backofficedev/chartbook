@@ -7,7 +7,8 @@ the four public projects, builds and snapshots them, and builds the catalog. It 
 - ``_build/demo-catalog/``, the catalog's site, which a release puts at
   https://backofficedev.github.io/demo-catalog/ (docs_src/contributing.md, "Building a release");
 - ``docs_src/_static/examples/us-rates-outlook.pdf``, the paper, with a link into that catalog on each number;
-- ``docs_src/_static/screenshots/report-pdf-spread-*.png``, the picture of two of its pages on the docs' home page.
+- ``docs_src/_static/screenshots/report-pdf-spread-*.png``, the picture of two of its pages on the docs' home page;
+- ``docs_src/_static/screenshots/tutorial-proofread.png``, the top of a page of it, in the tutorial and the guides.
 
 ``--projects-in FOLDER`` clones them from a folder that holds the four, as they are committed there, for a release
 whose projects are not pushed yet. Each clone's ``origin`` is its GitHub address all the same, which gives a
@@ -57,8 +58,10 @@ SPREAD = {
     "light": ((243, 244, 246), (203, 213, 225)),
     "dark": ((15, 23, 42), (51, 65, 85)),
 }
-#: The cover, and a page with a chart whose numbers are linked
-SPREAD_PAGES = (1, 8)
+#: The cover, and the page of the chart that ChartBook draws, with linked numbers above it
+SPREAD_PAGES = (1, 6)
+#: The page of the tutorial's picture, with linked numbers in its text and in its table, and the part of it that is shown, at 170 dots per inch
+PROOFREAD_PAGE, PROOFREAD_PART = 5, (60, 170, 1385, 1270)
 #: Files of the shell and of Plotly, minified: no words of ours, and much that looks like an address
 _LIBRARIES = {"vendor", "assets"}
 _EMAIL = re.compile(rb"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|org|net|edu|gov|io|dev|local)\b")
@@ -107,13 +110,20 @@ def build(root: Path, projects_in: Path | None = None) -> tuple[Path, Path]:
     return home / ".chartbook" / "docs", paper / "main-proofread.pdf"
 
 
-def picture(pdf: Path, scratch: Path, to: Path) -> None:
-    """Two pages of the paper side by side, for the docs' home page: one file for each look of the site."""
+def page_of(pdf: Path, page: int, dots: int, scratch: Path) -> Image.Image:
+    """One page of *pdf* as a picture, at *dots* per inch."""
+    subprocess.run(["pdftoppm", "-r", str(dots), "-f", str(page), "-l", str(page), "-singlefile", "-png", str(pdf), str(scratch / f"page-{page}")], check=True)
+    with Image.open(scratch / f"page-{page}.png") as image:
+        return image.convert("RGB")
+
+
+def pictures(pdf: Path, scratch: Path, to: Path) -> None:
+    """The tutorial's picture, and two pages side by side for the docs' home page: one file for each look of the site."""
+    page_of(pdf, PROOFREAD_PAGE, 170, scratch).crop(PROOFREAD_PART).save(to / "tutorial-proofread.png", optimize=True)
     pages = []
     for page in SPREAD_PAGES:
-        subprocess.run(["pdftoppm", "-r", "150", "-f", str(page), "-l", str(page), "-singlefile", "-png", str(pdf), str(scratch / f"page-{page}")], check=True)
-        with Image.open(scratch / f"page-{page}.png") as image:
-            pages.append(image.convert("RGB").resize((round(image.width * 838 / image.height), 838), Image.Resampling.LANCZOS))
+        image = page_of(pdf, page, 150, scratch)
+        pages.append(image.resize((round(image.width * 838 / image.height), 838), Image.Resampling.LANCZOS))
     width = pages[0].width + 4
     for look, (around, edge) in SPREAD.items():
         spread = Image.new("RGB", (2 * width + 80, 896), around)
@@ -197,7 +207,7 @@ def main() -> None:
         (arguments.site / "README.md").write_text(README, encoding="utf-8", newline="\n")
         arguments.pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pdf, arguments.pdf)
-        picture(pdf, root, Path("docs_src/_static/screenshots"))
+        pictures(pdf, root, Path("docs_src/_static/screenshots"))
     size = sum(file.stat().st_size for file in arguments.site.rglob("*") if file.is_file())
     print(f"Wrote {arguments.site.as_posix()} ({size / 1e6:.0f} MB) and {arguments.pdf.as_posix()} ({arguments.pdf.stat().st_size / 1e3:.0f} KB)")
 
