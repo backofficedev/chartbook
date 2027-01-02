@@ -128,73 +128,56 @@ def _macro_rows(
     return rows
 
 
-def _collect_audit_context(base_dir: Path) -> tuple[Optional[str], dict[str, Any], set[str], dict[str, dict[str, Any]], list[dict[str, Any]]]:
-    """Load manifest/audit metadata read-only; returns ``(pipeline_id, deps, known_ids, review_by_id, asset_rows)``."""
-    pipeline_id: Optional[str] = None
-    deps: dict[str, Any] = {}
-    known_ids: set[str] = set()
-    review_by_id: dict[str, dict[str, Any]] = {}
-    asset_rows: list[dict[str, Any]] = []
+def _names_of(base_dir: Path) -> tuple[Optional[str], dict[str, Any], set[str]]:
+    """``(pipeline_id, deps, known_ids)``: what a reference in the paper is read with."""
+    from chartbook.manifest import load_manifest
+    from chartbook.reviews import with_pinned_ids
 
     try:
-        from chartbook.manifest import load_manifest
-        from chartbook.reviews import with_pinned_ids
-
         manifest = load_manifest(base_dir)
         pipeline_id = (manifest.get("project") or {}).get("id") or base_dir.name
         deps = with_pinned_ids(manifest.get("dependencies") or {}, base_dir)
-        known_ids = {pipeline_id, *deps}
     except Exception:  # noqa: BLE001 - the sheet is made without them
-        return pipeline_id, deps, known_ids, review_by_id, asset_rows
+        return None, {}, set()
+    return pipeline_id, deps, {pipeline_id, *deps}
+
+
+def _as_audited(ref: str, pipeline_id: Optional[str], deps: dict[str, Any]) -> str:
+    """The asset that *ref* names, by the ID that ``chartbook audit`` has for it; "" where it names none."""
+    from chartbook.reviews import canonical_asset_id
 
     try:
-        from chartbook.audit import audit_assets
+        return canonical_asset_id(ref.split("#", 1)[0], pipeline_id, deps, require_kind=True) if pipeline_id else ""
+    except ValueError:
+        return ""
 
-        report = audit_assets(base_dir).to_dict()
+
+def _audited(base_dir: Path, cited: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """What ``chartbook audit`` says of each claim and table, of each asset in *cited*, and of each that one of them rests on, by its ID."""
+    from chartbook.audit import audit_assets
+
+    try:
+        report = audit_assets(base_dir, also=cited, outputs=False).to_dict()
     except Exception:  # noqa: BLE001 - the sheet is made without them
-        return pipeline_id, deps, known_ids, review_by_id, asset_rows
-
-    seen_assets: set[str] = set()
-    for item in report.get("assets") or []:
-        aid = item.get("asset") or ""
-        own = item.get("own_reviews") or {}
-        if aid:
-            review_by_id[aid] = own
-        if aid and aid not in seen_assets:
-            seen_assets.add(aid)
-            cone = item.get("cone_assets") or []
-            lic_issues = item.get("license_issues") or []
-            asset_rows.append(
-                {
-                    "asset": aid,
-                    "kind": str(item.get("kind") or "").lower(),
-                    "pipeline": aid.split(":", 1)[0] if ":" in aid else (pipeline_id or ""),
-                    "spec_hash": (item.get("spec_hash") or "")[:19],
-                    "content_hash": (item.get("content_hash") or "")[:19],
-                    "reviews": _format_reviews(own),
-                    "upstream": ", ".join(c.get("asset_id", "") for c in cone if c.get("asset_id")) or "—",
-                    "licenses": "OK" if not lic_issues else f"{len(lic_issues)} {'issue' if len(lic_issues) == 1 else 'issues'}",
-                }
-            )
-        for cone_item in item.get("cone_assets") or []:
-            cid = cone_item.get("asset_id") or ""
-            if cid and cid not in review_by_id:
-                review_by_id[cid] = cone_item
-            if cid and cid not in seen_assets:
-                seen_assets.add(cid)
-                asset_rows.append(
-                    {
-                        "asset": cid,
-                        "kind": str(cone_item.get("kind") or (cid.split(":", 1)[-1].split("/", 1)[0] if "/" in cid else "")).lower(),
-                        "pipeline": cid.split(":", 1)[0] if ":" in cid else "",
-                        "spec_hash": (cone_item.get("spec_hash") or "")[:19],
-                        "content_hash": (cone_item.get("content_hash") or "")[:19],
-                        "reviews": _format_reviews(cone_item),
-                        "upstream": "—",
-                        "licenses": "—",
-                    }
-                )
-    return pipeline_id, deps, known_ids, review_by_id, asset_rows
+        return {}
+    found: dict[str, dict[str, Any]] = {}
+    for item in report["assets"]:
+        issues = len(item["license_issues"])
+        found[item["asset"]] = {
+            "kind": item["kind"].lower(),
+            "spec_hash": item["spec_hash"] or "",
+            "content_hash": item["content_hash"] or "",
+            "reviews": _format_reviews(item["own_reviews"]),
+            "upstream": ", ".join(one["asset_id"] for one in item["cone_assets"]) or "—",
+            "licenses": "OK" if not issues else f"{issues} {'issue' if issues == 1 else 'issues'}",
+        }
+    for item in report["assets"]:
+        for one in item["cone_assets"]:  # one that nothing here describes is known by its name, and by the reviews of it
+            found.setdefault(one["asset_id"], {
+                "kind": one["kind"].lower(), "spec_hash": one["spec_hash"] or "", "content_hash": one["content_hash"] or "",
+                "reviews": _format_reviews(one), "upstream": "—", "licenses": "—",
+            })
+    return found
 
 
 def _style_sheet(ws, headers: Sequence[str], widths: Sequence[int]) -> None:
@@ -255,7 +238,7 @@ def write_factcheck_xlsx(
     from openpyxl.styles import Alignment, PatternFill
 
     norm_catalog = _validate_catalog_url(catalog_url) if catalog_url is not None else None
-    pipeline_id, deps, known_ids, review_by_id, asset_rows = _collect_audit_context(base_dir)
+    pipeline_id, deps, known_ids = _names_of(base_dir)
 
     rows: list[_DocCitationRow] = []
     idx = 0
@@ -291,6 +274,9 @@ def write_factcheck_xlsx(
         tex_files, base_dir, macro_problems, lambda ref: _qualify_ref(ref, pipeline_id, deps, known_ids), idx + 1,
     )
 
+    cited = {row.ref: _as_audited(row.ref, pipeline_id, deps) for row in rows}
+    audited = _audited(base_dir, [asset for asset in dict.fromkeys(cited.values()) if asset])
+
     wb = Workbook()
     ws = wb.active
     ws.title = "Document Citations"
@@ -324,8 +310,7 @@ def write_factcheck_xlsx(
 
     _style_sheet(ws, doc_headers, doc_widths)
     for r_offset, row in enumerate(rows, start=2):
-        base_asset = (row.canonical_ref or row.ref).split("#", 1)[0]
-        rev_text = _format_reviews(review_by_id.get(base_asset))
+        known = audited.get(cited[row.ref], {})
         stored = row.stored_value
         if not isinstance(stored, (int, float)):
             stored = _safe_str(stored)
@@ -341,8 +326,8 @@ def write_factcheck_xlsx(
                 stored,
                 _safe_str(row.unit),
                 _safe_str(row.status),
-                _safe_str(row.content_hash),
-                _safe_str(rev_text),
+                _safe_str(row.content_hash or known.get("content_hash", "")[:19]),
+                _safe_str(known.get("reviews", "")),
                 "",
                 "",
                 "",
@@ -362,25 +347,12 @@ def write_factcheck_xlsx(
 
     ws.auto_filter.ref = f"A1:{get_column_letter(len(doc_headers))}{max(ws.max_row, 1)}"
 
-    seen_assets = {item["asset"] for item in asset_rows}
-    for row in rows:
-        base_asset = (row.canonical_ref or row.ref).split("#", 1)[0]
-        if not base_asset or ":" not in base_asset or base_asset in seen_assets:
-            continue
-        seen_assets.add(base_asset)
-        pipe, rest = base_asset.split(":", 1)
-        asset_rows.append(
-            {
-                "asset": base_asset,
-                "kind": rest.split("/", 1)[0] if "/" in rest else "",
-                "pipeline": pipe,
-                "spec_hash": "",
-                "content_hash": row.content_hash,
-                "reviews": _format_reviews(review_by_id.get(base_asset)),
-                "upstream": "—",
-                "licenses": "—",
-            }
-        )
+    for row in rows:  # and one that the audit could not read
+        if cited[row.ref]:
+            audited.setdefault(cited[row.ref], {
+                "kind": cited[row.ref].rpartition(":")[2].partition("/")[0], "spec_hash": "", "content_hash": row.content_hash,
+                "reviews": "", "upstream": "—", "licenses": "—",
+            })
 
     ws_assets = wb.create_sheet(title="Assets & Lineage")
     asset_headers = [
@@ -396,14 +368,14 @@ def write_factcheck_xlsx(
     ]
     asset_widths = [38, 12, 26, 21, 21, 36, 40, 14, 17]
     _style_sheet(ws_assets, asset_headers, asset_widths)
-    for r_offset, item in enumerate(asset_rows, start=2):
+    for r_offset, (asset, item) in enumerate(audited.items(), start=2):
         ws_assets.append(
             [
-                _safe_str(item["asset"]),
+                _safe_str(asset),
                 _safe_str(item["kind"]),
-                _safe_str(item["pipeline"]),
-                _safe_str(item["spec_hash"]),
-                _safe_str(item["content_hash"]),
+                _safe_str(asset.rpartition(":")[0]),
+                _safe_str(item["spec_hash"][:19]),
+                _safe_str(item["content_hash"][:19]),
                 _safe_str(item["reviews"]),
                 _safe_str(item["upstream"]),
                 _safe_str(item["licenses"]),
@@ -413,8 +385,8 @@ def write_factcheck_xlsx(
         _write_catalog_link(
             ws_assets.cell(row=r_offset, column=9),
             norm_catalog,
-            item["asset"],
-            default_kind=item["kind"].lower() if item.get("kind") else None,
+            asset,
+            default_kind=item["kind"] or None,
         )
         for col_idx in range(1, len(asset_headers) + 1):
             ws_assets.cell(row=r_offset, column=col_idx).alignment = Alignment(vertical="top", wrap_text=True)

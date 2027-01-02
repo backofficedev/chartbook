@@ -1781,6 +1781,7 @@ def audit_assets(
     today: Optional[_dt.date] = None,
     allow_untracked: bool = True,
     outputs: bool = True,
+    also: Optional[Collection[str]] = None,
 ) -> AuditReport:
     """Run the Layer 1 audit over one asset of any kind, or every claim and table of a pipeline/catalog.
 
@@ -1790,6 +1791,9 @@ def audit_assets(
     :param outputs: Whether the outputs are held against ``chartbook.lock``,
         which hashes each of them. A run has just done so, and asks only
         how the reviews stand (:func:`reviews_to_see`).
+    :param also: Assets to report on besides, by their IDs: the charts a
+        paper cites. With it, even empty, each asset that one of those
+        reported on rests on has a report of its own as well.
     """
     from chartbook.textcharts import each_figure_once
 
@@ -1797,7 +1801,7 @@ def audit_assets(
         return _audit(
             project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
             auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
-            within_days=within_days, today=today, allow_untracked=allow_untracked, outputs=outputs,
+            within_days=within_days, today=today, allow_untracked=allow_untracked, outputs=outputs, also=also,
         )
 
 
@@ -1855,6 +1859,7 @@ def _audit(
     today: Optional[_dt.date],
     allow_untracked: bool,
     outputs: bool = True,
+    also: Optional[Collection[str]] = None,
 ) -> AuditReport:
     base = Path(project_dir).resolve()
 
@@ -2071,7 +2076,7 @@ def _audit(
     # Other pipelines' assets the claims reach and nothing here describes: read from where each dependency is
     if is_pipeline:
         reached: set[str] = set()
-        frontier = [p for aid in list(records_by_id) for p in _extract_parents(aid, records_by_id, provenance_by_id)]
+        frontier = [*target_ids, *(also or ()), *(p for aid in list(records_by_id) for p in _extract_parents(aid, records_by_id, provenance_by_id))]
         # (chartbook.lock does not say what a dataframe, a table or a chart is made from; of a claim, it is read with its text)
         bare = {aid for aid, rec in records_by_id.items() if aid in pinned_recs and rec.get("kind") != "Claim" and "inputs" not in rec}
         for _ in range(DEEPEST):
@@ -2108,7 +2113,8 @@ def _audit(
     older_ids = {str(parse_asset_ref(one.output).in_pipeline(root_id)): one for one in left_older}
     claim_reports: list[ClaimAuditReport] = []
     audited_ids: set[str] = set()
-    for cid in target_ids:
+    to_report = list(dict.fromkeys([*target_ids, *(aid for aid in also or () if aid in records_by_id)]))
+    for cid in to_report:  # with *also*, it grows by what each rests on
         rec = records_by_id[cid]
         # Walk transitive upstream cone (BFS, visited set, DEEPEST cap)
         cone_order: list[str] = []
@@ -2123,6 +2129,10 @@ def _audit(
             for p in _extract_parents(node, records_by_id, provenance_by_id):
                 if p not in visited:
                     queue.append((p, depth + 1))
+
+        if also is not None:
+            listed = set(to_report)
+            to_report.extend(aid for aid in cone_order if aid in records_by_id and aid not in listed)
 
         # Check unprovenanced mode="results" upstream claims
         unprovenanced_list: list[str] = []

@@ -96,6 +96,7 @@ def load_from_location(ref_text: str, location: FileLocation, now: Optional[dict
     :raises FileNotFoundError: If it is not drawn yet.
     :raises TypeError: If a script drew it: its points have no address.
     """
+    from chartbook.hashing import hash_file
     from chartbook.textcharts import figure_from_html, points
 
     path = Path(location.path)
@@ -109,7 +110,7 @@ def load_from_location(ref_text: str, location: FileLocation, now: Optional[dict
         )
     return ChartData(
         ref=ref_text, name=ref_text.rsplit("/", 1)[-1], body="", data_format="chart", items=items,
-        meta={"ref": ref_text, "path": str(path)}, content_hash=location.content_hash,
+        meta={"ref": ref_text, "path": str(path)}, content_hash=location.content_hash or hash_file(path).content_hash,
     )
 
 
