@@ -7,53 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Charts can be written in `chartbook.toml`, with no script, and go into a paper as they stand on the site.
+A chart of lines or bars can be a few lines of `chartbook.toml`, with no script. The site and a paper show the same chart, and each of its points can be cited and checked as a claim's number is.
 
-**Before you upgrade**, if your project has charts:
+If your project has charts, read the first list. Snapshots, stores, pins and reviews stay as they are.
 
-- **A chart has to name its dataframes (breaking).** `chartbook run --check` fails on a chart with no `depends_on`, where no policy says otherwise. Write `depends_on = []` for one that is drawn from no data. ({doc}`upgrading`)
-- **A chart drawn before its data changed fails `chartbook run --check`,** and a number that cites it is held to the data as they are now.
+### Changed — what may stop a project, a script or CI (breaking)
+
+- **A chart has to name its dataframes (breaking).** `chartbook run --check` fails on a chart with no `depends_on`, where no policy says otherwise. Write `depends_on = []` for one that is drawn from no data. [Upgrading](upgrading.md#to-the-newest-09) has the lines.
+- **`data`, `y` and `y2` of a chart are ChartBook's (breaking).** They say what it draws. If a script draws the chart and you had given it a field of one of these names, every command stops and names the chart: give the field another name.
+- **A link whose address has a space in it is a problem (breaking),** such as `[9%](cb:claim/holders#Mutual funds)`. Markdown shows it as plain text, and its number was not checked.
 
 ### Added
 
-- **Write a chart as a few lines of `chartbook.toml`:** `data = "dataframe/treasury_yields"` and `y = ["dgs10", "dgs2"]`. `chartbook run` draws it for the site, and as a PDF for a paper. The names and the unit of its lines come from the dataframe. ({ref}`config-text-charts`)
-- **Cite a point of such a chart by its line and date,** in a claim, a note or a paper: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. It is checked as a claim's value is. Click a point on the site for its address; the link opens the chart with the point marked.
+- **Write a chart as a few lines of `chartbook.toml`:** `data = "dataframe/treasury_yields"` and `y = ["dgs10", "dgs2"]`. `chartbook run` draws it for the site, and as a PDF for a paper, with the names and units of the dataframe's columns. `chartbook run --check` fails where the data changed and the chart was not drawn again. ({ref}`config-text-charts`)
+  - **A formula, a second axis, bars, a log axis:** `y.slope = "dgs10 - dgs2"`, `y2.policy_rate = "effr"`, `type = "bar"`, `y_scale = "log"`. A formula has `+ - * /` and brackets. ChartBook knows that the difference of two series in percent is in percentage points, asks for a unit where it does not follow, and refuses two scales of one thing, such as `USD:M` over `USD:B`.
+  - **Shaded intervals:** `shade`, with dates, with a band of values, or with a dataframe of beginnings and ends, such as the NBER's recessions.
+  - **One line for each country or firm of a long table:** `pivot = { on = "country", values = "spread" }`.
+- **Cite a point of such a chart by its line and date,** in a claim, a note or a paper: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Click a point on the site for its address. The link opens the chart with the point marked.
+- **A claim shows the part of a chart that it is about:** `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]`. Its page draws that part, and `\cbfigure{claim/NAME}` prints it. New limits reopen the review of the claim's text, and not that of the chart. ({ref}`claims-shown-by`)
 - **A whole figure in a paper with one macro:** `\cbfigure{yields}` prints the caption, the chart, its note and its sources. `\cbnotes{yields}` is the note and the sources alone. Both take a chart that a script drew too. ({ref}`paper-figure-macros`)
-- **The line of sources under a chart is written from its data:** each source once, in alphabetical order, then `sources_last` of `[project]`, such as `Authors' analysis`. `sources_line` on a chart replaces it. ({ref}`config-chart-sources`)
-- **Formulas, a second axis and bars in such a chart:** `y.slope = "dgs10 - dgs2"`, `y2.policy_rate = "effr"`, `type = "bar"`. ChartBook works out that the difference of two series in percent is in percentage points, and asks for the unit where it does not follow. Two scales of one thing, such as `USD:M` over `USD:B`, are refused, with the formula to write where it is known.
-- **A line of such a chart is broken where its own series has a hole:** a monthly one where a month is missing, and a daily one after ten days without a value, whatever else its table has rows for.
-- **Log scale, explicit interval shading, and single-key long-table pivoting:** `y_scale = "log"` (refusing non-positive values explicitly), `shade = [...]` for inline `x` bands, inline `y` bands, or `(start, end)` interval dataframes such as NBER recessions (credited in `Sources:` and clipped cleanly on `shown_by` zoom), and `pivot = { on = "country", values = "spread" }` with lazy entity pushdown. A formula names an entity by the short key of its line: `y.gap = "us - it"`.
-- **One look for the charts, on the site and in a paper, and your own if you like:** `chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }` under `[project]`. It also takes a name, or a `.toml` file that several projects share. In a `catalog.toml` or under `[site]` in your settings it gives every chart of a catalog the same colours. `chartbook charts draw --style bright` tries one. ({ref}`config-chart-style`)
-- **A claim shows a chart with limits of its own:** `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]`. Its page draws that part, and `\cbfigure{claim/NAME}` prints it in a paper. New limits reopen the review of the claim's text, and not that of the chart. ({ref}`claims-shown-by`)
-- The line of sources, and the chart's note, stand under a chart that is drawn in a claim, a note or a README too. A chart of another project that you pin is drawn there, and in a catalog as the pinned snapshot had it.
-- `chartbook docs build` draws such charts first, if their data or their entries changed.
-- `chartbook charts draw` draws the charts again without a build, and `chartbook charts get` prints a point. In Python: `chartbook.charts.get`.
+- **The line of sources under a chart is written from its data:** each source once, then `sources_last` of `[project]`, such as `Authors' analysis`. `sources_line` on a chart replaces it. ({ref}`config-chart-sources`)
+- **One look for the charts that ChartBook draws, or your own:** `chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }` under `[project]`. In a `catalog.toml`, or under `[site]` in your settings, it gives every chart the same colours. ({ref}`config-chart-style`)
+- **`chartbook charts draw` draws these charts without a build,** and `chartbook charts get` prints a point. In Python: `chartbook.charts.get`.
+- A chart that a claim, a note or a README shows has its note and its sources under it, and it may be a chart of another project that you pin.
 
 ### Changed
 
-- **The charts and the dots of a site have new colours:** deep blue, burnt orange, teal and five more, which are told apart by people who do not see red or green well. `chart_style = "bright"` under `[site]` in your settings gives the charts the old ones.
-- A catalog with no policy says in Diagnostics which charts do not name their data, and still lists what else each asset could say. The count in the menu is of those charts.
-- The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
+- **The charts and the dots of a site have new colours,** which are told apart by people who do not see red or green well. `chart_style = "bright"` under `[site]` in your settings gives the charts the old ones.
 - **What a claim shows, and what it cites a number of, is what it comes from,** with no `depends_on`: its page has "Derived from", and `chartbook audit claim/NAME` draws the tree down to the sources. No hash and no review changes by it.
-- `chartbook run --check` no longer says OK where something could not be looked at, as where a dependency's snapshot is not on this computer: it says what was not checked, and why.
-- `chartbook get-docs` of a chart written as text says its dataframe, its lines with their formulas and units, and its sources.
-- On a chart's page, what you zoomed to stays when you choose a point or go between light and dark. A link to a point outside of it, or of a hidden line, shows that point.
-- The picture that a chart's page downloads is the light drawing on white, whatever theme the page is in, and both of its buttons give the same one.
-- A chart's page says which column or formula each line is, and a search finds a chart by its note, its lines and its shaded bands.
+- `chartbook run --check` no longer says OK where something could not be looked at, as where a dependency's snapshot is not on this computer. It says what was not checked, and why.
 - A claim whose sentence cites numbers says how many, "Cites 3 numbers", and no longer "Words only".
+- What you zoomed to on a chart's page, and what you hid in its legend, stay when you go between light and dark.
+- The picture that a chart's page downloads is the light drawing on white, whatever theme the page is in.
+- A catalog with no policy lists in Diagnostics the charts that do not name their data.
 
 ### Fixed
 
 - `1Y`, `5Y` and `10Y` over a chart show the newest observation whole, and begin no earlier than the data. The newest bar was cut off.
-- What you hide in a chart's legend stays hidden when you go between light and dark.
+- The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 - On a Sphinx site the name of a file, such as `dodo.py`, is no longer made a link to a site of that name. An address is written with its `https://`.
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
 - A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
-- A link whose address has a space in it, such as `[9%](cb:claim/holders#Mutual funds)`, is a problem in `chartbook run --check`. Markdown shows it as plain text, and its number was not checked.
 - `chartbook review ls` gives a program no line to type where the rule asks for a person's review. The line it gave recorded an AI's, which does not meet the rule. With `--json`, `to_type` is null there.
-- `chartbook lock inputs` no longer says that `chartbook.lock` was changed by hand where git never had a table's display file: the file was pinned from a snapshot that your store does not have. `--check` warns of it, and does not fail.
+- `chartbook lock inputs` no longer says that `chartbook.lock` was changed by hand where git never had a table's display file, and `--check` warns of it and does not fail.
 - After `mode = "results"` is taken out of `[dependencies]`, a read of a dataframe names the one step that is left, `chartbook lock inputs --update KEY`.
-- The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 
 ## [0.9.2] - 2027-01-01
 

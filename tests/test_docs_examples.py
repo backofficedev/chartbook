@@ -6,6 +6,7 @@ chart is tried too, and the one-line forms in the text are read as a manifest
 reads them. Keep an example whole: what it names of other assets is made here.
 """
 
+import json
 import re
 import sys
 import warnings
@@ -159,11 +160,14 @@ def test_a_claim_that_the_documents_write_is_checked(block, name, tmp_path):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text("\n".join(values), encoding="utf-8", newline="\n")
     charts = {one for one in re.findall(r"chart/(\w+)", str(entry))}
+    # The points that it cites, each with the value that the text says
+    cited = {(line, date.fromisoformat(day)): float(said) for said, line, day in re.findall(r"\[(-?[\d.]+)%\]\(cb:chart/\w+#(\w+)/([\d-]+)\)", entry["body"])}
+    lines = sorted({line for line, _ in cited}) or ["a"]
     if charts:
-        pl.DataFrame({"date": MONTHS, "a": [float(i % 7) for i in range(len(MONTHS))]}).write_parquet(tmp_path / "d.parquet")
+        pl.DataFrame({"date": MONTHS, **{line: [cited.get((line, day), float(i % 7)) for i, day in enumerate(MONTHS)] for line in lines}}).write_parquet(tmp_path / "d.parquet")
         text += '[dataframes.d]\npath = "d.parquet"\ndate_col = "date"\n'
     for chart in sorted(charts):
-        text += f'[charts.{chart}]\nname = "C"\ndata = "dataframe/d"\ny = ["a"]\n'
+        text += f'[charts.{chart}]\nname = "C"\ndata = "dataframe/d"\ny = {json.dumps(lines)}\n'
     claim = re.sub(r"(?m)^depends_on = .*\n", "", _tables_of(block, "claims", name))
     folder = _project(tmp_path, text + claim)
     textcharts.draw(folder)
