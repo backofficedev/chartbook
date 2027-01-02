@@ -873,16 +873,15 @@ def _render_figure(
     """Pure figure renderer from prepared wide Polars rows + typed spec metadata."""
     import polars as pl
 
-    from chartbook.formats import _this_column
-
     if rows.is_empty():
         raise TextChartError(f"{spec.data} has no rows to draw.")
     bars = spec.type == "bar"
     x = _x_values(rows[x_col], x_name, spec.data, bars=bars)
     named = rows[x_col].dtype in (pl.String, pl.Categorical, pl.Enum) and not _dated(x)
     if not named:  # bars over names stand in the order of the rows, which the script chose
-        rows = rows.sort(_this_column(x_col))
-        x = _x_values(rows[x_col], x_name, spec.data, bars=bars)
+        # By the dates, and not by how the column has them: as text, 2020-1-10 comes before 2020-1-2
+        order = sorted(range(len(x)), key=x.__getitem__)
+        rows, x = rows[order], [x[at] for at in order]
     elif any(line.right for line in spec.lines):
         raise TextChartError(f"`y2` is drawn as lines, and {x_name!r} of {spec.data} has names and not dates or numbers, over which there is no line. Make two charts.")
     _refuse_two_rows_at_one_place(spec, rows[x_col], x_name, x, named)

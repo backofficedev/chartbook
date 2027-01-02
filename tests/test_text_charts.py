@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 import warnings
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -156,6 +156,37 @@ def test_a_monthly_series_in_a_daily_frame_is_a_line_and_not_nothing(tmp_path):
     figure = _draw(_project(tmp_path, **frame))
     assert figure["data"][1]["y"] == [1.0, 2.0, 3.0]
     assert figure["data"][1]["x"] == ["2026-01-01", "2026-01-04", "2026-01-07"]
+
+
+LONG_AGO = [datetime(2019, 12, 30, 23) + timedelta(hours=7 * at) for at in range(60)]
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        pl.Series([f"{one.year}-{one.month}-{one.day}" for one in LONG_AGO[::4]]),
+        pl.Series([f"{one.year}-{one.month}-{one.day}" for one in LONG_AGO[::4]], dtype=pl.Categorical),
+        pl.Series([f"{one.year}-{one.month}-{one.day}" for one in LONG_AGO[::4]], dtype=pl.Enum([f"{one.year}-{one.month}-{one.day}" for one in LONG_AGO[::4]][::-1])),
+        pl.Series([f"{one.date()} {one.hour}:30:00" for one in LONG_AGO]),
+        pl.Series([one.isoformat() for one in LONG_AGO]),
+        pl.Series([one.date() for one in LONG_AGO[::4]]),
+        pl.Series(LONG_AGO),
+        pl.Series(LONG_AGO).dt.replace_time_zone("UTC").dt.convert_time_zone("America/New_York"),
+        pl.Series(range(-5, 15)),
+        pl.Series([at / 10 for at in range(-5, 15)]),
+        pl.Series([at / 10 for at in range(-5, 15)], dtype=pl.Float32),
+    ],
+    ids=["text", "categorical", "enum", "text of times", "ISO times", "dates", "datetimes", "New York", "whole numbers", "numbers", "32 bits"],
+)
+@pytest.mark.parametrize("kind", ["line", "bar"])
+def test_whatever_type_its_places_have_a_line_goes_from_the_first_to_the_last(column, kind):
+    """Text was sorted as text: of 2020-1-9 and 2020-1-10 the line ran back and forth, and the page ended at a day in the middle."""
+    rows = pl.DataFrame({"at": column, "a": [float(one) for one in range(len(column))]}).sample(fraction=1, shuffle=True, seed=4)
+    html, pdf = textcharts.paths_of("c")
+    figure = textcharts.make_figure("c", {"name": "C", "data": "dataframe/d", "x": "at", "y": ["a"], "type": kind, "path": html, "preview_path": pdf}, rows, {})
+    (trace,) = figure["data"]
+    assert figure["layout"]["xaxis"]["type"] != "category" and len(set(trace["x"])) == len(column)
+    assert trace["y"] == [float(one) for one in range(len(column))] and trace["x"] == sorted(trace["x"])
 
 
 def test_rows_are_put_in_order_and_a_32_bit_number_has_no_noise(tmp_path):
