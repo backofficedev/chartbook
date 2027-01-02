@@ -444,6 +444,7 @@ y = ["dgs10", "dgs2"]
 - `x` is the dataframe's `date_col` unless written. It holds dates or numbers; bars stand over names too.
 - `y` is a list of columns of one unit, or a row each: `y.two = { column = "dgs2", label = "2-year" }`.
   A row may be a formula: `y.slope = "dgs10 - dgs2"`, or `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
+  A name with a space goes by a short one in it (SKILL.md, Charts).
 - `y2` takes the same, and is read on a second axis, on the right. `y` and `y2` have at most 8 lines together.
 - `type = "bar"` draws `y` as bars. `y2` is always lines.
 - `y_scale = "log"` draws a log vertical axis (lines only, no `y2`, refuses values `<= 0`).
@@ -461,7 +462,7 @@ shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
 ```
 
 `shown_by` adds the chart to the end of the claim's text. It takes `y_range = [-1, 1]`, `y2_range` and
-`caption` too, and a plain name for a chart or a table that is shown whole: `shown_by = ["chart/yields"]`.
+`caption` (in place of the chart's title) too, and a plain name for a chart or a table that is shown whole: `shown_by = ["chart/yields"]`.
 
 ### Notebooks
 
@@ -496,7 +497,10 @@ path = "_output/my_notebook.ipynb"
 | `last_legal_clearance_date` | Legal review date |
 | `last_cleared_by` | Approver name |
 | `publications` | List of previous uses |
-| `path` | Path to the HTML chart file |
+| `path` | Path to the HTML chart file (none for a chart written as text, nor a `preview_path`) |
+| `preview_path` | A picture of it that LaTeX reads: `.pdf`, `.png`, `.eps` or `.jpg` |
+| `caption` | The note under the chart, printed as `Note: ...` |
+| `sources_line` | The whole line of sources, in place of the one that ChartBook writes |
 | `keep` | `true` keeps every version of it in the store; `chartbook restore` puts it back (the only value; leave it out otherwise) |
 | `excel_path` | Path to Excel file |
 | `docs_path` | Path to documentation file (mutually exclusive with `docs`) |

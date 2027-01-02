@@ -432,9 +432,11 @@ def parse_asset_ref(
     if "#" in text:
         text, part = text.split("#", 1)
         if not _PART_PATTERN.match(part):
+            dashed = "-".join(part.split())
             raise ValueError(
                 f"Reference {original!r} has an invalid part after '#'. A part "
                 f"is a name made of letters, digits, '.', '_', '-' and '/'."
+                + (f" Write a name with a space in it with a dash: '#{dashed}'." if _PART_PATTERN.match(dashed) else "")
             )
 
     # The asset never contains a colon, so the last one divides the two. (A
