@@ -2113,8 +2113,10 @@ def _audit(
     older_ids = {str(parse_asset_ref(one.output).in_pipeline(root_id)): one for one in left_older}
     claim_reports: list[ClaimAuditReport] = []
     audited_ids: set[str] = set()
-    to_report = list(dict.fromkeys([*target_ids, *(aid for aid in also or () if aid in records_by_id)]))
-    for cid in to_report:  # with *also*, it grows by what each rests on
+    to_report = deque(dict.fromkeys([*target_ids, *(aid for aid in also or () if aid in records_by_id)]))
+    listed = set(to_report)
+    while to_report:  # with *also*, it grows by what each rests on
+        cid = to_report.popleft()
         rec = records_by_id[cid]
         # Walk transitive upstream cone (BFS, visited set, DEEPEST cap)
         cone_order: list[str] = []
@@ -2131,8 +2133,9 @@ def _audit(
                     queue.append((p, depth + 1))
 
         if also is not None:
-            listed = set(to_report)
-            to_report.extend(aid for aid in cone_order if aid in records_by_id and aid not in listed)
+            further = [aid for aid in cone_order if aid in records_by_id and aid not in listed]
+            listed.update(further)
+            to_report.extend(further)
 
         # Check unprovenanced mode="results" upstream claims
         unprovenanced_list: list[str] = []
