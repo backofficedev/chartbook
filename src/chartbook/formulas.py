@@ -19,7 +19,7 @@ import keyword
 import math
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Any, Optional
 
@@ -129,7 +129,12 @@ def unit_of(tree: ast.expr, of: Mapping[str, Optional[str]], said: Optional[str]
     if measured is not None and wanted is not None and (measured.thing == wanted[0] or {measured.thing, wanted[0]} == {_PLAIN, "ratio"}):
         apart = measured.scale / wanted[1]
         if apart != 1 and _without(measured.numbers, apart) is None and not _brought(measured.numbers, apart):
-            raise ScaleError(f"it is in {measured.unit if follows == UNKNOWN else follows}, and the chart says {said}.", _written(tree, {id(measured.node): apart}), said)
+            # Its own numbers may have turned it already: 100 * (dgs10 - dgs2) is in bps, and only a hundredth of that in pct
+            meant = _meant(measured, of)
+            if meant is None:
+                raise FormulaError(f"its numbers do not turn {measured.unit} into {said}, which is what the chart says. Check them, and the `unit`: one {measured.unit} is {float(apart):,.12g} {said}.")
+            by = _scale_of(meant) / wanted[1]
+            raise ScaleError(f"it is in {meant if measured.numbers or follows == UNKNOWN else follows}, and the chart says {said}.", _written(tree, {id(measured.node if by == apart else tree): by}), said)
     return follows
 
 
@@ -229,6 +234,15 @@ def _near(a: float, b: float) -> bool:
     return abs(a - b) < 1e-9
 
 
+#: How many quarters, months, weeks or days a year has, by which a rate is made an annual one
+_IN_A_YEAR = (4, 12, 52, 250, 252, 260, 360, 365, 365.25, 366)
+
+
+def _is_a_weight(number: float) -> bool:
+    """Whether a number is in a formula for its own sake, such as 2, 0.6 or 252, and does not turn one unit into another, as 100 and 1/1000 do."""
+    return 0.1 < number < 100 and not math.isclose(number, 0.1, rel_tol=1e-9) or any(math.isclose(one, number, rel_tol=1e-9) for year in _IN_A_YEAR for one in (year, 1 / year))
+
+
 def _without(numbers: list[float], apart: Fraction) -> Optional[list[float]]:
     """The numbers of a formula but for the one that two scales are *apart*, by which they were brought together; None where it is not there."""
     at = next((i for i, one in enumerate(numbers) if math.isclose(one, apart, rel_tol=1e-9)), None)
@@ -285,16 +299,22 @@ def _of_a_sum(node: ast.BinOp, root: ast.expr, of: Mapping[str, Optional[str]], 
         return _Measured(left.thing, left.scale, left.unit, node) if not left.numbers and not right.numbers else None
     apart, numbers = left.scale / right.scale, [*left.numbers, *(1 / one for one in right.numbers)]
     if _without(numbers, apart) is None and not _brought(numbers, apart):
-        wanted, (fine, coarse) = _thing_and_scale(said), sorted((left, right), key=lambda one: one.scale)
-        to, unit = coarse.scale, None
-        if whole and wanted is not None and wanted[0] == left.thing:
+        done = "adds" if isinstance(node.op, ast.Add) else "subtracts"
+        its_unit = {id(one): _meant(one, of) if one.numbers else one.unit for one in (left, right)}  # 100 * share is in percent by now
+        if None in its_unit.values():
+            raise FormulaError(f"it {done} numbers in two units, {left.unit} and {right.unit}, and its own numbers do not turn one into the other. Check them: one {left.unit} is {float(apart):,.12g} {right.unit}.")
+        scales = {one: _scale_of(str(unit)) for one, unit in its_unit.items()}
+        wanted, (fine, coarse) = _thing_and_scale(said), sorted((left, right), key=lambda one: scales[id(one)])
+        to, unit = scales[id(coarse)], None
+        if whole and wanted is not None and (wanted[0] == left.thing or {wanted[0], left.thing} == {_PLAIN, "ratio"}):
             to, unit = wanted[1], said
         elif whole:
             # Of two shares in percent, percentage points
             its = {**of, **dict.fromkeys(names(fine.node), _follows(coarse.node, of))}
-            unit = said or (coarse.unit if (found := _follows(root, its)) == UNKNOWN else found)
-        done = "adds" if isinstance(node.op, ast.Add) else "subtracts"
-        raise ScaleError(f"it {done} numbers in two units, {left.unit} and {right.unit}.", _written(root, {id(one.node): one.scale / to for one in (left, right)}), unit)
+            unit = said or (its_unit[id(coarse)] if (found := _follows(root, its)) == UNKNOWN else found)
+        # What its own numbers have turned is turned again as a whole; what they only weigh, where it stands
+        times = {id(one.node if scales[id(one)] == one.scale else side): scales[id(one)] / to for one, side in ((left, node.left), (right, node.right))}
+        raise ScaleError(f"it {done} numbers in two units, {its_unit[id(left)]} and {its_unit[id(right)]}.", _written(root, times), unit)
     kept = next((one for one in (left, right) if not one.numbers), None)  # the other was brought into the unit of this one
     return None if kept is None else _Measured(kept.thing, kept.scale, kept.unit, node)
 
@@ -323,15 +343,17 @@ def _of_a_product(node: ast.BinOp, root: ast.expr, of: Mapping[str, Optional[str
     if apart != 1 and whole and not stays and wanted is not None and share is None:  # the chart says it is no share: USD:M of earnings over USD a share are count:M
         return None
     if apart != 1 and not _brought(numbers, apart, share):
-        have = math.fsum(math.log10(one) for one in numbers)
+        have = math.prod(numbers)
         unit, hundreds = said, Fraction(1)
-        if share is not None:  # the hundred of a percentage, where it is not there, or is one too many
-            lacks = math.log10(share) - have
-            hundreds = next((Fraction(10) ** tens for tens in (-4, -2, 2, 4) if _near(lacks, tens)), share if abs(have) < abs(lacks) else Fraction(1))
-        elif whole and not stays and said is None:
-            unit = next((name for name, tens in (("ratio", 0), ("pct", 2), ("bps", 4)) if _near(have, tens)), None)
         off = f"{float(max(apart, 1 / apart)):,.0f} times too {'large' if apart < 1 else 'small'}"
         a, b = pair or ("one unit", "another")
+        if whole and not stays and (share is not None or said is None):
+            still = _hundreds(have, apart, share)
+            if still is None:
+                raise FormulaError(f"it divides numbers in {a} by numbers in {b}, which come out {off}, and its own numbers do not make up for it. Check them, and say with `unit` what it is in.")
+            hundreds = still
+            if said is None:
+                unit = next((name for name, one in _SHARES.items() if math.isclose(have, one, rel_tol=1e-9)), None)
         each = f" If one of them is of each share or person, declare its unit so: {a.partition(':')[0]}/share." if share is None and money else ""
         raise ScaleError(f"it divides numbers in {a} by numbers in {b}, which come out {off}.{each}", _written(root, {**swaps, **({id(root): hundreds} if hundreds != 1 else {})}), unit if whole else None)
     if not stays:
@@ -340,6 +362,28 @@ def _of_a_product(node: ast.BinOp, root: ast.expr, of: Mapping[str, Optional[str
         return None
     ((one, over), *more), *others = stays
     return _Measured(one.thing, one.scale, one.unit, one.node, numbers) if over and one.thing and not more and not others else None
+
+
+#: What a share is multiplied by, in each of its units
+_SHARES = {"ratio": 1, "pct": 100, "bps": 10_000}
+
+
+def _hundreds(have: float, apart: Fraction, share: Optional[Fraction]) -> Optional[Fraction]:
+    """What a share is still to be multiplied by, once its two sides are in one unit, to be in the unit that the chart says; None where its own numbers leave that open.
+
+    :param have: The numbers of the formula, all together.
+    :param apart: What one side is times the other.
+    :param share: What a share is multiplied by in the unit that the chart says; None where it says none, and the formula is left as it is.
+    """
+    its = any(math.isclose(have, made, rel_tol=1e-9) for one in _SHARES.values() for made in (one, one * float(apart)))
+    weighs = _is_a_weight(have)
+    if share is None:
+        return Fraction(1) if its or weighs or _is_a_weight(have / 100) else None
+    if its and weighs and not math.isclose(have, 1, rel_tol=1e-9):
+        return None  # 10 * a / b may be ten times a share, or in basis points
+    if its:
+        return Fraction(10) ** round(math.log10(float(share) / have))
+    return share if weighs else Fraction(1) if have >= share and _is_a_weight(have / float(share)) else None
 
 
 def _written(root: ast.expr, times: Mapping[int, Fraction]) -> str:
@@ -365,19 +409,26 @@ def _written(root: ast.expr, times: Mapping[int, Fraction]) -> str:
 def likely_unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[str]:
     """What a formula that multiplies or divides is in, where its units and its own numbers leave one answer: 100 times a share is in percent. For a message, which a person then writes; None where there is none."""
     found = _measured(tree, tree, of, None)
-    if found is None:
-        return None
+    return None if found is None else _meant(found, of)
+
+
+def _scale_of(unit: str) -> Fraction:
+    its = _thing_and_scale(unit)
+    assert its is not None
+    return its[1]
+
+
+def _meant(found: _Measured, of: Mapping[str, Optional[str]]) -> Optional[str]:
+    """What *found* is in with its numbers: of a share times 100, percent. None where they leave it open, as 700 does."""
     have = math.prod(found.numbers)
+    if have == 1 and _scale_of(found.unit) == found.scale:
+        follows = found.unit if found.unit == "ratio" else _follows(found.node, of)
+        return found.unit if follows in (None, UNKNOWN) else follows
     base, _, period = found.unit.partition("/")
     per = f"/{period}" if period else ""
-    its = _thing_and_scale(found.unit)
-    if have != 1 or its is not None and its[1] != found.scale:
-        kinds = ("decimal", "pct", "bps") if found.thing in (_PLAIN, "ratio") else [base.partition(":")[0] + scale for scale in ("", ":k", ":M", ":B", ":T")]
-        for one in kinds:
-            its = _thing_and_scale(one + per)
-            if its is not None and math.isclose(have * float(its[1]), float(found.scale), rel_tol=1e-9):
-                return one + per
-    if not 0.1 < have < 100:
-        return None
-    follows = found.unit if found.unit == "ratio" else _follows(found.node, of)
-    return found.unit if follows in (None, UNKNOWN) else follows
+    kinds = ("decimal", "pct", "bps") if found.thing in (_PLAIN, "ratio") else [base.partition(":")[0] + scale for scale in ("", ":k", ":M", ":B", ":T")]
+    for one in kinds:
+        its = _thing_and_scale(one + per)
+        if its is not None and math.isclose(have * float(its[1]), float(found.scale), rel_tol=1e-9):
+            return one + per
+    return _meant(replace(found, numbers=[]), of) if have != 1 and _is_a_weight(have) else None
