@@ -46,7 +46,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, Union
 
-from chartbook import chartstyle, chartwords, formulas, units
+from chartbook import chartstyle, chartwords, formulas, hashing, units
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -2292,6 +2292,9 @@ def _figure_from_its_data(name: str, manifest: Mapping[str, Any], base: Path) ->
         said = f"chart/{name} is not drawn: {str(error.args[0]) if isinstance(error, KeyError) and error.args else error}"
         if isinstance(error, AssetNotPinnedError) and error.reason == "results_only":  # on no computer, until chartbook.toml says otherwise
             raise TextChartError(said) from error
+        own = (manifest.get("dataframes") or {}).get(str(loading).removeprefix("dataframe/"))
+        if isinstance(own, Mapping) and isinstance(own.get("path"), str) and (pointer := hashing.lfs_pointer([base / own["path"]])) is not None:
+            raise DataNotThereError(f"chart/{name} is not drawn: {pointer} {hashing.LFS_SAID}.") from error
         raise (DataNotThereError if isinstance(error, (AssetNotPinnedError, OSError, StoreError)) else TextChartError)(said) from error
 
 

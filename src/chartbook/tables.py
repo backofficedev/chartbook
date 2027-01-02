@@ -122,6 +122,8 @@ def load_from_location(ref_text: str, location: TableBundleLocation) -> TableDat
     data_file = location.data_path
     if data_format in ("csv", "toml") and (data_file is None or not Path(data_file).is_file()):
         raise FileNotFoundError(f"Table {ref_text!r}: no data file is at {data_file}. If it is this pipeline's own, its build makes it.")
+    if data_format in ("csv", "toml"):
+        hashing.refuse_a_pointer(data_file)
     if data_format == "csv":
         if not key_cols:
             raise ValueError(f"Table {ref_text!r} is a CSV without key_col or key_cols.")

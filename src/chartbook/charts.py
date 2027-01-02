@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Union
 
-from chartbook import _say
+from chartbook import _say, hashing
 from chartbook.claims import ClaimData, ClaimValue, ClaimVector, validate_part
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.resolve import FileLocation, caller_start_dirs, resolve
@@ -101,6 +101,8 @@ def load_from_location(ref_text: str, location: FileLocation, now: Optional[dict
     path = Path(location.path)
     if not path.is_file():
         raise FileNotFoundError(f"{ref_text} is not drawn yet: no file is at {path}. `chartbook run` draws it, and so does `chartbook charts draw`.")
+    if now is None:
+        hashing.refuse_a_pointer(path)
     figure = now if now is not None else figure_from_html(path.read_text(encoding="utf-8", errors="replace")) if path.suffix.lower() in (".html", ".htm") else None
     items = points(figure) if figure is not None else {}
     if not items:

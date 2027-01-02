@@ -635,22 +635,32 @@ def test_a_number_that_moves_while_its_text_is_shown_is_said_in_a_line_and_the_w
     assert "1 approved, 1 skipped.\n" in said
 
 
-@pytest.mark.parametrize("spoilt, why", [
-    (None, "no file exists at"), ("jobs = {", "is not valid TOML"), ('people = 1\n', "has no data key 'jobs'"),
-], ids=["gone", "cut short", "without the key"])
-def test_a_text_whose_number_cannot_be_checked_is_shown_with_why(outlook, at_a_terminal, spoilt, why):
-    _run(outlook, "review", "add", CLAIM, *SAM[:-2])
-    _run(outlook, "review", "add", NOTE, "--verdict", "approved", "--set", "reviewer=kim")
-    _replace(outlook / "chartbook.toml", "a strong month", "a fair month")
-    _replace(outlook / "notes/outlook.md", "is strong", "is weak: [175,000](cb:claim/payrolls#jobs)")
+def _a_claim_and_a_note_to_read_again(folder: Path) -> None:
+    _run(folder, "review", "add", CLAIM, *SAM[:-2])
+    _run(folder, "review", "add", NOTE, "--verdict", "approved", "--set", "reviewer=kim")
+    _replace(folder / "chartbook.toml", "a strong month", "a fair month")
+    _replace(folder / "notes/outlook.md", "is strong", "is weak: [175,000](cb:claim/payrolls#jobs)")
+
+
+def test_a_text_whose_number_cannot_be_checked_here_is_shown_with_why(outlook, at_a_terminal):
+    _a_claim_and_a_note_to_read_again(outlook)
     assert "could not be checked" not in _walk(outlook, "s\ns\n")
-    if spoilt is None:
-        (outlook / "claims/payrolls.toml").unlink()
-    else:
-        _write(outlook / "claims/payrolls.toml", spoilt)
+    (outlook / "claims/payrolls.toml").unlink()
     said = _walk(outlook, "s\ns\n")
     lines = [line for line in said.splitlines() if line.startswith("  1 number in it could not be checked: ")]
-    assert len(lines) == 2 and all(why in line and str(outlook) not in line for line in lines), said
+    assert len(lines) == 2 and all("no file exists at" in line and str(outlook) not in line for line in lines), said
+
+
+@pytest.mark.parametrize("spoilt", ["jobs = {", "people = 1\n"], ids=["cut short", "without the key"])
+def test_a_text_whose_number_is_gone_is_its_authors_first(outlook, at_a_terminal, spoilt):
+    _a_claim_and_a_note_to_read_again(outlook)
+    _write(outlook / "claims/payrolls.toml", spoilt)
+    assert _list(outlook).splitlines()[1:4] == [
+        "Typed numbers that are not the stored ones: 2",
+        "  ! note/outlook     it says “175,000”, whose stored value is gone or cannot be read",
+        "  ! claim/payrolls   it says “175,000”, whose stored value is gone or cannot be read",
+    ]
+    assert "[1 of" not in _walk(outlook, "")
 
 
 def test_a_method_that_was_rejected_is_offered_again_to_who_rejected_it(outlook, at_a_terminal):

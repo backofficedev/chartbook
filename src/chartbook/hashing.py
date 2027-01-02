@@ -554,6 +554,15 @@ def lfs_pointer(files: Iterable[Path]) -> Optional[Path]:
     return None
 
 
+def refuse_a_pointer(path: Union[str, Path]) -> None:
+    """Stop a read of a file that is not fetched yet, as of one that is not there: what is in the pointer is no value and no mistake.
+
+    :raises FileNotFoundError: *path* is a Git LFS pointer.
+    """
+    if lfs_pointer([Path(path)]) is not None:
+        raise FileNotFoundError(f"{path} {LFS_SAID}.")
+
+
 def is_pattern(path: Union[str, Path]) -> bool:
     """Whether a path, made absolute, is a glob: it has glob characters and is not there as written.
 

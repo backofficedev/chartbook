@@ -350,10 +350,11 @@ def deleted_said(shown: str, file: Path, git_status) -> str:
 def without_repeats(problems: list) -> list:
     """The same problems, one for each mistake.
 
-    A link to an asset that is not there is broken, and is not said again as a value that cannot be loaded. A claim
+    A link to an asset that is not there, or of a project that is no dependency, is broken, and is not said again as a value that cannot be loaded. A claim
     whose data file is not there (before the first build) is said once, and not again for each number of its sentence.
     """
-    broken = [one for one in problems if one.fault is None and one.snippet and one.message.startswith("broken ")]
+    gone = {one.message for one in problems if one.fault == "load"}
+    broken = [one for one in problems if one.fault is None and one.snippet and (one.message.startswith("broken ") or one.message in gone)]
     no_data = {
         (one.file, one.table) for one in problems
         if one.field == "data_path" and (one.message.startswith("file does not exist") or _DELETED in one.message)
@@ -418,7 +419,7 @@ def tex_problem(result) -> "Problem":
     hit = result.hit
     # A citation that could not be read (an \input of nothing) is said as it is; one typed over two lines, on one
     said = result.message if hit.problem is not None else f"\\cbcheck{{{' '.join(hit.written.split())}}}{{{hit.raw_ref}}}: {result.message}"
-    return (WrongNumber if hit.problem is None else Problem)(
+    return (Problem if hit.problem is not None else GoneNumber if result.gone else WrongNumber)(
         hit.file, "tex", "", said, line=hit.line,
         ref=result.resolved_ref or (hit.raw_ref if hit.problem is None else None), cited=hit.written if hit.problem is None else None,
         expected=result.expected, stored_value=result.stored_value, stored_unit=result.stored_unit, fault=result.fault,
@@ -429,6 +430,11 @@ def tex_problem(result) -> "Problem":
 @dataclass(frozen=True)
 class WrongNumber(Problem):
     """A number cited in the text of a page, by a link to its value, that is not the stored one."""
+
+
+@dataclass(frozen=True)
+class GoneNumber(Problem):
+    """A number cited in the text of a page whose stored value there is no more, or cannot be read (:func:`chartbook.claims.is_gone`). Where it is only not built or not fetched here, it is a plain :class:`Problem`, or none."""
 
 
 @dataclass
@@ -3203,16 +3209,19 @@ def broken_links(manifest: dict, base_dir: Path) -> list[str]:
     base_dir = Path(base_dir).resolve()
     with reads_only(), declared_in(base_dir):
         found = check_crosslinks(manifest, base_dir)
-    places = []
-    for problem in found:
-        shown = shown_file(problem.file, base_dir)
-        if problem.line is not None:  # as each command names a place: README.md:3, chartbook.toml:6
-            places.append(f"{shown}:{problem.line}")
-        elif problem.text_line is not None:
-            # Text in the manifest whose line there is not found is by its table: the line is of that text. A notebook's, of its cell
-            where = f"[{problem.table}] {problem.field}" if problem.file.suffix == ".toml" else f"{shown} {problem.field}"
-            places.append(f"{where} line {problem.text_line}")
-    return places
+    return [place for problem in found if (place := place_of(problem, base_dir)) is not None]
+
+
+def place_of(problem: Problem, base_dir: Path) -> Optional[str]:
+    """Where a problem of a page's text is, as each command names a place: ``README.md:3``, ``chartbook.toml:6``; None where its line is not known."""
+    shown = shown_file(problem.file, base_dir)
+    if problem.line is not None:
+        return f"{shown}:{problem.line}"
+    if problem.text_line is None:
+        return None
+    # Text in the manifest whose line there is not found is by its table: the line is of that text. A notebook's, of its cell
+    where = f"[{problem.table}] {problem.field}" if problem.file.suffix == ".toml" else f"{shown} {problem.field}"
+    return f"{where} line {problem.text_line}"
 
 
 def _is_git_repo(directory: Path) -> bool:
@@ -3593,7 +3602,10 @@ def check_claims(
             if qerr or qref is None or qref.pipeline_id is None:
                 if ref.pipeline_id is not None:
                     undeclared.add(ref.pipeline_id)
-                continue  # broken ref already reported by check_crosslinks
+                # check_crosslinks says it, and it is not listed twice (without_repeats): noted for a review of the text
+                if crosslinks.label_is_checked(link):
+                    problems.append(_at(GoneNumber, source_file, table, field, link, str(qerr), ref=str(ref), cited=link.label, fault="load"))
+                continue
             try:
                 claims_mod.validate_part(qref.part)
             except ValueError as err:
@@ -3608,7 +3620,8 @@ def check_claims(
                         noted.not_compared.append(_at(Problem, source_file, table, field, link, claims_mod._unchecked_said(err, qref)[0], ref=str(qref)))
                     continue
                 problems.append(
-                    _at(Problem, source_file, table, field, link, f"cannot load {link.raw_href!r}: {err}", ref=str(qref), cited=link.label, fault="load")
+                    _at(GoneNumber if claims_mod.is_gone(err) and crosslinks.label_is_checked(link) else Problem, source_file, table, field, link, f"cannot load {link.raw_href!r}: {err}",
+                        ref=str(qref), cited=link.label, fault="load")
                 )
                 continue
             if target_data is None:
@@ -3642,12 +3655,12 @@ def check_claims(
                     )
                 continue
             try:
-                cv = target_data.get_part(qref.part)
+                cv = claims_mod.valued(target_data.get_part(qref.part), qref.part)
             except (KeyError, ValueError) as err:
                 # A KeyError's str is its repr, in quotes: its message is its first argument
                 said = str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err)
                 problems.append(
-                    _at(Problem, source_file, table, field, link, f"{written}: {said}", ref=str(qref), cited=link.label, fault="key")
+                    _at(GoneNumber if crosslinks.label_is_checked(link) else Problem, source_file, table, field, link, f"{written}: {said}", ref=str(qref), cited=link.label, fault="key")
                 )
                 continue
             if crosslinks.is_its_own_label(link):
@@ -3893,18 +3906,22 @@ def _as_said(typed: Any, stored: Any) -> dict[str, str]:
 
 
 def typed_otherwise(manifest: dict, base_dir: Union[str, Path], found_already: Optional[list[Problem]] = None) -> dict[str, list[dict[str, str]]]:
-    """The claims and notes whose text has a number that is not the stored one, by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`).
+    """The claims and notes whose text has a number that is not the stored one, or whose stored value is gone (``stored`` is then empty), by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`).
 
     :param found_already: What :func:`check_claims` has just found of *manifest*, where the caller asked it: nothing is checked again.
     """
     from chartbook import units
 
     found: dict[str, list] = {}
-    for one in wrong_numbers(manifest, base_dir) if found_already is None else [p for p in found_already if isinstance(p, WrongNumber)]:
+    if found_already is None:
+        gone: list[Problem] = []
+        found_already = [*wrong_numbers(manifest, base_dir, uncompared=gone), *gone]
+    for one in found_already:
         section, _, name = one.table.partition(".")
-        if one.stored_value is None or not (section == "notes" or section == "claims" and one.field in ("body", "body_path")):
+        gone_now = isinstance(one, GoneNumber)
+        if not (gone_now or isinstance(one, WrongNumber) and one.stored_value is not None) or not (section == "notes" or section == "claims" and one.field in ("body", "body_path")):
             continue
-        stored = one.expected if one.expected is not None else f"{units.as_stored(one.stored_value)} {one.stored_unit or ''}"
+        stored = "" if gone_now else one.expected if one.expected is not None else f"{units.as_stored(one.stored_value)} {one.stored_unit or ''}"
         numbers = found.setdefault(f"{manifest['project']['id']}:{section[:-1]}/{name}", [])
         if len(numbers) < _MOST_NUMBERS and (said := _as_said(one.cited, stored)) not in numbers:
             numbers.append(said)
@@ -3948,13 +3965,16 @@ def typed_otherwise_where_pinned(base_dir: Union[str, Path], asset_id: str, unco
     for link in crosslinks.extract_links(claim.body, owner_claim=local.removeprefix("claim/")):
         if link.error or link.ref is None or link.ref.pipeline_id is not None or not crosslinks.label_is_checked(link):
             continue
+        of = None
         try:
             of = claim if f"{link.ref.kind}/{link.ref.name}" == local else claims.load(f"{pipeline}:{link.ref.kind}/{link.ref.name}", project_dir=base_dir)
-            value = of.get_part(link.ref.part)
+            value = claims.valued(of.get_part(link.ref.part), link.ref.part)
             match = units.check_prose_match(value.value, crosslinks.text_of(link), stored_unit=value.unit, query=link.query or None, latex=False)
         except Exception as error:  # noqa: BLE001 - what it cites is not pinned, or is no value: nothing is known of the number
             if uncompared is not None:
                 uncompared.append(f"{crosslinks.as_written(link)}: {error.args[0] if isinstance(error, KeyError) and error.args else error}")
+            if of is not None and claims.is_gone(error) and len(numbers) < _MOST_NUMBERS:  # what it cites is here, and has no such value
+                numbers.append(_as_said(crosslinks.text_of(link), ""))
             continue
         if not match.ok and len(numbers) < _MOST_NUMBERS:
             numbers.append(_as_said(crosslinks.text_of(link), match.expected_written or f"{units.as_stored(value.value)} {value.unit or ''}"))

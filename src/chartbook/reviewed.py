@@ -32,7 +32,7 @@ CODE_HASH, CODE, COMMIT = "code_hash", "reviewed_code", "at_commit"
 CODE_NAMED = "code_named"
 KEPT_KEYS = (VALUES, TEXT, BODY, DATA, DEFINITION, CODE_HASH, CODE, CODE_NAMED, COMMIT)
 _TEXTS = (BODY, CODE_HASH, COMMIT)
-#: On the record of a claim or a note: each number typed in its text that is not the stored one, as it is ``typed`` and as it is ``stored``
+#: On the record of a claim or a note: each number typed in its text that is not the stored one, as it is ``typed`` and as it is ``stored``, which is empty where there is no such value any more
 NOT_AS_STORED = "not_as_stored"
 #: On the record of a note or a file that is a text: each other hash of the same words that a review of it names, which a checkout gives where it ends the lines its own way
 SAME_TEXT = "same_text"
@@ -100,8 +100,11 @@ def text_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, str]]:
 
 
 def not_as_stored_said(numbers: Any) -> str:
-    """The numbers of :data:`NOT_AS_STORED` in words: ``it says “175,000” and the data says “142,000”``."""
-    pairs = [f"{'it says ' if not at else ''}“{one['typed']}” {'and' if not at else 'where'} the data says “{one['stored']}”" for at, one in enumerate(numbers[:NAMED])]
+    """The numbers of :data:`NOT_AS_STORED` in words: ``it says “175,000” and the data says “142,000”``, or ``it says “175,000”, whose stored value is gone or cannot be read``."""
+    pairs = [
+        f"{'it says ' if not at else ''}“{one['typed']}”" + (f" {'and' if not at else 'where'} the data says “{one['stored']}”" if one["stored"] else ", whose stored value is gone or cannot be read")
+        for at, one in enumerate(numbers[:NAMED])
+    ]
     return "; ".join(pairs) + (f"; and {len(numbers) - NAMED} more" if len(numbers) > NAMED else "")
 
 
