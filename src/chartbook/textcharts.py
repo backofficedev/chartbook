@@ -1725,7 +1725,7 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
     """
     from chartbook import data
     from chartbook.errors import AssetNotPinnedError
-    from chartbook.sourcing import entry_of
+    from chartbook.sourcing import NotKnownError, entry_of
     from chartbook.store import StoreError
 
     entry = manifest["charts"][name]
@@ -1740,9 +1740,13 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
             if band.data and band.data not in shade_frames:
                 loading = band.data
                 shade_frames[band.data] = (data.load(band.data, project_dir=base), entry_of(band.data, manifest, base))
-        return make_figure(name, entry, primary, primary_meta, shade_frames=shade_frames)
+        figure = make_figure(name, entry, primary, primary_meta, shade_frames=shade_frames)
+        figure["layout"]["meta"]["drawn_by"] = _asked(entry, spec, {spec.data: primary_meta, **{of: said for of, (_, said) in shade_frames.items()}})
+        return figure
     except FileNotFoundError as error:
         raise DataNotThereError(f"chart/{name} is not drawn: {loading} is not built yet ({error.filename or error}).") from None
+    except NotKnownError as error:
+        raise DataNotThereError(f"chart/{name} is not drawn: what is declared of {loading}, such as the names and the units of its series, is not known here: {error}") from error
     except TextChartError as error:
         raise TextChartError(f"chart/{name} is not drawn: {error}") from error
     except Exception as error:  # noqa: BLE001 - whatever stops the read of its data is said by the chart's name
@@ -1794,26 +1798,71 @@ def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, 
         return None
 
 
-def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> dict[str, str]:
-    """The charts whose drawn page is not what their data and ``chartbook.toml`` make now, each with what changed; and those that cannot be drawn. One that is not drawn yet, and can be, is not among them."""
-    names = names_in(manifest)
-    if not names:
-        return {}
+def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """Each drawn chart held against its data and ``chartbook.toml`` as they are now: those that are not what these make now, each with what changed, and those that cannot be drawn; and those whose data are not here to tell, each with why.
+
+    One that is not drawn yet, and can be, is in neither.
+    """
     base = Path(project_dir).resolve()
-    found = {}
-    for name in names:
+    found: dict[str, str] = {}
+    unknown: dict[str, str] = {}
+    for name in names_in(manifest):
         page = base / paths_of(name)[0]
         try:
-            now = figure_now(base, name, manifest)
+            now = _figure_now(name, manifest, base)
+        except DataNotThereError as error:
+            if page.is_file():
+                unknown[name] = str(error).partition(" is not drawn: ")[2] or str(error)
+            continue
         except TextChartError as error:
             found[name] = f"it cannot be drawn: {str(error).partition(' is not drawn: ')[2] or error}"
             continue
-        if now is None or not page.is_file():
+        if not page.is_file():
             continue
-        was, makes = _says(figure_from_html(page.read_text(encoding="utf-8", errors="replace"))), _says(now)
+        drawn = figure_from_html(page.read_text(encoding="utf-8", errors="replace"))
+        was, makes = _says(drawn), _says(now)
         if was != makes:
-            found[name] = "its data have changed since it was drawn." if was[0] != makes[0] else "what chartbook.toml says of it has changed since it was drawn."
-    return found
+            then, asked = _asked_of(drawn), _asked_of(now)
+            data_moved = was[0] != makes[0] and then == asked and then is not None
+            either = was[0] != makes[0] and then is None  # a page that does not say what was asked of it
+            found[name] = (
+                "its data have changed since it was drawn." if data_moved
+                else "its data, or what chartbook.toml says of it, have changed since it was drawn." if either
+                else "what chartbook.toml says of it has changed since it was drawn."
+            )
+    return found, unknown
+
+
+def _asked_of(figure: Optional[Mapping[str, Any]]) -> Optional[str]:
+    """What a figure was drawn by (:func:`_asked`), as its page keeps it; None where it does not."""
+    meta = ((figure or {}).get("layout") or {}).get("meta")
+    return meta.get("drawn_by") if isinstance(meta, Mapping) else None
+
+
+def _asked(entry: Mapping[str, Any], spec: Spec, dataframes: Mapping[str, Mapping[str, Any]]) -> str:
+    """The hash of what ``chartbook.toml`` says to draw: of the chart, and of each dataframe that it reads the ``date_col`` and the series it names.
+
+    Kept in the page, it tells data that moved from an entry that was edited.
+    """
+    import hashlib
+
+    names = {spec.x, *((spec.pivot.on, spec.pivot.values) if spec.pivot else ())}
+    for line in spec.lines:
+        names.update(formulas.names(formulas.parse(line.formula)) if line.formula else [line.column])
+    declared = {
+        of: [said.get("date_col"), {
+            str(key): [one.get("column", key), one.get("name"), one.get("unit")] for key, one in sorted((said.get("series") or {}).items())
+            if isinstance(one, Mapping) and {str(key), one.get("column")} & (names | {said.get("date_col")})
+        }]
+        for of, said in dataframes.items()
+    }
+    asked = [{key: entry[key] for key in ("name", *SPEC_KEYS) if key in entry}, declared]
+    return hashlib.sha256(json.dumps(asked, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> dict[str, str]:
+    """The charts whose drawn page is not what their data and ``chartbook.toml`` make now (:func:`against_their_data`)."""
+    return against_their_data(project_dir, manifest)[0]
 
 
 def is_ours(figure: Optional[Mapping[str, Any]]) -> bool:

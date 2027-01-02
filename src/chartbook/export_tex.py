@@ -749,8 +749,12 @@ def export_tex(
             lines.append(r"\expandafter\def" + _csname(prefix, name) + "#1{" + body + "}\n")
             if section == "charts":
                 under, sources = _notes_of(name, manifest, base)
-                if name in noted and textcharts.is_text(entry, name) and not entry.get("sources_line") and (unknown := sources_behind("chart", name, manifest, base)[1]):
-                    warnings.append(f"chart/{name}: {' and '.join(unknown)} does not say its sources, and the paper prints: {sources}")
+                if name in noted and textcharts.is_text(entry, name) and not entry.get("sources_line"):
+                    _, silent, not_read = sources_behind("chart", name, manifest, base)
+                    if silent:
+                        warnings.append(f"chart/{name}: {' and '.join(silent)} does not say its sources, and the paper prints: {sources}")
+                    if not_read:
+                        warnings.append(f"chart/{name}: the sources of {' and '.join(not_read)} are not known here, and the paper prints: {sources}\n{next(iter(not_read.values()))}")
                 if sources is None and name in noted:
                     warnings.append(f"chart/{name}: nothing says its sources: give its dataframe `sources`, or the chart a `sources_line`")
                 lines.append(r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n")

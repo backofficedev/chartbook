@@ -661,9 +661,13 @@ def words_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> tupl
 def words_of(asset: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str], Optional[str]]:
     """What stands beside a chart, of this project or of another: its title, its note, and its line of sources."""
     from chartbook.refs import parse_asset_ref
-    from chartbook.sourcing import entry_of, sources_line
+    from chartbook.sourcing import NotKnownError, entry_of, sources_line
 
-    ref, entry = parse_asset_ref(asset, kind="chart"), entry_of(asset, manifest, base)
+    ref = parse_asset_ref(asset, kind="chart")
+    try:
+        entry = entry_of(asset, manifest, base)
+    except NotKnownError:
+        entry = {}  # its words are then its name alone: that it is not here is said of the link
     title, sources = entry.get("name"), None
     if ref.is_local:
         sources = sources_line("chart", ref.name, manifest, base)

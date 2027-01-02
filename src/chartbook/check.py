@@ -2836,7 +2836,8 @@ def warn_of_charts_with_no_source(manifest: dict, base_dir: Path) -> None:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         for name in names_in(pipeline_manifest):
             data = pipeline_manifest["charts"][name]["data"]
-            unknown = [] if pipeline_manifest["charts"][name].get("sources_line") else sources_behind("chart", name, pipeline_manifest, pipeline_dir)[1]
+            # (Of one that is not pinned yet, or whose version is not here, nothing can be said: that is said of it elsewhere)
+            unknown = [] if pipeline_manifest["charts"][name].get("sources_line") else sources_behind("chart", name, pipeline_manifest, pipeline_dir).silent
             if unknown:
                 warnings.warn(
                     f"[charts.{name}]: {' and '.join(unknown)} does not say where its data are from, so the chart's line of sources has "
