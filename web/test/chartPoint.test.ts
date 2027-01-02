@@ -65,6 +65,10 @@ test("a bar over a name has an address of its words, and is marked by paling the
 test("the dot of a point that is read on the right stands by that axis", () => {
   const right = { ...fig(), data: [fig().data[0], { ...fig().data[1], yaxis: "y2" }] };
   assert.equal(withPoint(right, findPoint(right, "dgs2/2026-12-31")!, "#fff").data[2].yaxis, "y2");
+  // A line beside bars of months goes through the middle of them, and the dot with it
+  const beside = { ...right, data: right.data.map((t: any) => ({ ...t, xperiod: "M1", xperiodalignment: "middle" })) };
+  const dot = withPoint(beside, findPoint(beside, "dgs2/2026-12-31")!, "#fff").data[2];
+  assert.deepEqual([dot.xperiod, dot.xperiodalignment], ["M1", "middle"]);
   assert.equal("yaxis" in withPoint(right, findPoint(right, "dgs10/2026-12-31")!, "#fff").data[2], false);
 });
 

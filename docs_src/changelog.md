@@ -58,6 +58,7 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - A page that is printed or saved as a PDF has each chart whole and in its place, in dark ink on white, from any window and from the dark theme. A chart was as wide as on the screen, and lay over its note, its sources and what followed.
 - The picture that a chart's page downloads is named by the chart's title, and has the title over it and the note and the sources under it.
 - In a paper's PDF a chart's axis goes from its first place to its last, as on the page, and a shaded band that is still open goes to its edge.
+- The dot of a chosen point stands on its line, where that goes through the middle of its months beside bars.
 - On a chart's page a double click, which goes back to the whole chart, no longer chooses a point. The dot of a chosen point is hidden with its line. The chart stays in its place where its only shaded band is out of sight. Under the pointer and under the chart a value is said in its unit, and a worked-out one with five digits and not twelve.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 

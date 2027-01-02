@@ -55,7 +55,8 @@ export function withPoint(drawn: PlotFigure, point: ChartPoint, surface: string)
   const color = trace?.line?.color;
   // In one group of the legend with its line: a click there hides both, and a dot of no line says nothing
   const legendgroup = trace?.legendgroup ?? trace?.meta?.series;
-  const dot = { type: "scatter", mode: "markers", legendgroup, meta: { mark: true }, x: [point.x], y: [point.y], marker: { size: 12, color, line: { color: surface, width: 2 } }, showlegend: false, hoverinfo: "skip", cliponaxis: false, ...(trace?.yaxis && { yaxis: trace.yaxis }) };
+  const over = trace?.xperiod ? { xperiod: trace.xperiod, xperiodalignment: trace.xperiodalignment } : {};
+  const dot = { type: "scatter", mode: "markers", legendgroup, ...over, meta: { mark: true }, x: [point.x], y: [point.y], marker: { size: 12, color, line: { color: surface, width: 2 } }, showlegend: false, hoverinfo: "skip", cliponaxis: false, ...(trace?.yaxis && { yaxis: trace.yaxis }) };
   return { ...drawn, data: [...drawn.data.map((t, i) => (i === point.trace ? { ...t, legendgroup } : t)), dot] };
 }
 

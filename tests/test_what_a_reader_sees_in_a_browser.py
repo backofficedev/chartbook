@@ -429,6 +429,13 @@ data = "dataframe/days"
 y = ["a"]
 shade = [{ label = "Out-of-sample", x = ["2020-01", "2021-12"] }]
 
+[charts.beside]
+name = "A line beside bars"
+data = "dataframe/months"
+type = "bar"
+y = ["a"]
+y2 = ["b"]
+
 [charts.recessions]
 name = "The slope"
 caption = "Shaded: two recessions."
@@ -579,6 +586,14 @@ def test_the_dot_of_a_chosen_point_goes_with_its_line(drawn, page):
     page.emulate_media(color_scheme="dark")
     page.wait_for_timeout(800)
     assert page.evaluate(shown) == [False, False]
+
+
+def test_the_dot_of_a_chosen_point_is_on_its_line_beside_bars(drawn, page):
+    """The line goes through the middle of each month, and the dot stood at its date."""
+    _open(page, drawn, "/p/acme--drawn/chart/beside?part=b/2026-12-01")
+    page.wait_for_function(f"{DRAWN} && document.querySelector('.js-plotly-plot')._fullData.length === 4", timeout=20_000)
+    line, dot = page.evaluate("(() => { const all = document.querySelector('.js-plotly-plot').calcdata, line = all[1], dot = all[3]; return [line.at(-1), dot[0]].map(({ x, y }) => [x, y]); })()")
+    assert line == dot
 
 
 def test_the_drawing_stays_in_its_place_where_its_only_band_is_out_of_sight(drawn, page):

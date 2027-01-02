@@ -1,7 +1,7 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addressOf, areDots, digitsSaid, findPoint, hasPoints, hiddenBands, inRows, shadeRelayout, upright, withAxes, withHidden, withPoint, withWordsUnderThePointer, type AxisRanges, type ChartPoint } from "../chartPoint";
-import { lastYears } from "../chartSpan";
+import { lastYears, standsAt } from "../chartSpan";
 import { loadData, loadPlotly } from "../data";
 import { fmtNum } from "../claimValues";
 import { onPrint, SHEET } from "../paper";
@@ -326,7 +326,7 @@ export function Plot({
       chosen.current = marked;
       const along = marked && (node as any)._fullLayout?.xaxis;
       if (along?.range && along.type !== "category") {
-        const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];
+        const [at, from, to] = [along.d2l(standsAt(fig.data.at(marked!.trace), marked!.x)), ...along.range.map((one: unknown) => along.r2l(one))];
         if (at < Math.min(from, to) || at > Math.max(from, to)) {
           await Plotly.relayout(node, whole(fig, compact, seen.current.hidden));
           if (live) {

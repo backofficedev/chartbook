@@ -35,6 +35,13 @@ function marksOf(t: any, gap: number): Mark[] {
   });
 }
 
+/** Where along the axis a place of a trace stands: a point of a line beside bars of months in the middle of its month, as they do (`xperiod`), and any other where it says. */
+export function standsAt(t: any, x: any): any {
+  if (!t?.xperiod) return x;
+  const [at] = marksOf({ ...t, x: [x] }, 0);
+  return at ? formatMs(at.middle, hasClockTime(at.middle)) : x;
+}
+
 /**
  * Where the axis begins and ends for the last so many years of a chart: it ends after its newest observation, a bar
  * whole, and it begins no earlier than its data do, before the first bar whose middle is in those years. Undefined
