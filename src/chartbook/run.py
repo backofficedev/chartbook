@@ -2487,6 +2487,7 @@ def run(
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
+            above = None  # an environment of a folder that is not trusted, which the script does not get
             if command.strip():
                 used = None if step.source == "git" else _surroundings.in_use(step.directory, os.environ)
                 try:
@@ -2497,7 +2498,6 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.reason = str(RequiresChartbookError.of(step.id, error.needs))
                     break
-                above = None
                 if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):
                     above = _surroundings.passed_over(step.directory)
                 if above is not None:
