@@ -834,7 +834,7 @@ class TestGcWhileASnapshotIsBeingMade:
 class TestWhatGcSaysBeforeItAsks:
     """The size of what goes, in the dry run and before the question: with the removed snapshots' own copies of what stays."""
 
-    def test_a_snapshot_whose_files_a_kept_one_has_too(self, rates, store):
+    def test_a_snapshot_whose_files_a_kept_one_has_too(self, rates, store, a_person_types):
         first = snapshot.make(rates, store=store, made_at=OLD).snapshot
         _chart(rates, "again")
         second = _complete(rates, store, NOW).snapshot
