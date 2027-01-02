@@ -39,7 +39,7 @@ export function findPoint(fig: PlotFigure, address: string): ChartPoint | null {
   if (!t || !Array.isArray(t.x) || !Array.isArray(t.y)) return null;
   const index = t.x.findIndex((x: unknown) => (at !== "" && place(x) === at) || (typeof x === "number" && at !== "" && Number(at) === x));
   const y = t.y[index];
-  return typeof y === "number" ? { trace, index, x: t.x[index], y, name: String(t.name ?? series), unit: typeof t.meta.unit === "string" ? t.meta.unit : undefined } : null;
+  return typeof y === "number" ? { trace, index, x: t.x[index], y, name: String(t.name ?? series), unit: unitWords(fig, trace) || undefined } : null;
 }
 
 /** The figure as it is drawn, with a dot on one of its points; of bars, with the others paler. */
@@ -72,6 +72,33 @@ export const ticksOf = (ends: [number, number]): number => (stepsOf(ends) ?? 5) 
 
 /** Whether the top of a log axis is at its last tick, where the grid has a line. */
 const endsOnATick = (ends: [number, number], ticks: number[]): boolean => ticks.length > 0 && Math.abs(Math.log10(ticks.at(-1)!) - ends[1]) < 1e-9;
+
+/** The bands that a click on the legend has hidden: of the shapes that Plotly has now, and of *before* those that are not drawn now, as where a range leaves them out. */
+export function hiddenBands(shapes: unknown, before: ReadonlySet<string> = new Set()): Set<string> {
+  const hidden = new Set(before);
+  for (const s of Array.isArray(shapes) ? shapes : []) {
+    if (typeof s?.legendgroup !== "string") continue;
+    if (s.visible === "legendonly") hidden.add(s.legendgroup);
+    else hidden.delete(s.legendgroup);
+  }
+  return hidden;
+}
+
+/** The shapes with those bands hidden, as the legend has them: its entry is there, and paler. */
+export const withHidden = (shapes: any[], hidden: ReadonlySet<string>): any[] =>
+  shapes.map((s) => (hidden.has(s?.legendgroup) && s.visible !== false ? { ...s, visible: "legendonly" } : s));
+
+/** What the value of a point is in, in the words that stand over its axis; as its series declares it where that axis has two units of one kind. */
+export function unitWords(fig: PlotFigure, trace: number): string {
+  const unit = fig.data[trace]?.meta?.unit;
+  if (typeof unit !== "string") return "";
+  const axisOf = (t: any) => (t?.yaxis === "y2" ? "yaxis2" : "yaxis");
+  const axis = axisOf(fig.data[trace]);
+  const words = (fig.layout?.annotations ?? []).find((a: any) => a?.name === `unit of ${axis}`)?.text;
+  const alone = fig.data.every((t) => axisOf(t) !== axis || t.meta?.unit === unit);
+  if (typeof words !== "string" || !words || !alone || words === unit) return unit;
+  return /^[A-Z][a-z]/.test(words) ? words[0].toLowerCase() + words.slice(1) : words;
+}
 
 /** What Plotly is told for a vertical axis to go from *low* to *high*: its ticks, the line at 0, and the grid's line at the top, which is a shape (`line_at_the_top` in chartbook.textcharts). */
 export function upright(axis: "yaxis" | "yaxis2", ends: [number, number], ticks?: number[]): Record<string, unknown> {
