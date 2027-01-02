@@ -48,7 +48,7 @@ If your project has charts, read the first list. Snapshots, stores, pins and rev
 
 ### Fixed
 
-- `1Y`, `5Y` and `10Y` over a chart show the newest observation whole, and begin no earlier than the data. The newest bar was cut off.
+- `1Y`, `5Y` and `10Y` over a chart show the newest observation whole, and begin no earlier than the data. The newest bar was cut off. Each is offered only where it shows less than the whole chart.
 - A page that is printed or saved as a PDF has each chart whole and in its place, in dark ink on white. A chart was as wide as on the screen, and lay over what followed.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 - On a Sphinx site the name of a file, such as `dodo.py`, is no longer made a link to a site of that name. An address is written with its `https://`.
@@ -58,6 +58,13 @@ If your project has charts, read the first list. Snapshots, stores, pins and rev
 - `chartbook lock inputs` no longer says that `chartbook.lock` was changed by hand where git never had a table's display file, and `--check` warns of it and does not fail.
 - After data that `chartbook run` did not write changed on purpose, `chartbook snapshot --as-is` and `chartbook lock outputs --update` name the line that locks it, `chartbook lock outputs --as-is --update`. Each named another that was refused.
 - After `mode = "results"` is taken out of `[dependencies]`, a read of a dataframe names the one step that is left, `chartbook lock inputs --update KEY`.
+- **The list for a paper's reviewer says of each asset what `chartbook audit` says of it.** In the workbook that `chartbook claims check-tex --appendix` writes, some claims had "—" for what they were made from, and a chart had no data, no fingerprint and no reviews.
+- `chartbook audit acme/rates:table/errors`, of a table of a dependency, says what the table was made from.
+- After `commit = "..."` is taken out of `[dependencies]`, `chartbook lock --check` says that it was. It said that the pipeline was pinned from a place, and that `[dependencies]` now says the same place.
+- `chartbook lock`, `chartbook lock inputs` and `chartbook snapshot` write `UTC` after the last time of your data, where its column has a time zone: `through 2026-01-05T20:55:00 UTC`.
+- `chartbook snapshot` no longer says "Others use this store" of a store that only you use, where git had no email for you.
+- The small picture of a series that never changes is a line in the middle, and no longer on the bottom edge.
+- A Sphinx site no longer writes an error about its colour mode in the browser's console.
 
 ## [0.9.2] - 2027-01-01
 
