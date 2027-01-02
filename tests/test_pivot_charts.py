@@ -159,6 +159,30 @@ class TestPivotEdgeCases:
         assert "tenor" in msg
         assert "region" not in msg  # only colliding Italy rows were checked!
 
+    SPREADS = pl.DataFrame({
+        "date": [date(2026, 1, 2)] * 3 + [date(2026, 1, 3)] * 3,
+        "country": ["Italy", "United States", "Spain"] * 2,
+        "spread": [92.0, 30.0, 48.0, 93.0, 31.0, 49.0],
+    })
+
+    def _gap(self, formula, lines, df=None):
+        entry = {"data": "dataframe/cds", "pivot": {"on": "country", "values": "spread"}, "y": {**lines, "gap": formula}}
+        return _mk("cds", entry, self.SPREADS if df is None else df, {"date_col": "date", "series": {"spread": {"unit": "bps"}}})
+
+    def test_a_formula_names_an_entity_by_the_short_key_of_its_line(self):
+        """A name with a space cannot be in a formula, and the docs give such an entity a short key, which the formula refused."""
+        figure = self._gap("it - us", {"us": {"column": "United States"}, "it": "Italy"})
+        assert [trace["y"] for trace in figure["data"]] == [[30.0, 31.0], [92.0, 93.0], [62.0, 62.0]]
+        assert self._gap("Italy - us", {"us": {"column": "United States"}})["data"][1]["y"] == [62.0, 62.0]
+
+    def test_a_name_that_is_a_key_and_an_entity_is_refused(self):
+        """Either reading draws numbers, and one of them is wrong."""
+        with pytest.raises(textcharts.TextChartError, match="'Spain' in a formula is two things: the line of 'Italy', and a country of dataframe/cds"):
+            self._gap("Spain - us", {"Spain": {"column": "Italy"}, "us": {"column": "United States"}})
+        # The key of a line that the table has no entity for does not stand in for another's
+        with pytest.raises(textcharts.TextChartError, match="no row where country is 'b'"):
+            self._gap("b - Italy", {"a": {"column": "b"}, "b": {"column": "Spain"}})
+
     def test_pivot_combined_with_log_and_shade_and_lazy_parquet(self, tmp_path):
         # Write 500 entities to parquet; chart asks for 2 — exercises lazy scan pushdown
         rows = [

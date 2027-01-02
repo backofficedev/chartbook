@@ -869,6 +869,24 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
     return wide, "_x", found, x_meta
 
 
+def _short_keys(spec: Spec, frame, series: Mapping[str, Any], wanted: Mapping[str, list[str]]) -> dict[str, str]:
+    """Of the names in the formulas of a pivoted chart, those that are the key of another line, each with its entity: after ``y.us = { column = "United States" }``, ``us``. :raises TextChartError: Where the table has an entity of that very name too."""
+    import polars as pl
+
+    from chartbook.formats import _this_column
+
+    assert spec.pivot is not None
+    lines = {line.key: line.column for line in spec.lines if not line.formula and line.key != line.column}
+    short = {said: lines[said] for line in spec.lines if line.formula for said in wanted[line.key] if said in lines}
+    on_col, _ = _resolve_column(spec.pivot.on, series)
+    if short and on_col in frame.collect_schema():
+        both = frame.select(_this_column(on_col).cast(pl.String).alias("_on")).filter(pl.col("_on").is_in(list(short))).head(1).collect()
+        if not both.is_empty():
+            key = both["_on"][0]
+            raise TextChartError(f"{key!r} in a formula is two things: the line of {short[key]!r}, and a {on_col} of {spec.data}. Give that line another key.")
+    return short
+
+
 def _prepare_frame(spec: Spec, frame, dataframe: Mapping[str, Any]) -> tuple[Any, str, str, Mapping[str, Any], dict[str, tuple[str, Mapping[str, Any]]], dict[str, list[str]]]:
     """Resolve columns (wide or pivoted) and collect the minimal frame needed for rendering."""
     from chartbook.formats import _this_column
@@ -881,8 +899,10 @@ def _prepare_frame(spec: Spec, frame, dataframe: Mapping[str, Any]) -> tuple[Any
     wanted = {line.key: formulas.names(formulas.parse(line.formula)) if line.formula else [line.column] for line in spec.lines}
     flat_wanted = list(dict.fromkeys(one for named in wanted.values() for one in named))
     if spec.pivot is not None:
-        rows, x_col, found, x_meta = _pivot_frame(spec, frame, series, x_name, flat_wanted)
-        return rows, x_name, x_col, x_meta, found, wanted
+        short = _short_keys(spec, frame, series, wanted)
+        entities = [short.get(one, one) if line.formula else one for line in spec.lines for one in wanted[line.key]]
+        rows, x_col, found, x_meta = _pivot_frame(spec, frame, series, x_name, list(dict.fromkeys(entities)))
+        return rows, x_name, x_col, x_meta, {**found, **{key: found[entity] for key, entity in short.items()}}, wanted
     schema = frame.collect_schema()
     found = {said: _resolve_column(said, series) for said in flat_wanted}
     x_resolved, x_meta = _resolve_column(x_name, series)
@@ -1631,7 +1651,8 @@ def drawn_words(name: Optional[str], entry: Mapping[str, Any], dataframe: Mappin
         series = dataframe.get("series") if isinstance(dataframe.get("series"), Mapping) else {}
         shared = _resolve_column(entry["pivot"]["values"].strip(), series)[1].get("unit") if pivoted else None
         wanted = {said for line in lines for said in (formulas.names(formulas.parse(line.formula)) if line.formula else [line.column])}
-        declared = {said: (said, {"unit": shared or _unit_on_its_lines(said, lines)}) if pivoted else _resolve_column(said, series) for said in wanted}
+        short = {line.key: line.column for line in lines if not line.formula}  # with `pivot`, a formula may name a line by its key (_short_keys)
+        declared = {said: (said, {"unit": shared or _unit_on_its_lines(short.get(said, said), lines)}) if pivoted else _resolve_column(said, series) for said in wanted}
         stored = {said: _canonical(one.get("unit")) for said, (_, one) in declared.items()}
         found = {}
         for line in lines:
@@ -1660,7 +1681,7 @@ def _how_to_say(line: Line, tree, stored: Mapping[str, Optional[str]], found: Ma
     if not pivoted:
         like = f"If it is in {unit} too, say so where the dataframe is declared: {_declared_in(bare, found[bare], unit)}." if unit else "Say what it is in where the dataframe is declared."
         return f"{bare!r} has no unit. {like} Or {its[0].lower()}{its[1:]}"
-    its_line = next((one for one in lines if not one.formula and one.column == bare), None)
+    its_line = next((one for one in lines if not one.formula and bare in (one.column, one.key)), None)
     like = f" If it is in {unit} too, say so on its line: {_as_written(replace(its_line, unit=unit))}. Or {its[0].lower()}{its[1:]}" if unit and its_line else f" {its}"
     return f"{bare!r} has no unit.{like}"
 

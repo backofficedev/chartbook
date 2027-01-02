@@ -68,6 +68,8 @@ myst_enable_extensions = [
     "strikethrough",
     "tasklist",
 ]
+# An address with its https:// is made a link, and the name of a file is not: dodo.py and plotly.py end as sites do
+myst_linkify_fuzzy_links = False
 myst_url_schemes = ["mailto", "http", "https"]
 # "$5M to $3M" stays text, and the links between such amounts stay links
 myst_dmath_allow_digits = False

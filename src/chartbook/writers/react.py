@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote
 
-from chartbook import chartstyle, jsonfile, textcharts
+from chartbook import chartstyle, chartwords, jsonfile, textcharts
 from chartbook.models import scores_said
 from chartbook.shown import limits_of, said_of
 from chartbook.snapshot import let_through_said
@@ -1328,6 +1328,7 @@ class ReactWriter(SphinxWriter):
             from chartbook.provenance import sources_line
 
             view["sources_line"] = sources_line(record, self.records)
+            view.update(chartwords.shown_of(stored or record))
         location = record.get("location") or {}
         view["location"] = {
             k: location[k]
@@ -2122,6 +2123,15 @@ class ReactWriter(SphinxWriter):
                     )
                     if body_embeds:
                         view["body_cb_embeds"] = body_embeds
+                # The numbers in its words that the check holds to the value each links to: a claim with none has words only
+                said = [(record.get("stored") or record).get("body"), record.get("write_up") if "write_up" in record else self._write_up_text(record)]
+                cited = sum(
+                    crosslinks.label_is_checked(link)
+                    for words in said if isinstance(words, str)
+                    for link in crosslinks.extract_links(words, owner_claim=owner_claim, require_kind=False)
+                )
+                if cited:
+                    view["numbers_cited"] = cited
             text =self._write_up_text(record)
             if text:
                 from chartbook.config import stored_version_build

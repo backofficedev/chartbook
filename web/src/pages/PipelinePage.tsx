@@ -1,5 +1,5 @@
 import { own } from "../own";
-import { fmtScore } from "../claimValues";
+import { claimHolds, fmtScore } from "../claimValues";
 import { hasLineage } from "../lineageScale";
 import { claimsAndTablesLead, counted } from "../text";
 import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
@@ -233,14 +233,9 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                     <section key={kind} data-kind-list={kind}>
                       <SectionTitle aside={howMany(list.length, all.length)}>{kindLabel(kind)}</SectionTitle>
                       <Card className="divide-y divide-line overflow-hidden">
-                        {claimPages.shown.map((c) => {
-                          const meta = c.table
-                            ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
-                            : c.values && Object.keys(c.values).length
-                              ? counted(Object.keys(c.values).length, "value")
-                              : "words only";
-                          return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
-                        })}
+                        {claimPages.shown.map((c) => (
+                          <AssetRow key={c.id} r={c} icon={Quote} meta={claimHolds(c)} />
+                        ))}
                       </Card>
                       {claimPages.pager}
                     </section>

@@ -2,6 +2,7 @@
 // ({value, se, p_value, …}) or a vector ({values}) one row. The values views of the claim and
 // table pages and of an embed all read them so; tested by Node (test/claimValues.test.ts).
 import { own } from "./own.ts";
+import { counted } from "./text.ts";
 
 /** Whether a value is an estimate: a table with a `value`. */
 export const isEstimate = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v) && "value" in v;
@@ -62,6 +63,14 @@ export function cellText(v: unknown): string {
     }
   }
   return String(typeof v === "number" ? withoutNoise(v) : v);
+}
+
+/** What a claim has for its numbers, as a list says it: the rows of its table, its values, or the numbers in its words that link to the value they are. */
+export function claimHolds(r: { table?: { row_count?: number; rows: unknown[] }; values?: Record<string, any>; numbers_cited?: number }): string {
+  if (r.table) return counted(r.table.row_count ?? r.table.rows.length, "row");
+  const values = r.values && typeof r.values === "object" ? Object.keys(r.values).length : 0;
+  if (values) return counted(values, "value");
+  return r.numbers_cited ? `cites ${counted(r.numbers_cited, "number")}` : "words only";
 }
 
 /** One row of a values view: its part, the value as text, its unit, and its details (SE, CI, p, n, bounds). */

@@ -22,6 +22,7 @@ chartbook
 ../apidocs/chartbook/chartbook.textcharts
 ../apidocs/chartbook/chartbook.formulas
 ../apidocs/chartbook/chartbook.shown
+../apidocs/chartbook/chartbook.chartwords
 ../apidocs/chartbook/chartbook.sourcing
 ../apidocs/chartbook/chartbook.texir
 ../apidocs/chartbook/chartbook.export_tex

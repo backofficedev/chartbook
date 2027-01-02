@@ -8,6 +8,8 @@ import unicodedata
 from typing import Any, Iterable, Mapping, NamedTuple
 from urllib.parse import unquote
 
+from chartbook import chartwords
+
 #: Words so common that a search neither asks a record for them nor shows the words around them, unless they are all
 #: that was typed. What was typed is still found whole with them in it ("curve at the end"). The site's search has the
 #: same list (STOP_WORDS in web/src/search.ts): web/test/search_cases.json holds both to it.
@@ -30,7 +32,7 @@ RANKS = {
     "source": 4.6,  # its source or provider is called so, or a link to one ends in that code (DGS10)
     "maintainer": 4.7,  # a pipeline that this person maintains, or contributes to
     "maintained": 4.8,  # and what that pipeline makes
-    "text": 5,  # its write-up, its pipeline's pages or a notebook's markdown say it
+    "text": 5,  # its write-up, its pipeline's pages, a notebook's markdown, or a chart's note, lines and bands say it
     "words": 6,  # each word is somewhere in the record
     "letters": 7,  # the letters typed, in order and close together, in its name or the last part of its ID
 }
@@ -163,7 +165,8 @@ def _abbreviates(typed: str, text: str) -> bool:
 def _text_of(record: Mapping[str, Any]) -> str:
     pages = record.get("pages")
     page_vals = list(pages.values()) if isinstance(pages, Mapping) else []
-    parts = [record.get("body"), record.get("docs_text"), record.get("search_text"), *page_vals]
+    of_a_chart = [" · ".join(chartwords.words_of(record))] if _is(record, "chart") else []
+    parts = [record.get("body"), *of_a_chart, record.get("docs_text"), record.get("search_text"), *page_vals]
     return "\n\n".join(p for p in parts if isinstance(p, str) and p)
 
 

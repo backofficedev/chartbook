@@ -2,6 +2,7 @@
 // write-ups, site pages and notebooks' markdown. Pure functions, tested by Node (test/search.test.ts).
 // `chartbook search` finds by the same rule (src/chartbook/search.py): test/search_cases.json asks both for one order.
 import type { Rec } from "./data";
+import { chartWords } from "./chartLines.ts";
 import { keyColumns, rowKey } from "./claimValues.ts";
 import { A_FORMULA, decodeReferences, holdsALink, withoutCharts, withoutFormulas, withoutMarkers } from "./text.ts";
 
@@ -31,7 +32,7 @@ export const RANKS = {
   source: 4.6, // its source or provider is called so, or a link to one ends in that code (DGS10)
   maintainer: 4.7, // a pipeline that this person maintains, or contributes to
   maintained: 4.8, // and what that pipeline makes
-  text: 5, // its write-up, its pipeline's pages or a notebook's markdown say it
+  text: 5, // its write-up, its pipeline's pages, a notebook's markdown, or a chart's note, lines and bands say it
   words: 6, // each word is somewhere in the record
   letters: 7, // the letters typed, in order and close together, in its name or the last part of its ID
 } as const;
@@ -47,10 +48,10 @@ export function folded(s: string): string {
   return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[łøđß]/g, (c) => PLAIN[c]);
 }
 
-/** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown. */
+/** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown, a chart's note and the names of what it draws. */
 export function textOf(r: Rec): string {
   const pages = r.pages && typeof r.pages === "object" ? Object.values(r.pages) : [];
-  return [typeof r.body === "string" ? withoutCharts(r.body) : r.body, r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n");
+  return [typeof r.body === "string" ? withoutCharts(r.body) : r.body, r.kind === "Chart" ? chartWords(r).join(" · ") : undefined, r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string" && v !== "").join("\n\n");
 }
 
 /** What is looked for in a text: where *at* finds it, which is where it starts a word; and for what was typed whole, *anywhere* it is. */

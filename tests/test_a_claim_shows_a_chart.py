@@ -271,6 +271,7 @@ def test_numbers_along_the_axis_have_limits_and_names_have_none():
 def test_limits_in_words():
     assert shown.in_words({"x_range": "2024-01..2024-12"}) == "2024-01 to 2024-12"
     assert shown.in_words({"y2_range": "..5", "x_range": "2024..", "y_range": "-1..1"}) == "from 2024, vertical axis -1 to 1, right axis to 5"
+    assert shown.in_words({"x_range": "1900..2000", "y_range": "5000..30000.5", "y2_range": "-1200..0.12345"}) == "1900 to 2000, vertical axis 5,000 to 30,000.5, right axis -1,200 to 0.12345"
 
 
 @pytest.mark.parametrize("framework", ["react", "sphinx"])

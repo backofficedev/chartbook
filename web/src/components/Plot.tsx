@@ -1,9 +1,11 @@
 import { Download, Maximize2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, areDots, findPoint, formatMs, hasClockTime, hasPoints, inRows, isoMs, shadeRelayout, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { addressOf, areDots, findPoint, hasPoints, hiddenBands, inRows, shadeRelayout, upright, withAxes, withHidden, withPoint, type AxisRanges, type ChartPoint } from "../chartPoint";
+import { lastYears } from "../chartSpan";
 import { loadData, loadPlotly } from "../data";
-import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
-import { token, useTheme } from "../theme";
+import { fmtNum } from "../claimValues";
+import { pictureOf, themeFigure, type PlotFigure as Figure } from "../plotTheme";
+import { inTheLight, token, useTheme } from "../theme";
 import { CopyButton, cx } from "./ui";
 
 const RANGES = [
@@ -29,16 +31,6 @@ function withEnds(fig: Figure): Figure {
   if (!hasPoints(fig) || axis?.range || !["date", "linear"].includes(axis?.type) || fig.data.some((t) => t.type !== "scatter" || (String(t.mode).includes("markers") && !areDots(t)))) return fig;
   const ends = fig.data.flatMap((t) => [t.x[0], t.x.at(-1)]).sort((a, b) => (typeof a === "number" ? a - b : a < b ? -1 : 1));
   return ends.length && ends[0] !== ends.at(-1) ? { ...fig, layout: { ...fig.layout, xaxis: { ...axis, range: [ends[0], ends.at(-1)] } } } : fig;
-}
-
-function lastXMs(fig: Figure): number | null {
-  let best: number | null = null;
-  for (const t of fig.data) {
-    if (!Array.isArray(t.x) || !t.x.length) continue;
-    const v = isoMs(String(t.x[t.x.length - 1]));
-    if (Number.isFinite(v) && (best == null || v > best)) best = v;
-  }
-  return best;
 }
 
 /** Each vertical axis fitted to its data, the one on the right too, which a claim's own limits may have set. */
@@ -85,16 +77,19 @@ function wholeXEnds(fig: Figure): unknown[] | undefined {
   return withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
 }
 
-/** Wrap long shade legend labels on narrow viewports, matching trace names. */
-function wrapShapes(fig: Figure, shapes: any[] | undefined): any[] | undefined {
+type Hidden = ReadonlySet<string>;
+
+/** The shaded bands as this screen has them: a long name in rows, as a line's is, and those hidden that a click on the legend hid. */
+function wrapShapes(fig: Figure, shapes: any[] | undefined, hidden: Hidden): any[] | undefined {
   if (!hasPoints(fig) || !Array.isArray(shapes)) return shapes;
-  return shapes.map((s: any) => (s?.type === "rect" && s.showlegend && s.name ? { ...s, name: inRows(String(s.name), letters()).join("<br>") } : s));
+  return withHidden(shapes.map((s: any) => (s?.type === "rect" && s.showlegend && s.name ? { ...s, name: inRows(String(s.name), letters()).join("<br>") } : s)), hidden);
 }
 
 /** Restored or re-clipped shaded shapes + legend/margin state for a range button or replay after "All". */
 function shapesFor(
   fig: Figure,
   compact: boolean,
+  hidden: Hidden,
   xEnds?: [string | number, string | number],
   yEnds?: [number, number],
   useWholeTop = true,
@@ -105,7 +100,7 @@ function shapesFor(
     { ...fig, layout: { ...fig.layout, shapes: patch.shapes, ...(typeof patch.showlegend === "boolean" ? { showlegend: patch.showlegend } : {}) } },
     compact,
   );
-  const shapes = wrapShapes(fig, out.layout.shapes);
+  const shapes = wrapShapes(fig, out.layout.shapes, hidden);
   return {
     shapes,
     ...(typeof patch.showlegend === "boolean" ? { showlegend: patch.showlegend } : {}),
@@ -114,9 +109,9 @@ function shapesFor(
 }
 
 /** What a chart is told to show the whole of itself. */
-function whole(fig: Figure, compact = false): Record<string, unknown> {
+function whole(fig: Figure, compact: boolean, hidden: Hidden): Record<string, unknown> {
   const ends = wholeXEnds(fig);
-  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...shapesFor(fig, compact), ...fitted(fig) };
+  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...shapesFor(fig, compact, hidden), ...fitted(fig) };
 }
 
 function themed(fig: Figure, compact: boolean): Figure {
@@ -130,6 +125,21 @@ function themed(fig: Figure, compact: boolean): Figure {
     series: Array.from({ length: 8 }, (_, i) => token(`c${i + 1}`)),
     shades: [token("shade-1"), token("shade-2")],
   });
+}
+
+/** The figure as Plotly is given it: in the page's colours, its legend and names as this screen has room for them, and a dot on the chosen point. */
+function drawingOf(fig: Figure, node: HTMLElement, { compact, marked, hidden }: { compact: boolean; marked: ChartPoint | null; hidden: Hidden }): Figure {
+  const plain = themed(fig, compact);
+  // On a phone a long name goes on in a second row: what it ends with is what tells it from the next
+  if (hasPoints(fig)) {
+    plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters()).join("<br>") }));
+    plain.layout.shapes = wrapShapes(fig, plain.layout.shapes, hidden);
+  }
+  // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
+  if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - taller(fig), 120) };
+  // Down to the left: as Plotly slants them, the last one leaves a band free at the right of the chart
+  if (slantedNames(fig)) plain.layout.xaxis = { ...plain.layout.xaxis, tickangle: -40 };
+  return marked ? withPoint(plain, marked, token("surface")) : plain;
 }
 
 /** Its drawing scales with its box: Plotly sizes it in pixels, for the screen, and a printed page is narrower (index.css, print). */
@@ -197,7 +207,21 @@ export function Plot({
   const told = useRef(onPoint);
   told.current = onPoint;
   // What is seen of the chart, by a button or by hand: Plotly draws anew for a chosen point and for the dark, and forgets a range that a button set
-  const seen = useRef<{ of: Figure | null; view: Record<string, unknown> }>({ of: null, view: {} });
+  const seen = useRef<{ of: Figure | null; view: Record<string, unknown>; hidden: Hidden }>({ of: null, view: {}, hidden: new Set() });
+  /** The bands hidden by now: Plotly tells of a click on the legend in another event than of a zoom, so they are read where they are asked for. */
+  const hiddenNow = (): Hidden => (seen.current.hidden = hiddenBands((el.current as any)?.layout?.shapes, seen.current.hidden));
+  /** Downloads the chart as it is seen, in the light on white: a picture goes into a paper or on a slide. */
+  const save = useRef(() => {});
+  save.current = () => {
+    const node = el.current as any;
+    if (!fig || !node?._fullLayout || !window.Plotly) return;
+    const how = { compact, marked, hidden: hiddenNow() };
+    const picture = pictureOf(node, drawingOf(fig, node, how), inTheLight(() => drawingOf(fig, node, how)));
+    window.Plotly.downloadImage(picture, { format: "png", scale: 2, width: node.clientWidth, height: node.clientHeight, filename: chartKey ?? "chart" });
+  };
+
+  // One function while the page is open: to a button that is another one each time Plotly makes the chart anew, and forgets what was hidden
+  const saves = useCallback(() => save.current(), []);
 
   useEffect(() => {
     if (!fig || !el.current) return;
@@ -205,23 +229,16 @@ export function Plot({
     const node = el.current;
     loadPlotly().then(async (Plotly) => {
       if (!live) return;
-      const plain = themed(fig, compact);
-      // On a phone a long name goes on in a second row: what it ends with is what tells it from the next
-      if (hasPoints(fig)) {
-        plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters()).join("<br>") }));
-        plain.layout.shapes = wrapShapes(fig, plain.layout.shapes);
-      }
-      // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
-      if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - taller(fig), 120) };
-      // Down to the left: as Plotly slants them, the last one leaves a band free at the right of the chart
-      if (slantedNames(fig)) plain.layout.xaxis = { ...plain.layout.xaxis, tickangle: -40 };
-      const t = marked ? withPoint(plain, marked, token("surface")) : plain;
+      if (seen.current.of !== fig) seen.current = { of: fig, view: {}, hidden: new Set() };
+      else hiddenNow();
+      const t = drawingOf(fig, node, { compact, marked, hidden: seen.current.hidden });
       // A double click goes back to what was drawn at first; Plotly's own way fits the axes to the data, off their ticks.
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
-      const config = { displaylogo: false, showSendToCloud: false, responsive: true, ...(hasPoints(fig) && { doubleClick: "reset" }), displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
+      const config = { displaylogo: false, showSendToCloud: false, responsive: true, ...(hasPoints(fig) && { doubleClick: "reset" }), displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover",
+        // Plotly's own camera takes the page's colours, light letters on nothing in the dark
+        modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d", "toImage"], modeBarButtonsToAdd: [{ name: "picture", title: "Download PNG", icon: Plotly.Icons.camera, click: saves }] };
       await Plotly.react(node, { data: t.data, layout: { ...t.layout, uirevision: chartKey ?? "chart" }, frames: t.frames, config });
       if (!live) return;
-      if (seen.current.of !== fig) seen.current = { of: fig, view: {} };
       const all = fitted(fig);
       // With the lines, ticks, and restored shading that go with the whole of a chart, where a claim shows a part of it and that was left
       const atWholeY = Array.isArray(all["yaxis.range"]) && String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]);
@@ -237,9 +254,9 @@ export function Plot({
         (!viewX || String(viewX) === String(fig.layout?.xaxis?.range)) &&
         (!viewYRaw || String(viewYRaw) === String(fig.layout?.yaxis?.range));
       const before = atWholeY
-        ? { ...seen.current.view, ...shapesFor(fig, compact, isWholeX ? undefined : viewX), ...all }
+        ? { ...seen.current.view, ...shapesFor(fig, compact, seen.current.hidden, isWholeX ? undefined : viewX), ...all }
         : !sameAsFig && (viewX || viewYLinear)
-          ? { ...seen.current.view, ...shapesFor(fig, compact, viewX, viewYLinear, false) }
+          ? { ...seen.current.view, ...shapesFor(fig, compact, seen.current.hidden, viewX, viewYLinear, false) }
           : seen.current.view;
       if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
       if (!live) return;
@@ -252,9 +269,9 @@ export function Plot({
       if (along?.range && along.type !== "category") {
         const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];
         if (at < Math.min(from, to) || at > Math.max(from, to)) {
-          await Plotly.relayout(node, whole(fig, compact));
+          await Plotly.relayout(node, whole(fig, compact, seen.current.hidden));
           if (live) {
-            seen.current = { of: fig, view: viewOf(node) };
+            seen.current.view = viewOf(node);
             setRange("All");
           }
         }
@@ -274,7 +291,7 @@ export function Plot({
       if (hasPoints(fig) && Array.isArray(fig.layout.yaxis?.range)) (node as any).on?.("plotly_doubleclick", () => setTimeout(() => {
         if (!live) return;
         const back = fig.layout.shapes ? themed(fig, compact) : null;
-        const backShapes = back ? { shapes: wrapShapes(fig, back.layout.shapes), showlegend: fig.layout.showlegend, ...(back.layout.margin?.t != null ? { "margin.t": back.layout.margin.t } : {}) } : {};
+        const backShapes = back ? { shapes: wrapShapes(fig, back.layout.shapes, hiddenNow()), showlegend: fig.layout.showlegend, ...(back.layout.margin?.t != null ? { "margin.t": back.layout.margin.t } : {}) } : {};
         Plotly.relayout(node, { ...backShapes, ...upright("yaxis", fig.layout.yaxis.range, fig.layout.yaxis.tickvals) });
         setRange(axes?.xaxis ? "" : "All");
       }));
@@ -282,9 +299,14 @@ export function Plot({
       (node as any).removeAllListeners?.("plotly_relayout");
       (node as any).on?.("plotly_relayout", (change: any) => {
         const ends = wholeXEnds(fig);
-        seen.current = { of: fig, view: viewOf(node) };
+        seen.current = { of: fig, view: viewOf(node), hidden: hiddenNow() };
         const along = seen.current.view["xaxis.range"];
-        if (change?.["xaxis.autorange"] === true || (ends && along && String(along) === String(ends))) setRange("All");
+        // Of a chart of eight years, 10Y shows the whole too, and stays the button that was pressed
+        const pressed = (id: string) => {
+          const years = RANGES.find((r) => r.id === id)?.years;
+          return Boolean(years) && String(lastYears(fig, years!)) === String(along);
+        };
+        if (change?.["xaxis.autorange"] === true || (ends && along && String(along) === String(ends))) setRange((was) => (pressed(was) ? was : "All"));
         else if (change && "xaxis.range[0]" in change) setRange("");
       });
     }).catch((e) => {
@@ -306,14 +328,9 @@ export function Plot({
   function pick(id: string, years: number) {
     setRange(id);
     if (!fig || !el.current || !window.Plotly) return;
-    if (!years) return window.Plotly.relayout(el.current, whole(fig, compact));
-    const endMs = lastXMs(fig) ?? Date.now();
-    const end = new Date(endMs);
-    const start = new Date(endMs);
-    start.setUTCFullYear(end.getUTCFullYear() - years);
-    const timed = hasClockTime(endMs) || hasClockTime(start.getTime());
-    const xEnds: [string, string] = [formatMs(start.getTime(), timed), formatMs(endMs, timed)];
-    window.Plotly.relayout(el.current, { "xaxis.range": xEnds, ...shapesFor(fig, compact, xEnds), ...fitted(fig) });
+    const xEnds = years ? lastYears(fig, years) : undefined;
+    const hidden = hiddenNow();
+    window.Plotly.relayout(el.current, xEnds ? { "xaxis.range": xEnds, ...shapesFor(fig, compact, hidden, xEnds), ...fitted(fig) } : whole(fig, compact, hidden));
   }
 
   return (
@@ -338,7 +355,7 @@ export function Plot({
           <div className="flex items-center gap-1">
             <button
               title="Download PNG"
-              onClick={() => window.Plotly?.downloadImage(el.current, { format: "png", scale: 2, filename: chartKey ?? "chart" })}
+              onClick={() => save.current()}
               className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink"
             >
               <Download className="size-4" />
@@ -359,7 +376,7 @@ export function Plot({
           {marked ? (
             <>
               <span className="text-ink">
-                {marked.name}, {String(marked.x)}: {marked.y}
+                {marked.name}, {String(marked.x)}: {fmtNum(marked.y, true)}
                 {marked.unit ? ` ${marked.unit}` : ""}
               </span>
               <code>{`${address}#${point}`}</code>

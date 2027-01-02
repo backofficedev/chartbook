@@ -1,5 +1,6 @@
 """Tests for the validation module."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -528,3 +529,17 @@ class TestValidateSourceFiles:
         manifest = load_manifest(catalog_project_inline_docs)
         missing = validate_source_files(manifest, catalog_project_inline_docs)
         assert not any(mf.file_type == "dataframe_docs" for mf in missing)
+
+
+@pytest.mark.parametrize("conf", ["docs_src/conf.py", "src/chartbook/docs_src_pipeline/conf.py.j2", "src/chartbook/docs_src_catalog/conf.py.j2"])
+def test_the_name_of_a_file_is_not_made_a_link(conf):
+    """`.py` ends a site's name as `.com` does: every dodo.py in the text was a link to http://dodo.py, which is nowhere."""
+    from markdown_it.renderer import RendererHTML
+    from myst_parser.config.main import MdParserConfig
+    from myst_parser.parsers.mdit import create_md_parser
+
+    said = (Path(__file__).resolve().parents[1] / conf).read_text(encoding="utf-8")
+    settings = {name: value == "True" for name, value in re.findall(r"^myst_(linkify_fuzzy_links) = (True|False)", said, re.M)}
+    assert '"linkify",' in said
+    page = create_md_parser(MdParserConfig(enable_extensions={"linkify"}, **settings), RendererHTML).render("Run dodo.py, then see plotly.py, notes.md and https://example.com/a.")
+    assert re.findall(r'href="([^"]*)"', page) == ["https://example.com/a"]

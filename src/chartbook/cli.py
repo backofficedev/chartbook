@@ -2898,12 +2898,14 @@ def _table_in(folder, entry: dict) -> "dict | None":
 def _with_the_sites_words(index: dict, site_file) -> "list | None":
     """The records of a site's index, each with the words its pages show, which a React site keeps in ``site.js`` and not in its index: its write-up, its pages, the text of its table, the links of its sources (a series code is in one). None where that file is not there or cannot be read."""
 
+    from chartbook import chartwords
+
     records = [r for r in index.get("records") or [] if isinstance(r, dict)]
     with contextlib.suppress(OSError, ValueError, AttributeError, TypeError, KeyError, RecursionError):
         text = site_file.read_text(encoding="utf-8")
         site = jsonfile.loads(text[text.index("{"):].rstrip().removesuffix(";"))
         shown = {view["id"]: view for view in site["records"] if isinstance(view, dict) and isinstance(view.get("id"), str)}
-        words = ("docs_text", "body", "search_text", "pages", "table", "values", "sources", "providers", "provider_links", "maintainer", "contributors")
+        words = ("docs_text", "body", "search_text", "pages", "table", "values", "sources", "providers", "provider_links", "maintainer", "contributors", *chartwords.FIELDS)
         return [{**r, **{k: v for k in words if (v := shown.get(r.get("id"), {}).get(k)) and not r.get(k)}} for r in records]
     return None
 
@@ -2911,7 +2913,8 @@ def _with_the_sites_words(index: dict, site_file) -> "list | None":
 def _of_plain_types(record: dict) -> dict:
     """A stored record without the fields ``search`` reads that are not of the type an index has: others can write to a store."""
     types = {"docs_text": str, "body": str, "search_text": str, "collection": str, "format": str, "pages": dict, "tags": list, "location": dict, "docs": dict, "columns": list, "values": dict,
-             "table": dict, "maintainer": str, "contributors": list, "sources": list, "providers": list, "provider_links": list}
+             "table": dict, "maintainer": str, "contributors": list, "sources": list, "providers": list, "provider_links": list,
+             "caption": str, "lines": list, "bands": list, "traces": list}
     kept = {k: v for k, v in record.items() if k not in types or isinstance(v, types[k])}
     if "columns" in kept:
         kept["columns"] = [column for column in kept["columns"] if isinstance(column, dict)]
@@ -2924,7 +2927,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
     """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
     from pathlib import Path
 
-    from chartbook import tomlfile
+    from chartbook import chartwords, tomlfile
     from chartbook.refs import KIND_TABLES
 
     records = _ls_records(manifest)
@@ -2947,6 +2950,8 @@ def _search_records_from_manifest(manifest, base_dir=None):
                     if folder is not None and not rec.get("docs_text") and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                         rec["docs_text"] = _write_up_in(folder, entry["docs_path"])
                     rec.update({k: entry[k] for k in ("sources", "providers", "provider_links") if entry.get(k)})
+                    if kind == "chart":
+                        rec.update({**chartwords.shown_of(entry), **({"caption": entry["caption"]} if isinstance(entry.get("caption"), str) else {})})
                     if kind == "table" and folder is not None and (rows := _table_in(folder, entry)):
                         rec["table"] = rows
                     if kind in ("claim", "table"):
@@ -2996,6 +3001,8 @@ def _search_records_from_manifest(manifest, base_dir=None):
                     eid = entry.get("id")
                     if not eid:
                         continue
+                    if entry.get("kind") == "Chart" and "lines" not in entry:
+                        entry = {**entry, **chartwords.shown_of(entry)}  # of a snapshot's own index, which has its entry
                     rec = by_id.get(eid)
                     if rec is None and entry.get("kind") != "Pipeline":
                         try:
@@ -3004,7 +3011,7 @@ def _search_records_from_manifest(manifest, base_dir=None):
                             rec = None
                     if rec is None:
                         continue
-                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values", "table", "maintainer", "contributors", "sources", "providers", "provider_links"):
+                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location", "columns", "values", "table", "maintainer", "contributors", "sources", "providers", "provider_links", *chartwords.FIELDS):
                         if entry.get(field) and not rec.get(field):
                             rec[field] = entry[field]
                     docs_obj = entry.get("docs")

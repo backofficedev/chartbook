@@ -622,7 +622,8 @@ def test_a_mode_that_is_gone_from_the_manifest_is_not_asked_to_be_removed(sandbo
 
 @pytest.mark.parametrize("entry", [
     'y = ["ten", "two"]', 'y.slope = "ten - two"', 'y.ten = { label = "Ten" }\ny2.wide = { formula = "100 * (ten - two)", unit = "bps" }', 'y = ["two"]\ny2.more = { column = "jobs", label = "Jobs" }',
-    'pivot = { on = "which", values = "value" }\ny.a = { unit = "pct" }\ny.b = { unit = "pct" }\ny.less = "a - b"', 'pivot = { on = "which", values = "ten" }\ny = ["a", "b"]',
+    'pivot = { on = "which", values = "value" }\ny.a = { unit = "pct" }\ny.b = { unit = "pct" }\ny.less = "a - b"',
+    'pivot = { on = "which", values = "value" }\ny.us = { column = "a", unit = "pct" }\ny.it = { column = "b", unit = "pct" }\ny.gap = "us - it"', 'pivot = { on = "which", values = "ten" }\ny = ["a", "b"]',
 ])
 def test_what_a_review_covers_is_what_the_figure_prints(entry):
     """The words are worked out twice, with the data and without them: the two say one thing, or a review covers what nobody sees."""
