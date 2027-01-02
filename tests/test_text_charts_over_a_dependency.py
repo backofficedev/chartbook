@@ -618,3 +618,24 @@ def test_a_mode_that_is_gone_from_the_manifest_is_not_asked_to_be_removed(sandbo
         without = told(*asked)
         assert "Remove mode" not in without and "[dependencies] declares" not in without
         assert 'chartbook.lock still has the pin of \'bank/macro\' that was made with mode = "results"' in without
+
+
+@pytest.mark.parametrize("entry", [
+    'y = ["ten", "two"]', 'y.slope = "ten - two"', 'y.ten = { label = "Ten" }\ny2.wide = { formula = "100 * (ten - two)", unit = "bps" }', 'y = ["two"]\ny2.more = { column = "jobs", label = "Jobs" }',
+    'pivot = { on = "which", values = "value" }\ny.a = { unit = "pct" }\ny.b = { unit = "pct" }\ny.less = "a - b"', 'pivot = { on = "which", values = "ten" }\ny = ["a", "b"]',
+])
+def test_what_a_review_covers_is_what_the_figure_prints(entry):
+    """The words are worked out twice, with the data and without them: the two say one thing, or a review covers what nobody sees."""
+    import tomli
+
+    days = [date(2020, month, 1) for month in range(1, 7)]
+    frame = pl.DataFrame({
+        "date": [day for day in days for _ in "ab"], "which": ["a", "b"] * 6, **{key: [float(at) for at in range(12)] for key in ("ten", "two", "jobs", "value")},
+    })
+    frame = frame if "pivot" in entry else frame.unique("date", keep="first")
+    dataframe = {"date_col": "date", "series": {"ten": {"name": "10-year", "unit": "pct"}, "two": {"unit": "pct"}, "jobs": {"unit": "count:k"}}}
+    chart = {"data": "dataframe/rates", **dict(zip(("path", "preview_path"), textcharts.paths_of("mine"))), **tomli.loads(entry)}
+    figure = textcharts.make_figure("mine", chart, frame, dataframe)
+    drawn = {one["meta"]["series"]: (one["name"].removesuffix(textcharts.ON_THE_RIGHT), one["meta"].get("unit")) for one in figure["data"]}
+    words = textcharts.drawn_words("mine", chart, dataframe)
+    assert {key: (one["name"], one["unit"]) for key, one in words["lines"].items()} == drawn

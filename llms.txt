@@ -328,7 +328,8 @@ y2.policy_rate = "effr"                 # read on a second axis, on the right
 ```
 
 - Plain columns are a list: `y = ["dgs10", "dgs2"]`. Names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe, and the `Sources:` line from the dataframe's `sources`.
-- One axis has one unit. Where a formula multiplies or divides, say its unit: `y.bps = { formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
+- One axis has one unit. Where a formula multiplies or divides, say its unit: `y.bps = { formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. Two scales of one thing (`USD:M` over `USD:B`) are refused, with the formula to write.
+- A line is broken where its own series has a hole: a monthly one where a month is missing, also in a table of daily rows, and a daily one after ten days without a value.
 - A lag, a filter, a join or an average by group is made in the build, as a column.
 - All the charts of a project have one look, on the site and in a paper: `chart_style` under `[project]`, a name (`"outlook"`, the default, or `"bright"`), colours (`["#1f3a5f", "#b5542b"]`), a table (`colors`, `dark_colors`, `font` `"serif"` or `"sans"`, `font_size`, `line_width`) or a `.toml` file. In `catalog.toml` it is for every chart of the catalog. Try one with `chartbook charts draw --style bright`. Do not choose colours the person did not ask for.
 - Cite a point by its line and its place along the axis: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`.

@@ -123,7 +123,7 @@ notes/outlook.md:12: [12.0%](cb:claim/credit#recovery): the text says '12.0%', a
 
 For a cell of a table it gives the line for its column: `units = { recovery = "decimal" }`. For a value stored with more beside it, such as its standard error, it says what to add there: `add unit = "decimal" to recovery, beside its value`. Once the unit is stored, the check says what to type.
 
-A fall is stored with its minus, so `fell [0.3%](#change)` does not match a stored `-0.3`. Have your script write the size of the fall under a key of its own, `decline = { value = 0.3, unit = "pct" }`, and link that.
+A fall is stored with its minus, so `fell [0.3%](#change)` does not match a stored `-0.3`. Have your script write the size of the fall under a key of its own, `decline = { value = 0.3, unit = "pct" }`, and link that. Of a point of a chart, write the change with its sign: `a change of [-0.3 percentage points](cb:chart/rates#slope/2026-12)`.
 
 ## How a number is written
 

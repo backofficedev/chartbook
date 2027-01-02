@@ -111,6 +111,7 @@ AS_THE_USER_NAMED_IT = {"sitefiles._plain_path", "snapshot.record_name", "snapsh
 NO_NAME = {
     "textcharts.as_address": "the place of a point in an address, which is looked for among those of its line",
     "textcharts.draw": "the id of the one chart in a page",
+    "textcharts._no_such_column": "a short name to suggest for a column, in a sentence",
     "catalog_config.route": "which store a write goes to", "claims._plain_key": "a key to suggest, in a sentence",
     "crosslinks._as_anchor": "a heading's name, to hold a link of a page against",
     "sharing.export": "a time as a record holds it, to find a snapshot by",

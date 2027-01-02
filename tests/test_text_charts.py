@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 import warnings
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -103,7 +103,7 @@ def test_what_depends_on_says_already_stays(tmp_path):
         ('data = "dataframe/treasury_yields"\ny.slope = "log(dgs10)"', "'log(dgs10)' is not read"),
         ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If it is the name of a column, write y.slope = { column = "10-year yield" }'),
         ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "it names no series"),
-        ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'Write y.short_key = "dgs10 - dgs2"'),
+        ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'y.short_key = "dgs10 - dgs2" if it is a formula'),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10 - dgs2"]', 'Give the line a short key: y.short_key = "dgs10 - dgs2"'),
         ('data = "dataframe/treasury_yields"\ny.slope = { formula = "dgs10 - dgs2", column = "dgs10" }', "a line is one of the two"),
         ('data = "dataframe/treasury_yields"\ny.dgs10 = { unit = "pct" }', "is said where the dataframe is declared: series.dgs10.unit"),
@@ -144,10 +144,11 @@ def test_a_label_takes_the_place_of_the_name(tmp_path):
 
 
 def test_a_gap_stays_a_gap(tmp_path):
-    frame = {"date": [date(2026, 1, day) for day in range(1, 7)], "dgs10": [1.0] * 6, "dgs2": [None, 1.0, 2.0, None, 3.0, None]}
-    line = _draw(_project(tmp_path, **frame))["data"][1]
+    days = [date(2026, 1, day) for day in range(1, 20)]
+    frame = {"date": days, "dgs10": [1.0] * 19, "dgs2": [None, 1.0, 2.0, *[None] * 11, 3.0, *[None] * 4]}
+    _, line, dots = _draw(_project(tmp_path, **frame))["data"]
     assert (line["x"][0], line["y"]) == ("2026-01-02", [1.0, 2.0, None, 3.0])
-    assert line["marker"]["size"] == [0, 0, 0, 6]  # no line passes through it: a dot, or nobody sees it
+    assert (dots["x"], dots["y"], dots["meta"]) == (["2026-01-15"], [3.0], {"dots_of": "two"})  # no line passes through it: a dot, or nobody sees it
 
 
 def test_a_monthly_series_in_a_daily_frame_is_a_line_and_not_nothing(tmp_path):
@@ -155,6 +156,37 @@ def test_a_monthly_series_in_a_daily_frame_is_a_line_and_not_nothing(tmp_path):
     figure = _draw(_project(tmp_path, **frame))
     assert figure["data"][1]["y"] == [1.0, 2.0, 3.0]
     assert figure["data"][1]["x"] == ["2026-01-01", "2026-01-04", "2026-01-07"]
+
+
+LONG_AGO = [datetime(2019, 12, 30, 23) + timedelta(hours=7 * at) for at in range(60)]
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        pl.Series([f"{one.year}-{one.month}-{one.day}" for one in LONG_AGO[::4]]),
+        pl.Series([f"{one.year}-{one.month}-{one.day}" for one in LONG_AGO[::4]], dtype=pl.Categorical),
+        pl.Series([f"{one.year}-{one.month}-{one.day}" for one in LONG_AGO[::4]], dtype=pl.Enum([f"{one.year}-{one.month}-{one.day}" for one in LONG_AGO[::4]][::-1])),
+        pl.Series([f"{one.date()} {one.hour}:30:00" for one in LONG_AGO]),
+        pl.Series([one.isoformat() for one in LONG_AGO]),
+        pl.Series([one.date() for one in LONG_AGO[::4]]),
+        pl.Series(LONG_AGO),
+        pl.Series(LONG_AGO).dt.replace_time_zone("UTC").dt.convert_time_zone("America/New_York"),
+        pl.Series(range(-5, 15)),
+        pl.Series([at / 10 for at in range(-5, 15)]),
+        pl.Series([at / 10 for at in range(-5, 15)], dtype=pl.Float32),
+    ],
+    ids=["text", "categorical", "enum", "text of times", "ISO times", "dates", "datetimes", "New York", "whole numbers", "numbers", "32 bits"],
+)
+@pytest.mark.parametrize("kind", ["line", "bar"])
+def test_whatever_type_its_places_have_a_line_goes_from_the_first_to_the_last(column, kind):
+    """Text was sorted as text: of 2020-1-9 and 2020-1-10 the line ran back and forth, and the page ended at a day in the middle."""
+    rows = pl.DataFrame({"at": column, "a": [float(one) for one in range(len(column))]}).sample(fraction=1, shuffle=True, seed=4)
+    html, pdf = textcharts.paths_of("c")
+    figure = textcharts.make_figure("c", {"name": "C", "data": "dataframe/d", "x": "at", "y": ["a"], "type": kind, "path": html, "preview_path": pdf}, rows, {})
+    (trace,) = figure["data"]
+    assert figure["layout"]["xaxis"]["type"] != "category" and len(set(trace["x"])) == len(column)
+    assert trace["y"] == [float(one) for one in range(len(column))] and trace["x"] == sorted(trace["x"])
 
 
 def test_rows_are_put_in_order_and_a_32_bit_number_has_no_noise(tmp_path):
@@ -189,6 +221,8 @@ def test_the_axis_is_dates_or_numbers(tmp_path, column, first):
         ({"dgs10": ["a", "b", "c"]}, "a line is drawn of numbers"),
         ({"dgs10": [1.0, float("inf"), 2.0]}, "is infinite where date is 2026-12-29"),
         ({"dgs10": [None, None, None]}, "a line is drawn of numbers"),
+        ({"date": [1.0, float("nan"), 2.0]}, "'date' of dataframe/treasury_yields is not a number (NaN) in one of its rows"),
+        ({"date": [1.0, float("inf"), 2.0]}, "'date' of dataframe/treasury_yields is infinite in one of its rows"),
     ],
 )
 def test_data_that_cannot_be_drawn_is_said_by_the_charts_name(tmp_path, columns, said):
@@ -208,7 +242,7 @@ def test_lines_of_two_units_are_not_put_on_one_axis(tmp_path):
 
 def test_a_line_with_no_unit_is_not_drawn_on_the_axis_of_another(tmp_path):
     head = HEAD.replace('name = "2-year Treasury yield", unit = "pct"', 'name = "2-year"')
-    assert 'Say what it is in, where the dataframe is declared: series.dgs2 = { unit = "pct" }' in _refused(_project(tmp_path, head=head))
+    assert 'If it is in pct too, say so where the dataframe is declared: add unit = "pct" to series.two' in _refused(_project(tmp_path, head=head))
 
 
 def test_an_hour_that_comes_twice_is_to_be_written_in_utc(tmp_path):
@@ -254,7 +288,7 @@ def test_the_pdf_has_its_fonts_in_it_and_no_time(tmp_path):
 
 @pytest.mark.parametrize(
     ("unit", "words"),
-    [("pct", "Percent"), ("bps", "Basis points"), ("USD:B", "Billions of USD"), ("USD", "USD"), ("pct/yr", "Percent per year"), ("index", "index"), (None, ""), ("count", "")],
+    [("pct", "Percent"), ("bps", "Basis points"), ("USD:B", "Billions of USD"), ("USD", "USD"), ("pct/yr", "Percent per year"), ("index", "Index"), ("ratio", "Ratio"), ("ROE", "ROE"), (None, ""), ("count", "")],
 )
 def test_a_unit_is_written_in_words_on_the_axis(unit, words):
     assert textcharts.unit_words(unit) == words
@@ -693,6 +727,23 @@ def test_a_difference_stands_beside_the_rates_it_is_of(tmp_path):
     assert textcharts.unit_over(figure["layout"], "yaxis") == "Percent"
 
 
+@pytest.mark.parametrize(
+    ("formula", "a", "b", "why"),
+    [
+        ("a * b", 1e200, 1e200, "'it', a * b, of dataframe/d is too large to be a number where k is 2"), ("a / b", 1e200, 1e-200, "is too large to be a number where k is 2"), ("a / (b - 2) * 1e300", 1e200, 1.0, "is too large to be a number"),
+        ("a / b", 1.0, 0.0, "divides by zero where k is 2"), ("a / b", 0.0, 0.0, "divides by zero"), ("1 / (a - b)", 3.0, 3.0, "divides by zero"), ("a * (1 / b)", 0.0, 0.0, "divides by zero"),
+        ("a - b", math.inf, 1.0, "'a' of dataframe/d is infinite where k is 2"), ("a / b", math.inf, 2.0, "'a' of dataframe/d is infinite"), ("a / b", 1.0, -math.inf, "'b' of dataframe/d is infinite"),
+    ],
+)
+def test_what_has_no_number_says_which_of_three_reasons_it_has(formula, a, b, why):
+    """A product that is too large and an infinite column were both said to divide by zero, where nothing is divided."""
+    html, pdf = textcharts.paths_of("c")
+    entry = {"data": "dataframe/d", "x": "k", "y": {"it": {"formula": formula, "unit": "of my own"}}, "path": html, "preview_path": pdf}
+    with pytest.raises(textcharts.TextChartError) as error:
+        textcharts.make_figure("c", entry, pl.DataFrame({"k": [1, 2, 3], "a": [1.0, a, 1.0], "b": [5.0, b, 5.0]}), {})
+    assert why in str(error.value) and "Leave that row empty in the script that writes the dataframe." in str(error.value)
+
+
 def test_a_formula_that_cannot_be_drawn_says_why(tmp_path):
     assert "has no column 'dsg2'. Did you mean 'dgs2'?" in _refused(_project(tmp_path, _with('y.it = "dgs10 - dsg2"')))
     assert "'it', dgs10 / two, of dataframe/treasury_yields divides by zero where date is 2026-12-28" in _refused(_project(tmp_path, _with('y.it = { formula = "dgs10 / two", unit = "decimal" }'), dgs2=[0.0, 1.0, 1.0]))
@@ -855,6 +906,28 @@ def test_the_bar_of_a_month_stands_over_that_month(tmp_path, dates, period):
     said = {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}  # under the pointer: "2017" was said of its third quarter
     assert figure["layout"]["xaxis"]["hoverformat"] == said.get(period, "%b %-d, %Y") and figure["data"][0]["hovertemplate"] == "%{x}: %{y}"
     assert textcharts.middle_of(date(2024, 6, 30), period).month == {"M1": 6, "M3": 5, "M12": 7, None: 6}[period]
+
+
+STEPS = {"%b %Y": 1, "Q%q %Y": 3, "%Y": 12}
+
+
+@pytest.mark.parametrize("said", STEPS)
+def test_under_the_pointer_a_month_is_a_month_and_a_computed_number_has_few_digits(said):
+    """"Jan 1, 2014: 1.485895664" was said of a month, of a quotient of two numbers with three digits."""
+    dates = [date(2010 + at // 12, at % 12 + 1, 1) for at in range(0, 24 * STEPS[said], STEPS[said])]
+    html, pdf = textcharts.paths_of("c")
+
+    def figure(**more) -> dict:
+        frame = pl.DataFrame({"date": dates, "a": [1.0 + at for at in range(24)], "b": [123_456.789] * 24, **more}, strict=False)
+        entry = {"data": "dataframe/d", "y": {"a": "a", "it": {"formula": "a / 3", "unit": "x"}}, "y2": {"large": {"formula": "1000 * b", "unit": "y"}}, "path": html, "preview_path": pdf}
+        return textcharts.make_figure("c", entry, frame, {"date_col": "date", "series": {"a": {"unit": "x"}}})
+
+    drawn = figure()
+    assert drawn["layout"]["xaxis"]["hoverformat"] == said
+    assert [one.get("yhoverformat") for one in drawn["data"]] == [None, ",.5~r", ",.9~r"]
+    # A day beside them, or two in one month, are days
+    dates = [*dates[:-1], dates[-2].replace(day=20)]
+    assert figure()["layout"]["xaxis"]["hoverformat"] == "%b %-d, %Y"
 
 
 def test_the_names_under_the_bars_of_a_paper_are_those_of_their_periods():
@@ -1206,3 +1279,23 @@ def test_a_field_named_shown_by_is_left_out_of_a_claims_method_alone():
         assert hashing.method_hash(kind, entry) != hashing.method_hash(kind, {**entry, "shown_by": "Ann"})
     claim = {"body": "Yields rose.", "depends_on": ["dataframe/a"]}
     assert hashing.method_hash("claim", claim) == hashing.method_hash("claim", {**claim, "shown_by": ["chart/yields"]})
+
+
+LIMITS = ["start", "end", "since", "until", "from", "to", "begin", "range", "xlim", "ylim", "x_lim", "x-limits", "xmin", "xmax", "ymin", "ymax", "x_min", "yMax", "x_range", "xrange", "Y_Range"]
+
+
+@pytest.mark.parametrize("key", LIMITS)
+def test_a_field_that_reads_like_a_limit_is_not_ignored(tmp_path, key):
+    """The chart was drawn whole, and `chartbook run --check` said that chartbook.toml is OK."""
+    said = _refused(_project(tmp_path, CHART + f'{key} = "2020"\n'))
+    assert f"`{key}` is not read. A chart is drawn whole, and a claim or a note shows a part of it: under the claim, `shown_by`" in said
+
+
+@pytest.mark.parametrize(("key", "said"), [("legend", "has a legend by itself"), ("Legend", "has a legend by itself"), ("xlabel", "An axis says the unit"), ("LogY", 'write y_scale = "log"'), ("groupby", "reshape it with `pivot`")])
+def test_a_field_is_known_however_it_is_typed(tmp_path, key, said):
+    assert said in _refused(_project(tmp_path, CHART + f"{key} = true\n"))
+
+
+def test_what_a_chart_does_read_is_never_refused():
+    its = {"name", "description", "tags", "docs", "docs_path", "depends_on", "verified_by", "publish", "keep", "lock", "path", "preview_path", "code", "collection", "lead", "order", "aliases", "caption", "sources_line", "excel_path"}
+    assert [key for key in its | set(textcharts.SPEC_KEYS) if textcharts._bare(key) in textcharts._NOT_READ] == []

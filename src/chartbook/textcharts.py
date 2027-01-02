@@ -31,14 +31,16 @@ import calendar
 import contextlib
 import io
 import json
+import keyword
 import logging
 import math
 import re
+import statistics
 import textwrap
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, Union
@@ -70,7 +72,7 @@ ON_THE_RIGHT = " (right axis)"
 #: Neutral grey and subtle warm tint for up to two distinct shaded bands, translucent so overlaps remain visible
 _SHADE_STYLES = (("#cbd5e1", 0.42), ("#e5ccb0", 0.38))
 
-_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
+_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "Fraction (0.01 = 1 percent)", "ratio": "Ratio", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
 _SCALE_WORDS = {"k": "Thousands", "M": "Millions", "B": "Billions", "T": "Trillions"}
 _PERIOD_WORDS = {"yr": "year", "qtr": "quarter", "mo": "month", "wk": "week", "day": "day"}
 _INT_LIMITS = {
@@ -169,6 +171,11 @@ def is_text(entry: object, name: Optional[str] = None) -> bool:
     return True
 
 
+def _bare(key: object) -> str:
+    """A field's name however it is typed: ``xlim``, ``x_lim`` and ``X-Lim`` are one."""
+    return re.sub(r"[-_ ]", "", str(key)).casefold()
+
+
 #: Fields that somebody may try on a chart written as text, each with what to do
 _A_NOTE = "What stands under a chart is its `caption`. Write it there."
 _ITS_LIMITS = "A chart is drawn whole, and a claim or a note shows a part of it: under the claim, `shown_by` with these limits."
@@ -178,25 +185,24 @@ _A_LOOK = "Charts written as text have one look. For another, draw the chart wit
 _A_PIVOT = 'For a long table with one entity column, reshape it with `pivot`: pivot = { on = "country", values = "spread" }.'
 _A_SHADE = 'Shade explicit intervals with `shade`: shade = [{ label = "Recession", x = ["2020-02", "2020-04"] }] or { label = "NBER recessions", data = "dataframe/recessions", start = "peak", end = "trough" }.'
 _ROWS = "A chart is drawn of every row. Make a dataframe of the rows you want in the build, and name that one."
-_NOT_READ = {
+_NOT_READ = {_bare(key): why for key, why in {
     "kind": 'How a chart is drawn is its `type`: write type = "bar", or nothing for lines.',
     "title": "The title of a chart is its `name`. Write it there.",
     "subtitle": _A_NOTE, "note": _A_NOTE, "notes": _A_NOTE,
     "sources": "The line of sources is made from the `sources` of its dataframes. To write the whole line yourself, use `sources_line`.",
-    "x_range": _ITS_LIMITS, "y_range": _ITS_LIMITS, "y2_range": _ITS_LIMITS,
-    **{key: _ITS_LIMITS for key in ("xlim", "ylim", "y2lim", "x_lim", "y_lim", "xrange", "yrange", "range", "xmin", "xmax", "ymin", "ymax", "x_min", "x_max", "y_min", "y_max")},
+    **{key: _ITS_LIMITS for key in ("x_range", "y_range", "y2_range", "range", "start", "end", "begin", "since", "until", "from", "to", "x_lim", "y_lim", "y2_lim", "x_limits", "y_limits", "x_min", "x_max", "y_min", "y_max")},
+    "legend": "A chart of more than one line has a legend by itself, with the `label` of each line, or else its name.",
     "y3": "A chart has two vertical axes, `y` and `y2`. Make two charts.",
     "y2_scale": 'The axis on the left can be a log one, y_scale = "log", in a chart without `y2`.',
-    "log": 'For a log axis, write y_scale = "log".', "scale": 'For a log axis, write y_scale = "log".',
-    **{key: 'For a log axis, write y_scale = "log".' for key in ("log_y", "logy", "ylog", "yscale")},
+    **{key: 'For a log axis, write y_scale = "log".' for key in ("log", "scale", "log_y", "y_log")},
     "recessions": _A_SHADE, "shading": _A_SHADE, "shaded": _A_SHADE,
     "label": _A_LABEL, "labels": _A_LABEL, "formula": 'A formula belongs to a line: y.slope = "dgs10 - dgs2".',
-    "unit": _ITS_AXIS, "xlabel": _ITS_AXIS, "ylabel": _ITS_AXIS, "x_label": _ITS_AXIS, "y_label": _ITS_AXIS, "y2_label": _ITS_AXIS,
+    "unit": _ITS_AXIS, "x_label": _ITS_AXIS, "y_label": _ITS_AXIS, "y2_label": _ITS_AXIS,
     "color": _A_LOOK, "colors": _A_LOOK, "style": _A_LOOK, "width": _A_LOOK, "height": _A_LOOK,
     "filter": _ROWS, "where": _ROWS, "query": _ROWS,
     "pick": _A_PIVOT, "picks": _A_PIVOT, "value": _A_PIVOT, "values": _A_PIVOT,
     "by": _A_PIVOT, "hue": _A_PIVOT, "color_by": _A_PIVOT, "group": _A_PIVOT, "group_by": _A_PIVOT, "lines": _A_PIVOT, "entity": _A_PIVOT,
-}
+}.items()}
 
 
 def paths_of(name: str) -> tuple[str, str]:
@@ -291,8 +297,9 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     if scale == "log" and "y2" in entry:
         raise TextChartError('A chart with a log axis has no `y2`: the numbers of the two would not stand at the same lines. Make two charts.')
     shade = _read_shade(entry, log=scale == "log")
-    for key, why in _NOT_READ.items():
-        if key in entry:
+    for key in entry:
+        why = None if key in SPEC_KEYS else _NOT_READ.get(_bare(key))
+        if why is not None:
             raise TextChartError(f"`{key}` is not read. {why}")
     for key in ("caption", "sources_line"):
         check_text(key, entry.get(key))
@@ -451,9 +458,9 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
     """The lines that ``y`` or ``y2`` names."""
     listed = f'`{axis}` is a list of series, such as {axis} = ["dgs10", "dgs2"].'
     if isinstance(given, str):
-        if re.fullmatch(r"[\w.-]+", given):
+        if _KEY.fullmatch(given):
             raise TextChartError(f'{axis} = "{given}" is one word, and `{axis}` is a list. Write {axis} = ["{given}"].')
-        raise TextChartError(f'A formula has a short key, by which its points are cited. Write {axis}.short_key = "{given}"')
+        raise TextChartError(f"A formula has a short key, by which its points are cited. {_with_a_short_key(axis, given)}")
     if isinstance(given, list):
         if not all(isinstance(one, str) for one in given):
             raise TextChartError(listed)
@@ -468,12 +475,22 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
         raise TextChartError(f"`{axis}` is empty: name at least one series to draw" + (", or remove it." if axis == "y2" else "."))
     for line in lines:
         if not _KEY.fullmatch(line.key) or line.key in (".", ".."):
-            is_formula = isinstance(given, list) and re.search(r"[-+*/]", line.key)
-            raise TextChartError(
-                f"{line.key!r} cannot be part of an address (#{line.key}/2026-12-31), which takes letters, digits, '.', '_' and '-'. Give the line a short key: "
-                + (f'{axis}.short_key = "{line.key}"' if is_formula else f'{axis}.short_key = {{ column = "{line.column}" }}')
-            )
+            how = _with_a_short_key(axis, line.key) if isinstance(given, list) else f"Write {_as_written(replace(line, key='short_key', right=axis == 'y2'))}"
+            raise TextChartError(f"{line.key!r} cannot be part of an address (#{line.key}/2026-12-31), which takes letters, digits, '.', '_' and '-'. {how}")
     return lines
+
+
+def _with_a_short_key(axis: str, text: str) -> str:
+    """How to write a line that is given as *text* alone: a formula, or the name of a column. Of one that may be either, each."""
+    said = _in_quotes(text)
+    column = f"{axis}.short_key = {{ column = {said} }}"
+    try:
+        formulas.parse(text)
+    except formulas.FormulaError as error:
+        if re.search(r"\w\(", text):  # a.log()
+            return f"As a formula, {error} If it is the name of a column, write {column}"
+        return f"Give the line a short key: {column}"
+    return f"Give the line a short key: {axis}.short_key = {said} if it is a formula, and {column} if that is the name of a column."
 
 
 def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False) -> Line:
@@ -498,7 +515,7 @@ def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False) -
     try:
         formulas.parse(formula)
     except formulas.FormulaError as error:
-        raise TextChartError(f'{at} = "{formula}" is read as a formula, and {error} If it is the name of a column, write {at} = {{ column = "{formula}" }}') from None
+        raise TextChartError(f'{at} = "{formula}" is read as a formula, and {error} If it is the name of a column, write {axis}.{_toml_key(key)} = {{ column = {_in_quotes(formula)} }}') from None
     return Line(key, key, said.get("label"), formula, said.get("unit"))
 
 
@@ -556,12 +573,14 @@ def unit_words(unit: Optional[str]) -> str:
     """A unit as the title of an axis: ``pct`` is Percent, ``USD:B`` is Billions of USD. One of someone's own stays as it is written."""
     if not unit:
         return ""
+    if unit == "ratio":
+        return _UNIT_WORDS[unit]
     try:
         spec = units.parse_unit(unit)
     except units.UnitError:
         return unit
     if spec.custom:
-        return unit
+        return "Index" if unit == "index" else unit
     base = spec.canonical.split("/", 1)[0]
     if spec.currency:
         scale = _SCALE_WORDS.get(base.partition(":")[2])
@@ -570,7 +589,8 @@ def unit_words(unit: Optional[str]) -> str:
         words = _UNIT_WORDS.get(base, base)
     if not spec.period:
         return words
-    return f"{words or 'Number'} per {_PERIOD_WORDS.get(spec.period, spec.period)}"
+    words, bracket, rest = (words or "Number").partition(" (")
+    return f"{words} per {_PERIOD_WORDS.get(spec.period, spec.period)}{bracket}{rest}"
 
 
 def _x_values(column, name: str, data: str, *, bars: bool = False) -> list:
@@ -601,8 +621,10 @@ def _x_values(column, name: str, data: str, *, bars: bool = False) -> list:
     if column.dtype.is_numeric():
         # Without the noise of binary arithmetic (0.1 + 0.2), which would be in the address of the point
         found = [units._without_noise(one) for one in _numbers(column)]
-        if all(one is not None for one in found):
-            return found
+        nowhere = next((one for one in found if one is None or isinstance(one, float) and math.isinf(one)), 0)
+        if nowhere != 0:
+            raise TextChartError(f"{name!r} of {data} is {'not a number (NaN)' if nowhere is None else 'infinite'} in one of its rows, which has no place along the axis. Leave that row out in the script that writes the dataframe.")
+        return found
     raise TextChartError(f"{name!r} of {data} is {column.dtype}: a chart is drawn over dates or numbers.")
 
 
@@ -617,19 +639,94 @@ def _numbers(column) -> list:
     return [None if one is None or (isinstance(one, float) and math.isnan(one)) else one for one in column.to_list()]
 
 
-def _without_lone_points(x: list, y: list) -> tuple[list, list]:
-    """A line's points, without the empty ends. A gap stays a gap.
+#: The days from one value to the next, as they mostly are, of a series with one a day, a week, a month, a quarter or a year
+_APART = {"day": (1, 4), "week": (5, 9), "month": (26, 35), "quarter": (80, 100), "year": (350, 380)}
+_MONTHS_IN = {"month": 1, "quarter": 3, "year": 12}
+#: How many days without a value a daily line goes on over: a week of holidays, with the weekends on both its sides
+_HOLIDAY = 10
 
-    Where no two rows side by side have a value, it is a series of a lower
-    frequency than the frame's, a monthly one among daily ones: its points
-    are joined, as no line could be seen otherwise.
+
+def _days(x: list) -> Optional[list[date]]:
+    """The dates along the axis; None of numbers, names and times of day."""
+    return [date.fromisoformat(one) for one in x] if _dated(x) and not any("T" in one for one in x) else None
+
+
+def _frequency(days: list[date]) -> Optional[str]:
+    """How often a series has a value, of the dates on which it has one; None where they do not say, as of two in one month of what looks monthly."""
+    if len(days) < 2:
+        return None
+    apart = statistics.median_low([(b - a).days for a, b in zip(days, days[1:])])
+    found = next((every for every, (least, most) in _APART.items() if least <= apart <= most), None)
+    if found in (None, "day"):
+        return found
+    return found if len({_number_of_period(day, found) for day in days}) == len(days) else None
+
+
+def _frequency_of(traces: list[dict]) -> Optional[str]:
+    """How often there is a value in all of a chart's lines together: a month with two dates, one for each line, is no month to name."""
+    days = _days(sorted({at for trace in traces for at, one in zip(trace["x"], trace["y"]) if one is not None}))
+    return _frequency(days) if days else None
+
+
+def _few_digits(y: list) -> str:
+    """How the pointer says the numbers of a formula: with five digits, or as many as the largest has before its point. 1.485895664 is no more exact than 1.4859."""
+    whole = max((len(str(int(abs(one)))) for one in y if one is not None), default=1)
+    return f",.{max(5, whole)}~r"
+
+
+def _number_of_period(day: date, every: str) -> int:
+    """The week, month, quarter or year that a day is in, as a number: two that follow each other are one apart. A week begins on a Monday."""
+    return (day.toordinal() - 1) // 7 if every == "week" else (day.year * 12 + day.month - 1) // _MONTHS_IN[every]
+
+
+def _is_whole(a: date, b: date, every: str) -> bool:
+    """Whether no value is missing between two that follow each other. A quarter that ends on June 30, and the next on October 1, are two in a row too."""
+    days = (b - a).days
+    return days - 1 <= _HOLIDAY if every == "day" else days <= _APART[every][1] or _number_of_period(b, every) - _number_of_period(a, every) <= 1
+
+
+def _line_through(x: list, y: list) -> tuple[list, list]:
+    """A line's points, all of them, with an empty place where the line is broken.
+
+    Over dates, a row that is empty says the same as a row that is not there,
+    and the dates on which the series has a value say how often it has one. A
+    monthly line goes from month to month over the empty days of a daily table,
+    and is broken where a month is missing. A daily one goes on over a holiday.
+    Over anything else an empty row breaks the line, unless no two rows side by
+    side have a value: no line could be seen otherwise.
     """
     held = [i for i, one in enumerate(y) if one is not None]
     if not held:
         return [], []
-    if len(held) > 1 and all(b - a > 1 for a, b in zip(held, held[1:])):
-        return [x[i] for i in held], [y[i] for i in held]
-    return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
+    days = _days([x[i] for i in held])
+    slower = _slower(days) if days else set()
+    every = _frequency(days) or ("day" if slower else None) if days else None
+    if days is None or every is None:
+        if len(held) > 1 and all(b - a > 1 for a, b in zip(held, held[1:])):
+            return [x[i] for i in held], [y[i] for i in held]
+        return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
+    kept_x, kept_y = [x[held[0]]], [y[held[0]]]
+    for at, (a, b) in enumerate(zip(days, days[1:])):
+        if at not in slower and not _is_whole(a, b, every):
+            kept_x.append((a + timedelta(days=1)).isoformat())
+            kept_y.append(None)
+        kept_x.append(x[held[at + 1]])
+        kept_y.append(y[held[at + 1]])
+    return kept_x, kept_y
+
+
+def _slower(days: list[date]) -> set[int]:
+    """Which steps of a series that is daily for a part of its years are of another part with a value a month, a quarter or a year, and none missing. Of six steps at least, or they are holes."""
+    found: set[int] = set()
+    begun = 0
+    for at in range(len(days)):
+        if at + 1 < len(days) and not _is_whole(days[at], days[at + 1], "day"):
+            continue
+        every = _frequency(days[begun:at + 1]) if at - begun >= 6 else None
+        if every in _MONTHS_IN:
+            found |= {i for i in range(begun, at) if _is_whole(days[i], days[i + 1], every)}
+        begun = at + 1
+    return found
 
 
 def _lone(y: list) -> list[int]:
@@ -638,12 +735,41 @@ def _lone(y: list) -> list[int]:
     return [i for i, one in enumerate(y) if one is not None and beside[i] is None and beside[i + 2] is None]
 
 
+def _dots(key: str, label: str, color: str, x: list, y: list, *, right: bool) -> dict:
+    """The dots of a line's lone points, as a trace of their own: as markers of the line, each of its points would be one, and a chart of fifty years slow.
+
+    They are seen, and no more: the legend, the pointer and an address have the line, which holds their points too.
+    """
+    return {
+        "type": "scatter", "mode": "markers", "name": label, "x": x, "y": y, "marker": {"size": 6, "color": color},
+        "hoverinfo": "skip", "showlegend": False, "legendgroup": key, "cliponaxis": False, "meta": {"dots_of": key}, **({"yaxis": "y2"} if right else {}),
+    }
+
+
+def are_dots(trace: Mapping[str, Any]) -> bool:
+    """Whether a trace is the lone points of another once more (:func:`_dots`)."""
+    meta = trace.get("meta")
+    return isinstance(meta, Mapping) and "dots_of" in meta
+
+
 def _resolve_column(said: str, series: Mapping[str, Any]) -> tuple[str, Mapping[str, Any]]:
     """Resolve a declared series key or raw column name against a dataframe's ``series`` table."""
     table = series.get(said)
     if isinstance(table, Mapping):
         return str(table.get("column", said)), table
     return said, next((one for one in series.values() if isinstance(one, Mapping) and one.get("column") == said), {})
+
+
+def _unit_on_its_lines(said: str, lines: Sequence[Line]) -> Optional[str]:
+    """What the lines of a pivoted chart say that the rows of *said* are in: rows of one column may be rates and volumes, and a formula of them has to know it.
+
+    :raises TextChartError: Where two lines say two things of the same rows.
+    """
+    on_lines = {_canonical(line.unit): line for line in lines if line.unit and not line.formula and line.column == said}
+    if len(on_lines) > 1:
+        a, b = list(on_lines.values())[:2]
+        raise TextChartError(f"{a.key!r} says that {said!r} is in {a.unit}, and {b.key!r} that it is in {b.unit}. Its rows are in one of the two. Write the same unit on both lines.")
+    return next(iter(on_lines), None)
 
 
 def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: list[str]) -> tuple[Any, str, dict[str, tuple[str, Mapping[str, Any]]], Mapping[str, Any]]:
@@ -707,7 +833,14 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
     if missing is not None:
         sample = frame.select(on_expr.alias("_on")).drop_nulls().unique().head(500).collect()["_on"].to_list()
         others = sorted(str(one) for one in sample)
-        near = difflib.get_close_matches(missing, others, n=1, cutoff=0.5)
+        needs = {line.key: formulas.names(formulas.parse(line.formula)) for line in spec.lines if line.formula}
+        whole = next((line for line in spec.lines if line.formula in others and missing in needs[line.key]), None)
+        if whole is not None:
+            raise TextChartError(f"`pivot`: {whole.formula!r} is in {on_col} of {spec.data}, and is read as a formula. Write {_as_written(replace(whole, column=whole.formula, formula=None))}")
+        signs = _name_with_signs(spec, missing, others, {line.key: needs.get(line.key, []) for line in spec.lines})
+        if signs is not None:
+            raise TextChartError(f"`pivot`: {signs!r} is in {on_col} of {spec.data}, and a formula reads the signs in its name as its own. Name it without them in the script that writes the dataframe.")
+        near = [one for one in others if one.casefold() == missing.casefold()] or difflib.get_close_matches(missing, others, n=1, cutoff=0.5)
         hint = f" Did you mean {near[0]!r}?" if near else (f" It has {', '.join(others)}." if 0 < len(others) <= 8 else "")
         raise TextChartError(f"`pivot`: {spec.data} has no row where {on_col} is {missing!r}.{hint}")
 
@@ -729,11 +862,10 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
     wide = narrow.group_by("_x", maintain_order=True).agg(
         [pl.col("_val").filter(pl.col("_on") == val).first().alias(f"_c{i}") for i, val in enumerate(typed_wanted)]
     )
-    val_unit = val_meta.get("unit")
-    found = {
-        said: (f"_c{i}", {"name": said, **({"unit": val_unit} if val_unit else {})})
-        for i, said in enumerate(wanted)
-    }
+    found = {}
+    for i, said in enumerate(wanted):
+        unit = val_meta.get("unit") or _unit_on_its_lines(said, spec.lines)
+        found[said] = (f"_c{i}", {"name": said, **({"unit": unit} if unit else {})})
     return wide, "_x", found, x_meta
 
 
@@ -797,34 +929,35 @@ def _render_figure(
     """Pure figure renderer from prepared wide Polars rows + typed spec metadata."""
     import polars as pl
 
-    from chartbook.formats import _this_column
-
     if rows.is_empty():
         raise TextChartError(f"{spec.data} has no rows to draw.")
     bars = spec.type == "bar"
     x = _x_values(rows[x_col], x_name, spec.data, bars=bars)
     named = rows[x_col].dtype in (pl.String, pl.Categorical, pl.Enum) and not _dated(x)
     if not named:  # bars over names stand in the order of the rows, which the script chose
-        rows = rows.sort(_this_column(x_col))
-        x = _x_values(rows[x_col], x_name, spec.data, bars=bars)
+        # By the dates, and not by how the column has them: as text, 2020-1-10 comes before 2020-1-2
+        order = sorted(range(len(x)), key=x.__getitem__)
+        rows, x = rows[order], [x[at] for at in order]
     elif any(line.right for line in spec.lines):
         raise TextChartError(f"`y2` is drawn as lines, and {x_name!r} of {spec.data} has names and not dates or numbers, over which there is no line. Make two charts.")
-    _refuse_two_rows_at_one_place(spec, rows[x_col], x_name, x, named)
+    _refuse_two_rows_at_one_place(spec, rows[x_col], x_name, x, named, next(iter(found)))
     numbers_of: dict = {}
     for said, (column, _) in found.items():
         if not rows[column].dtype.is_numeric():
             raise TextChartError(f"{column!r} of {spec.data} is {rows[column].dtype}, and a {spec.type} is drawn of numbers. Write it as numbers in the script that writes the dataframe, or name another column.")
         numbers_of[said] = _numbers(rows[column])
+        endless = next((at for at, one in zip(x, numbers_of[said]) if isinstance(one, float) and math.isinf(one)), None)
+        if endless is not None:
+            raise TextChartError(f"{column if spec.pivot is None else said!r} of {spec.data} is infinite where {x_name} is {endless}, which cannot be drawn. Leave that row empty in the script that writes the dataframe.")
     stored = {said: _canonical(table.get("unit")) for said, (_, table) in found.items()}
-    period = {"xperiod": months, "xperiodalignment": "middle"} if bars and (months := _period(x)) else {}
-    traces, unit_of = [], {}
+    traces, dots, unit_of = [], [], {}
     for number, line in enumerate(spec.lines):
         y = _computed(line, numbers_of) if line.formula else numbers_of[line.column]
         what = f"{line.key!r}, {line.formula}, of {spec.data}" if line.formula else f"{found[line.column][0] if spec.pivot is None else line.column!r} of {spec.data}"
-        endless = next((at for at, one in zip(x, y) if isinstance(one, float) and math.isinf(one)), None)
-        if endless is not None:
-            why = "divides by zero" if line.formula else "is infinite"
-            raise TextChartError(f"{what} {why} where {x_name} is {endless}, which cannot be drawn." + (" Leave that row empty in the script that writes the dataframe." if line.formula else ""))
+        row = next((row for row, one in enumerate(y) if isinstance(one, float) and math.isinf(one)), None)
+        if row is not None and line.formula:
+            zero = formulas.divides_by_zero(formulas.parse(line.formula), lambda said, row=row: numbers_of[said][row])
+            raise TextChartError(f"{what} {'divides by zero' if zero else 'is too large to be a number'} where {x_name} is {x[row]}, which cannot be drawn. Leave that row empty in the script that writes the dataframe.")
         if spec.log:
             bad = next(((at, one) for at, one in zip(x, y) if one is not None and one <= 0), None)
             if bad is not None:
@@ -833,28 +966,34 @@ def _render_figure(
                     f"Filter non-positive rows in your build script, or use a linear axis."
                 )
         as_bars = bars and not line.right
-        kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _without_lone_points(x, y)
+        kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _line_through(x, y)
         if not kept_y:
             raise TextChartError(f"{what} has no value to draw." + (" No row has all of its series." if line.formula and len(wanted[line.key]) > 1 else ""))
-        unit_of[line.key] = _unit_of(line, stored, pivoted=spec.pivot is not None)
+        unit_of[line.key] = _unit_of(line, stored, found, spec.lines, pivoted=spec.pivot is not None)
         declared = None if line.formula else found[line.column][1].get("name")
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
+        few = {"yhoverformat": _few_digits(kept_y)} if line.formula else {}
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
         if as_bars:
-            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta, **period})
+            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta, **few})
             continue
         lone = _lone(kept_y) if len(kept_y) > 1 else []
+        if lone:
+            dots.append(_dots(line.key, label, chartstyle.DEFAULT.colors[number], [kept_x[i] for i in lone], [kept_y[i] for i in lone], right=line.right))
         traces.append({
-            "type": "scatter", "mode": "lines+markers" if lone else "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
+            "type": "scatter", "mode": "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
             "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
-            **({"marker": {"size": [6 if i in lone else 0 for i in range(len(kept_y))]}} if lone else {}),
-            **({"cliponaxis": False} if lone or len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
-            "meta": meta, **period, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
+            **({"legendgroup": line.key} if lone else {}),
+            **({"cliponaxis": False} if len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
+            "meta": meta, **few, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
+    period = _stand_over_their_periods(traces) if bars else None
     title = entry.get("name")
     heading = textwrap.wrap(title if isinstance(title, str) else name, 80) or [name]  # Plotly cuts off what is wider than the page
     kind = "category" if named else "date" if _dated(x) else "linear"
-    places = sorted(set(x)) if kind == "date" else []
+    # Of what is drawn, and not of every row: a table of days may have a bar a quarter
+    along = x if named else sorted({at for trace in traces for at in trace["x"]})
+    places = along if kind == "date" else []
     timed = kind == "date" and any("T" in one for one in places)
     grid = {"automargin": True, "gridcolor": _RULE, "gridwidth": 1, "zerolinecolor": "#6b7280", "linecolor": "#9aa1ab", "tickfont": {"color": _PALE}}
     upright = {
@@ -867,24 +1006,30 @@ def _render_figure(
     sides = [[line for line in spec.lines if line.right is right] for right in (False, True)]
     seen = [([one for trace in traces if trace.get("yaxis", "y") == side for one in trace["y"] if one is not None], bars and side == "y") for side, lines in zip(("y", "y2"), sides) if lines]
     ends = [log_ends(seen[0][0])] if spec.log else even_axes(seen)
-    shaded = _shaded_bands(spec, traces, kind, _Axis(getattr(rows[x_col].dtype, "time_zone", None), f"{x_name!r} of {spec.data}", timed), period.get("xperiod"), ends[0], shade_frames)
-    left, right = (_axis_title(lines, unit_of, found, one_more=bool(sides[1]), pivoted=spec.pivot is not None) if lines else None for lines in sides)
+    shaded = _shaded_bands(spec, traces, kind, _Axis(getattr(rows[x_col].dtype, "time_zone", None), f"{x_name!r} of {spec.data}", timed), ends[0], shade_frames)
+    left, right = (_axis_title(lines, unit_of, found, room=not (sides[1] or spec.log or named), pivoted=spec.pivot is not None) if lines else None for lines in sides)
     trace_legend = len(traces) > 1 or spec.lines[0].label is not None
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
+    gap = _gap(len(along if named else {middle_of(date.fromisoformat(at), period) if period else at for trace in traces if trace["type"] == "bar" for at in trace["x"]}), named) if bars else 0
+    # Under the pointer a month is a month, where each of the dates is one
+    own = period or ("M" + str(_MONTHS_IN[every]) if kind == "date" and not bars and (every := _frequency_of(traces)) in _MONTHS_IN else None)
     return {
-        "data": traces,
+        "data": [*traces, *dots],
         "layout": {
             "title": {"text": "<br>".join(heading), "x": 0, "xref": "paper", "font": {"size": 17}},
             "xaxis": {
                 **grid, "zeroline": False, "type": kind, "showgrid": False, **({"title": {"text": _words_of_x(x_name, x_meta)}} if kind == "linear" else {}),
                 # Each bar over the middle of its month or quarter, with the name of that under it: one dated the 31st stood nearer to the next
                 **({"ticklabelmode": "period"} if period else {}),
-                **({"tickformatstops": [{"dtickrange": [None, "M11"], "value": "Q%q\n%Y"}, {"dtickrange": ["M12", None], "value": "%Y"}]} if period.get("xperiod") == "M3" else {}),
+                # No shorter time than that is named, or two bars of months would stand among the weeks
+                **({"tickformatstops": [{"dtickrange": [None, "M11"], "value": {"M1": "%b", "M3": "Q%q", "M12": "%Y"}[period] + ("" if period == "M12" else "\n%Y")}, {"dtickrange": ["M12", None], "value": "%Y"}]} if period else {}),
                 # Of a daily date the whole day, which the axis is too long to have; a lone one has no axis but itself
-                **({"hoverformat": "%b %-d, %Y" + (" %H:%M" if timed else "")} if places and not period else {"hoverformat": {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}[period["xperiod"]]} if period else {}),
+                **({"hoverformat": _OF_A_PERIOD[own] if own else _OF_A_DAY + (" %H:%M" if timed else "")} if places else {}),
                 **({"tickmode": "array", "tickvals": places, "ticktext": [places[0].replace("T", " ")]} if len(places) == 1 else {}),
-                **({"tickmode": "array", "tickvals": x, "ticktext": [str(one) for one in x]} if kind == "linear" and _few_whole_numbers(x) else {}),
+                **({"tickmode": "array", "tickvals": along, "ticktext": [str(one) for one in along]} if kind == "linear" and _few_whole_numbers(along) else {}),
                 **({"categoryorder": "array", "categoryarray": x} if named else {}),
+                # Plotly makes room at both ends for a dot, which is years of a long chart
+                **({"autorangeoptions": {"clipmin": min(ends_x), "clipmax": max(ends_x)}} if dots and not bars and (ends_x := [at for trace in traces for at in (trace["x"][0], trace["x"][-1])]) else {}),
             },
             "yaxis": {**grid, **(_LOG_AXIS if spec.log else upright), **vertical(ends[0], log=spec.log)},
             # `tickmode`: of its own, or Plotly puts its ticks beside the left axis', at 358 and 199
@@ -898,8 +1043,8 @@ def _render_figure(
             # Of bars, the one under the pointer: a click on it is for its own address
             "hoverlabel": {"namelength": -1},
             "hovermode": "closest" if bars else "x unified", "showlegend": legend,
-            **({"barmode": "group", "bargap": _gap(len(x), named), "bargroupgap": 0.06} if bars else {}),
-            "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom"},
+            **({"barmode": "group", "bargap": gap, "bargroupgap": 0.06 if gap else 0} if bars else {}),
+            "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom", **({"traceorder": "normal"} if dots else {})},
             "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if legend else 85) + 22 * (len(heading) - 1), "b": 45},
             "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
             "meta": {"chartbook": "text", "trace_legend": trace_legend},
@@ -914,26 +1059,20 @@ def _period_bounds(at: date, period: str) -> tuple[datetime, datetime]:
     return (datetime(first // 12, first % 12 + 1, 1), datetime((first + months) // 12, (first + months) % 12 + 1, 1))
 
 
-def _x_clip_bounds(traces: list[dict], kind: str, timed: bool, period: Optional[str]) -> tuple[Any, Any]:
-    """The visible x-span of the plotted traces, respecting bar widths and periodic bar buckets."""
-    xs = sorted({at for trace in traces for at in trace["x"]})
-    bars = any(trace["type"] == "bar" for trace in traces)
-    if kind == "date":
-        as_dt = [datetime.fromisoformat(one) for one in xs]
-        if bars and period:
-            low = _period_bounds(as_dt[0].date(), period)[0]
-            high = _period_bounds(as_dt[-1].date(), period)[1]
-            return (low, high) if timed else (low.date(), high.date())
-        if bars:
-            half = (min(b - a for a, b in zip(as_dt, as_dt[1:])) / 2) if len(as_dt) > 1 else timedelta(hours=12)
-            low, high = as_dt[0] - half, as_dt[-1] + half
-            return low, high
-        return (as_dt[0], as_dt[-1]) if timed else (as_dt[0].date(), as_dt[-1].date())
-    low_n, high_n = float(xs[0]), float(xs[-1])
-    if bars:
-        half_n = (min(float(b) - float(a) for a, b in zip(xs, xs[1:])) / 2) if len(xs) > 1 else 0.5
-        return low_n - half_n, high_n + half_n
-    return low_n, high_n
+def _x_clip_bounds(traces: list[dict], kind: str) -> tuple[Any, Any]:
+    """The visible x-span of the plotted traces: of the points of a line, of whole bars, and of the whole month of a bar that stands over its month."""
+    read = datetime.fromisoformat if kind == "date" else float
+    stand = sorted({read(at) for trace in traces if trace["type"] == "bar" for at in trace["x"]})
+    half: Any = min((b - a for a, b in zip(stand, stand[1:])), default=timedelta(days=1) if kind == "date" else 1.0) / 2
+    spans = []
+    for trace in traces:
+        low, high = read(trace["x"][0]), read(trace["x"][-1])
+        if "xperiod" in trace:
+            low, high = _period_bounds(low, trace["xperiod"])[0], _period_bounds(high, trace["xperiod"])[1]
+        elif trace["type"] == "bar":
+            low, high = low - half, high + half
+        spans.append((low, high))
+    return min(low for low, _ in spans), max(high for _, high in spans)
 
 
 def _format_x_bound(value: Any, timed: bool) -> Any:
@@ -1015,6 +1154,8 @@ def _interval_column(column, col_name: str, data: str, kind: str, axis: _Axis, *
                     return [None] * len(column)
                 return [None if one is None else _parse_date_bound(one, axis, last=last, whose=f"{col_name!r} of {data}") for one in column.to_list()]
             column = parsed
+        if isinstance(column.dtype, pl.Datetime) and column.dtype.time_zone is None and (column.drop_nulls().dt.time() == time()).all():
+            column = column.cast(pl.Date)  # pandas writes a day as its midnight, and the last day of a band is meant whole
         if column.dtype == pl.Date:
             out = []
             for one in column.to_list():
@@ -1039,7 +1180,6 @@ def _shaded_bands(
     traces: list[dict],
     kind: str,
     axis: _Axis,
-    period: Optional[str],
     y_ends: list[float],
     shade_frames: Mapping[str, tuple[Any, Mapping[str, Any]]],
 ) -> list[dict]:
@@ -1051,7 +1191,7 @@ def _shaded_bands(
     timed = axis.timed
     clip_x: Optional[tuple[Any, Any]] = None
     if kind != "category":
-        clip_x = _x_clip_bounds(traces, kind, timed, period)
+        clip_x = _x_clip_bounds(traces, kind)
     y_low, y_high = float(y_ends[0]), float(y_ends[1])
     rects: list[dict] = []
 
@@ -1088,9 +1228,7 @@ def _shaded_bands(
         if kind == "category":
             raise TextChartError('`shade` with vertical intervals is for dates or numbers, and this chart has names along its x-axis. Use `y = [low, high]` for a horizontal band.')
         assert clip_x is not None
-        x_low, x_high = clip_x
-        dt_low = x_low if isinstance(x_low, datetime) else datetime(x_low.year, x_low.month, x_low.day) if isinstance(x_low, date) else x_low
-        dt_high = x_high if isinstance(x_high, datetime) else datetime(x_high.year, x_high.month, x_high.day) if isinstance(x_high, date) else x_high
+        dt_low, dt_high = clip_x
         raw_intervals: list[tuple[Any, Any]] = []
 
         if band.x:
@@ -1107,8 +1245,8 @@ def _shaded_bands(
                     pb = dt_high if b == "" else float(b)
                 if a != "" and b != "" and pa >= pb:
                     raise TextChartError(f"`shade`: `x` interval [{a!r}, {b!r}] ends on or before it begins.")
-                if pa < pb:
-                    raw_intervals.append((pa, pb))
+                if a == "" or b == "" or pa < pb:
+                    raw_intervals.append((None if a == "" else pa, None if b == "" else pb))
         else:
             assert band.data is not None and band.start is not None and band.end is not None
             if band.data not in shade_frames:
@@ -1129,29 +1267,29 @@ def _shaded_bands(
             for row_idx, (sval, eval_) in enumerate(zip(starts, ends_vals)):
                 if sval is None:
                     raise TextChartError(f"`shade`: {start_col!r} of {band.data} is null in row {row_idx + 1}. Every shaded interval must have a start.")
-                if eval_ is None:
-                    eval_ = dt_high
-                elif sval > eval_:
+                if eval_ is not None and sval > eval_:
                     raise TextChartError(f"`shade`: {band.data} has start ({sval}) after end ({eval_}) in row {row_idx + 1}.")
-                if sval < eval_:
+                if eval_ is None or sval < eval_:
                     raw_intervals.append((sval, eval_))
 
-        clipped_x: list[tuple[Any, Any]] = []
-        for pa, pb in raw_intervals:
-            if pa < dt_high and pb > dt_low:
-                ca, cb = max(pa, dt_low), min(pb, dt_high)
-                if ca < cb:
-                    clipped_x.append((ca, cb))
-        source = "data" if band.data else "inline"
-        for idx, (ca, cb) in enumerate(clipped_x):
+        source, shown_first = "data" if band.data else "inline", False
+        for raw in raw_intervals:
+            pa, pb = dt_low if raw[0] is None else raw[0], dt_high if raw[1] is None else raw[1]
+            ca, cb = max(pa, dt_low), min(pb, dt_high)
+            seen = ca < cb
+            if not seen and source == "data":
+                continue
+            # Where the data cut it off, its own ends are kept: a claim's `x_range` may go on past the data. One beside the data is hidden till then
+            cut = {"raw_x": [None if one is None else _format_x_bound(one, timed) for one in raw], "labeled": bool(label)} if raw != (ca, cb) else {}
             rects.append({
                 "name": label, "type": "rect", "xref": "x",
-                "x0": _format_x_bound(ca, timed), "x1": _format_x_bound(cb, timed),
-                "yref": "paper", "y0": 0, "y1": 1,
+                "x0": _format_x_bound(ca if seen else pa, timed), "x1": _format_x_bound(cb if seen else pb, timed),
+                "yref": "paper", "y0": 0, "y1": 1, **({} if seen else {"visible": False}),
                 "layer": "below", "line": {"width": 0}, "fillcolor": color, "opacity": opacity,
-                "showlegend": bool(label) and idx == 0, "legendgroup": f"shade-{group_idx}",
-                "meta": {"shade": group_idx, "source": source},
+                "showlegend": bool(label) and seen and not shown_first, "legendgroup": f"shade-{group_idx}",
+                "meta": {"shade": group_idx, "source": source, **cut},
             })
+            shown_first = shown_first or seen
     return rects
 
 
@@ -1285,16 +1423,45 @@ def unit_over(layout: Mapping[str, Any], axis: str) -> str:
     return next((str(one.get("text") or "") for one in layout.get("annotations") or [] if isinstance(one, Mapping) and one.get("name") == f"unit of {axis}"), "")
 
 
+#: What the pointer says of a day, and of a bar that stands over its month, quarter or year
+_OF_A_DAY = "%b %-d, %Y"
+_OF_A_PERIOD = {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}
+
+
 def _period(x: list) -> Optional[str]:
-    """Of bars over dates, one in each month, quarter or year: which, as Plotly names it (``M1``, ``M3``, ``M12``). None for any others."""
-    if not _dated(x) or len(x) < 2 or any("T" in one for one in x):
+    """Of bars over dates, one in each month, quarter or year: which, as Plotly names it (``M1``, ``M3``, ``M12``). None for any others.
+
+    Two that are a month apart are months, though each is in a year of its own, as December and January are.
+    """
+    days = _days(x)
+    if not days or len(days) < 2:
         return None
-    for months in (12, 3, 1):
-        at = [(int(one[:4]) * 12 + int(one[5:7]) - 1) // months for one in x]
-        apart = [b - a for a, b in zip(at, at[1:])]
-        if min(apart) == 1 and len(set(at)) == len(at):
-            return f"M{months}"
+    least = min((b - a).days for a, b in zip(days, days[1:]))
+    for every, apart in (("year", 300), ("quarter", 70), ("month", 20)):
+        at = [_number_of_period(day, every) for day in days]
+        if least >= apart and min(b - a for a, b in zip(at, at[1:])) == 1:
+            return f"M{_MONTHS_IN[every]}"
     return None
+
+
+def _stand_over_their_periods(traces: list[dict]) -> Optional[str]:
+    """Has each bar stand over the whole of its month, quarter or year, where each series of bars has one there at most; returns which it is.
+
+    It is read from the dates that have a bar: the rows of the table may be days. A line beside them goes to the
+    middle of its months with the bars if it has one value in each too, and else has its own dates.
+    """
+    places = [[at for at, one in zip(trace["x"], trace["y"]) if one is not None] for trace in traces]
+    bars = [x for x, trace in zip(places, traces) if trace["type"] == "bar"]
+    found = [one for x in bars if (one := _period(x))] or [_period(sorted({at for x in bars for at in x}))]
+    period = min(found, key=lambda one: int(one[1:]) if one else 0)
+    if period is None or any(len({middle_of(day, period) for day in _days(x) or []}) < len(x) for x in bars):
+        return None
+    for x, trace in zip(places, traces):
+        if trace["type"] == "bar" or _period(x) == period:
+            trace.update(xperiod=period, xperiodalignment="middle")
+        else:
+            trace["xhoverformat"] = _OF_A_DAY
+    return period
 
 
 def middle_of(at: date, period: Optional[str]) -> datetime:
@@ -1315,7 +1482,7 @@ def _few_whole_numbers(x: list) -> bool:
 def _words_of_x(x_name: str, series: Mapping[str, Any]) -> str:
     """What stands under an axis of numbers: the name and the unit of its column, or the column."""
     name, unit = series.get("name"), _canonical(series.get("unit"))
-    words = unit_words(unit) if unit else ""
+    words = unit_words(unit).partition(" (")[0] if unit else ""
     return (name if isinstance(name, str) and name.strip() else x_name) + (f" ({words[0].lower()}{words[1:]})" if words else "")
 
 
@@ -1324,7 +1491,16 @@ def _dated(x: list) -> bool:
 
 
 def _canonical(unit: object) -> Optional[str]:
+    """A unit as it is written once. ``ratio`` stays itself: to a claim it is ``decimal``, and here a price over earnings is no share."""
+    if isinstance(unit, str) and unit.strip().lower() == "ratio":
+        return "ratio"
     return units.parse_unit(unit).canonical if isinstance(unit, str) and unit.strip() else None
+
+
+def _name_with_signs(spec: Spec, said: str, names: list, wanted: Mapping[str, list]) -> Optional[str]:
+    """The column that a formula names with a sign in it, of which *said* is a part: of ``REPO-TRI - b``, REPO-TRI."""
+    formula = next((line.formula for line in spec.lines if line.formula and said in wanted[line.key]), "")
+    return next((one for one in sorted(names, key=len, reverse=True) if one in formula and said in one and re.search(r"\W", one)), None)
 
 
 def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: Mapping[str, Any], wanted: Mapping[str, list]) -> str:
@@ -1333,13 +1509,21 @@ def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: M
 
     whole = next((line for line in spec.lines if line.formula in columns and said in wanted[line.key]), None)
     if whole is not None:  # a column named "a-b", which reads as a formula
-        return f'{whole.formula!r} is a column of {spec.data}, and is read as a formula. Write {"y2" if whole.right else "y"}.{whole.key} = {{ column = "{whole.formula}" }}'
-    near = difflib.get_close_matches(said, [*columns, *map(str, series)], n=1)
+        return f"{whole.formula!r} is a column of {spec.data}, and is read as a formula. Write {_as_written(replace(whole, column=whole.formula, formula=None, unit=None))}"
+    signs = _name_with_signs(spec, said, columns, wanted)
+    if signs is not None:
+        short = re.sub(r"\W+", "_", signs).strip("_").lower()
+        short = short if short.isidentifier() and not keyword.iskeyword(short) else f"s_{short}"
+        its = {"column": signs, **{key: one for key, one in (series.get(signs) or {}).items() if isinstance(one, str)}}
+        table = ", ".join(f"{key} = {_in_quotes(one)}" for key, one in its.items())
+        return f"{signs!r} is a column of {spec.data}, and a formula reads the signs in its name as its own. Give it a short name where the dataframe is declared, series.{_toml_key(short)} = {{ {table} }}, and write {short} in the formula."
+    named = [*columns, *map(str, series)]
+    near = [one for one in named if one.casefold() == said.casefold()] or difflib.get_close_matches(said, named, n=1)
     shown = ", ".join(columns[:12]) + (", ..." if len(columns) > 12 else "")
     return f"{spec.data} has no column {column!r}." + (f" Did you mean {near[0]!r}?" if near else "") + f" Its columns: {shown}."
 
 
-def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, named: bool) -> None:
+def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, named: bool, values: str) -> None:
     """A line has one value at each place, and a bar one over each name; and each name has an address of its own."""
     seen: dict = {}
     twice = next((at for at in x if at in seen or seen.setdefault(at, at) is None), None)
@@ -1351,7 +1535,7 @@ def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, name
     if twice is not None:
         raise TextChartError(
             f"{spec.data} has more than one row where {x_name} is {twice}, and a {spec.type} has one value there. "
-            f'If it is a long table with an entity column, reshape it with `pivot`: pivot = {{ on = "country", values = "{spec.lines[0].column}" }}.'
+            f'If it is a long table with an entity column, reshape it with `pivot`: pivot = {{ on = "country", values = {_in_quotes(values)} }}.'
         )
     places: dict = {}
     for at in x if named else ():
@@ -1379,7 +1563,35 @@ def _computed(line: Line, numbers_of: Mapping[str, list]) -> list:
     return [math.inf if one is None and here else units._without_noise(one) for one, here in zip(_numbers(result), whole)]
 
 
-def _unit_of(line: Line, stored: Mapping[str, Optional[str]], *, pivoted: bool = False) -> Optional[str]:
+def _in_quotes(text: str) -> str:
+    """A text as ``chartbook.toml`` has it, whose strings are written as JSON's are."""
+    return json.dumps(text, ensure_ascii=False, allow_nan=True)
+
+
+def _toml_key(name: str) -> str:
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else _in_quotes(name)
+
+
+def _as_written(line: Line) -> str:
+    """A line as ``chartbook.toml`` has it, for a message that says what to write."""
+    said = {"formula": line.formula} if line.formula else {"column": line.column} if line.column != line.key else {}
+    said.update({key: one for key, one in (("unit", line.unit), ("label", line.label)) if one})
+    at = f"{'y2' if line.right else 'y'}.{_toml_key(line.key)}"
+    if line.formula and len(said) == 1:
+        return f"{at} = {_in_quotes(line.formula)}"
+    return f"{at} = {{ " + ", ".join(f"{key} = {_in_quotes(one)}" for key, one in said.items()) + " }"
+
+
+def _declared_in(said: str, found: tuple[str, Mapping[str, Any]], unit: str) -> str:
+    """How a series is declared to be in *unit*: with a table of its own, or with a word more in the one it has."""
+    column, table = found
+    if not table:
+        return f'series.{_toml_key(column)} = {{ unit = "{unit}" }}'
+    its = f"series.{_toml_key(said)}" if table.get("column") != said else f"the series whose column is {column!r}"
+    return f'add unit = "{unit}" to {its}'
+
+
+def _unit_of(line: Line, stored: Mapping[str, Optional[str]], found: Mapping[str, tuple], lines: Sequence[Line], *, pivoted: bool = False) -> Optional[str]:
     """What a line is in: what its series is declared in, or what follows from its formula, or what the chart says of that."""
     at = f"{'y2' if line.right else 'y'}.{line.key}"
     said = _canonical(line.unit)
@@ -1393,15 +1605,17 @@ def _unit_of(line: Line, stored: Mapping[str, Optional[str]], *, pivoted: bool =
                 )
             return said
         return base
+    tree = formulas.parse(line.formula)
     try:
-        follows = formulas.unit_of(formulas.parse(line.formula), stored)
+        follows = formulas.unit_of(tree, stored, said)
+    except formulas.ScaleError as error:
+        raise TextChartError(f'{at} = "{line.formula}": {error} Write {_as_written(replace(line, formula=error.formula, unit=error.unit or line.unit))}') from None
     except formulas.FormulaError as error:
         raise TextChartError(f'{at} = "{line.formula}": {error}') from None
     if said is None and follows == formulas.UNKNOWN:
-        its = "ratio" if "/" in line.formula else "bps"
-        raise TextChartError(f'What {at} = "{line.formula}" is in does not follow from its series. Say it: {at} = {{ formula = "{line.formula}", unit = "{its}" }}, with its own unit there')
+        raise TextChartError(f'What {at} = "{line.formula}" is in does not follow from its series. {_how_to_say(line, tree, stored, found, lines, pivoted)}')
     if said is not None and follows not in (None, formulas.UNKNOWN) and formulas.family(said) != formulas.family(follows):
-        raise TextChartError(f'{at} = "{line.formula}" is in {follows}, and the chart says {said}. To draw it in {said}, multiply it in the formula.')
+        raise TextChartError(f'{at} = "{line.formula}" is in {follows}, and the chart says {said}. Write {_as_written(replace(line, unit=follows))}')
     return said or follows
 
 
@@ -1417,12 +1631,12 @@ def drawn_words(name: Optional[str], entry: Mapping[str, Any], dataframe: Mappin
         series = dataframe.get("series") if isinstance(dataframe.get("series"), Mapping) else {}
         shared = _resolve_column(entry["pivot"]["values"].strip(), series)[1].get("unit") if pivoted else None
         wanted = {said for line in lines for said in (formulas.names(formulas.parse(line.formula)) if line.formula else [line.column])}
-        declared = {said: {"unit": shared} if pivoted else _resolve_column(said, series)[1] for said in wanted}
-        stored = {said: _canonical(one.get("unit")) for said, one in declared.items()}
+        declared = {said: (said, {"unit": shared or _unit_on_its_lines(said, lines)}) if pivoted else _resolve_column(said, series) for said in wanted}
+        stored = {said: _canonical(one.get("unit")) for said, (_, one) in declared.items()}
         found = {}
         for line in lines:
-            called = None if line.formula else declared[line.column].get("name")
-            found[line.key] = {"name": line.label or (called if isinstance(called, str) else None) or line.column, "unit": _unit_of(line, stored, pivoted=pivoted)}
+            called = None if line.formula else declared[line.column][1].get("name")
+            found[line.key] = {"name": line.label or (called if isinstance(called, str) else None) or line.column, "unit": _unit_of(line, stored, declared, lines, pivoted=pivoted)}
         x = entry.get("x") or dataframe.get("date_col")
         about = _resolve_column(x, series)[1] if isinstance(x, str) else {}
         along = {"name": about.get("name") or x, "unit": _canonical(about.get("unit"))}
@@ -1432,26 +1646,46 @@ def drawn_words(name: Optional[str], entry: Mapping[str, Any], dataframe: Mappin
     return {"title": title if isinstance(title, str) else name, "x": along, "lines": found}
 
 
-def _axis_title(lines: list[Line], unit_of: Mapping[str, Optional[str]], found: Mapping[str, tuple], *, one_more: bool, pivoted: bool = False) -> str:
-    """What one axis is in, in words. :raises TextChartError: Where its lines are in two units, or one of them says none."""
+def _how_to_say(line: Line, tree, stored: Mapping[str, Optional[str]], found: Mapping[str, tuple], lines: Sequence[Line], pivoted: bool) -> str:
+    """What to write where the unit of a formula does not follow: the unit of a series that has none, or that of the formula."""
+    likely = formulas.likely_unit(tree, stored)
+    if likely is not None:
+        return f"Say it: {_as_written(replace(line, unit=likely))}"
+    its = "Say beside the formula what its numbers are in as they come out, with `unit`: pct, bps, ratio, USD:B, or a word of your own."
+    bare = next((one for one in formulas.names(tree) if stored.get(one) is None), None)
+    if bare is None:
+        return its
+    others = {stored[one] for one in formulas.names(tree)} - {None}
+    unit = others.pop() if len(others) == 1 else None
+    if not pivoted:
+        like = f"If it is in {unit} too, say so where the dataframe is declared: {_declared_in(bare, found[bare], unit)}." if unit else "Say what it is in where the dataframe is declared."
+        return f"{bare!r} has no unit. {like} Or {its[0].lower()}{its[1:]}"
+    its_line = next((one for one in lines if not one.formula and one.column == bare), None)
+    like = f" If it is in {unit} too, say so on its line: {_as_written(replace(its_line, unit=unit))}. Or {its[0].lower()}{its[1:]}" if unit and its_line else f" {its}"
+    return f"{bare!r} has no unit.{like}"
+
+
+def _axis_title(lines: list[Line], unit_of: Mapping[str, Optional[str]], found: Mapping[str, tuple], *, room: bool, pivoted: bool = False) -> str:
+    """What one axis is in, in words.
+
+    :param room: Whether the chart can have an axis on the right that it has not yet.
+    :raises TextChartError: Where its lines are in two units, or one of them says none.
+    """
     first = {formulas.family(unit_of[line.key]): line for line in reversed(lines)}
     said = [line for unit, line in first.items() if unit is not None]
     if len(said) > 1:
         a, b = sorted(said, key=lines.index)[:2]
-        other = "Make two charts" if one_more else f'Draw one of them by the axis on the right, y2 = ["{b.key}"]'
+        moved = f'y2 = ["{b.key}"]' if b == Line(b.key, b.key) else _as_written(replace(b, right=True))
+        other = f"Draw one of them by the axis on the right, {moved}" if room else "Make two charts"
         raise TextChartError(f"{a.key!r} is in {unit_of[a.key]} and {b.key!r} in {unit_of[b.key]}, and one axis has one unit. {other}, or write both in one unit.")
     bare = first.get(None)
     if said and bare is not None:
-        unit = unit_of[said[0].key]
-        if bare.formula:
-            where = f'here: {"y2" if bare.right else "y"}.{bare.key} = {{ formula = "{bare.formula}", unit = "{unit}" }}'
-        elif pivoted:
-            where = f'here: {"y2" if bare.right else "y"}.{bare.key} = {{ column = "{bare.column}", unit = "{unit}" }}'
+        unit = str(unit_of[said[0].key])
+        if bare.formula or pivoted:
+            where = f"here: {_as_written(replace(bare, unit=unit))}"
         else:
-            column = found[bare.column][0]
-            plain = _KEY.fullmatch(column) is not None
-            where = f'where the dataframe is declared: series.{column if plain else bare.key} = {{ ' + ("" if plain else f'column = "{column}", ') + f'unit = "{unit}" }}'
-        raise TextChartError(f"{said[0].key!r} is in {unit} and {bare.key!r} has no unit, and one axis has one unit. Say what it is in, {where}")
+            where = f"where the dataframe is declared: {_declared_in(bare.column, found[bare.column], unit)}"
+        raise TextChartError(f"{said[0].key!r} is in {unit} and {bare.key!r} has no unit, and one axis has one unit. If it is in {unit} too, say so {where}")
     # A difference beside the rates it is of: the axis is in percent
     drawn = [unit_of[line.key] for line in lines]
     return unit_words(next((one for one in drawn if one == formulas.family(one)), drawn[0]))
@@ -1524,9 +1758,9 @@ def _places(kind: str, named: Optional[list], period: Optional[str] = None):
 def _names_of_periods(x: list, period: str, seen: Callable[[str], bool]) -> tuple[list, list]:
     """Which bars have their month, quarter or year written under them in the PDF, and the words: as many as the width has room for, a round number of them apart."""
     months = int(period[1:])
-    of = {one: (int(one[:4]) * 12 + int(one[5:7]) - 1) // months for one in x if seen(one)}
+    of = {(int(one[:4]) * 12 + int(one[5:7]) - 1) // months: one for one in x if seen(one)}
     step = next((step for step in {1: (1, 2, 3, 6, 12, 24, 60, 120), 3: (1, 2, 4, 8, 20, 40, 80), 12: (1, 2, 5, 10, 20, 50)}[months] if len(of) / step <= 9), 100)
-    at = [one for one, number in of.items() if number % step == 0]
+    at = [one for number, one in of.items() if number % step == 0]
     words = {12: lambda one: one[:4], 3: lambda one: f"{one[:4]} Q{(int(one[5:7]) + 2) // 3}", 1: lambda one: f"{calendar.month_abbr[int(one[5:7])]} {one[:4]}"}[months]
     return at, [one[:4] if step * months % 12 == 0 else words(one) for one in at]
 
@@ -1578,7 +1812,8 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             f"Draw it with the command: chartbook charts draw", name=error.name,
         ) from None
 
-    layout, traces, style = figure["layout"], figure["data"], chartstyle.letters_of(figure)
+    layout, style = figure["layout"], chartstyle.letters_of(figure)
+    traces = [trace for trace in figure["data"] if not are_dots(trace)]
     ink, pale, rule = _INK, _PALE, "#9aa1ab"
     look = {
         # Faces that matplotlib itself brings, or ChartBook, so that a chart is the same on every computer, and written whole into the PDF
@@ -1604,15 +1839,15 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             sides["y2"] = axes.twinx()
         kind, named, shown = layout["xaxis"]["type"], layout["xaxis"].get("categoryarray"), []
         bars = [trace for trace in traces if trace["type"] == "bar"]
-        period = traces[0].get("xperiod")
-        along, width = _places(kind, named, period), 0.0
+        period = bars[0].get("xperiod") if bars else None
+        width = 0.0
         if bars:
-            places = sorted({at for trace in bars for at in along(trace["x"])})
+            places = sorted({at for trace in bars for at in _places(kind, named, period)(trace["x"])})
             width = (1 - layout["bargap"]) * min((b - a for a, b in zip(places, places[1:])), default=1) / len(bars)
         for number, trace in enumerate(traces):
-            side, x = sides[trace.get("yaxis", "y")], along(trace["x"])
+            side, x = sides[trace.get("yaxis", "y")], _places(kind, named, trace.get("xperiod"))(trace["x"])
             if trace["type"] == "bar":
-                shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width * (1 - layout["bargroupgap"] if len(bars) > 1 else 1), color=trace["marker"]["color"], linewidth=0))
+                shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width * (1 - layout["bargroupgap"] if len(bars) > 1 else 1), color=trace["marker"]["color"], edgecolor=trace["marker"]["color"], linewidth=0 if layout["bargap"] else 0.3))  # bars that touch overlap a little, or a viewer shows the paper between them
                 continue
             y = [float("nan") if one is None else one for one in trace["y"]]
             shown += side.plot(
@@ -1645,7 +1880,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             # Bars that hang below stand on a line at zero, and the chart's foot has none
             over_zero = side is axes and low < 0 and (high > 0 or bool(bars))
             if over_zero:
-                side.axhline(0, color="#6b7280", linewidth=0.8)
+                side.axhline(0, color="#6b7280", linewidth=0.8, zorder=0.9)  # over the grid, and behind the data, as on the page
             for edge in ("top", "left", "right", *(("bottom",) if bars and axes.get_ylim()[0] < 0 else ())):
                 side.spines[edge].set_visible(False)
         axes.grid(axis="y", color=_RULE, linewidth=0.5)
@@ -1654,13 +1889,14 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             one.set_clip_on(False)
         locator = None
         if period:
+            along = _places(kind, named, period)
             ends = _places(kind, named)(layout["xaxis"].get("range") or []) or [-math.inf, math.inf]
-            at, labels = _names_of_periods(sorted({one for trace in traces for one in trace["x"]}), period, lambda one: ends[0] <= along([one])[0] <= ends[1])
+            at, labels = _names_of_periods(sorted({one for trace in traces if "xperiod" in trace for one in trace["x"]}), period, lambda one: ends[0] <= along([one])[0] <= ends[1])
             axes.set_xticks(along(at), labels)
             axes.tick_params(axis="x", length=0)
         elif kind == "date" and len(days := {one for trace in traces for one in trace["x"]}) == 1:
             (day,) = days  # with an axis of its own it would stand among hours, or years
-            axes.set_xticks(along([day]), [f"{calendar.month_abbr[int(day[5:7])]} {int(day[8:10])}, {day[:4]}"])
+            axes.set_xticks(_places(kind, named)([day]), [f"{calendar.month_abbr[int(day[5:7])]} {int(day[8:10])}, {day[:4]}"])
         elif kind == "date":
             locator = AutoDateLocator(minticks=3, maxticks=9)
             locator.intervald[YEARLY] = [1, 2, 5, 10, 20, 50, 100, 200, 500]  # and not 4, which looks like elections
@@ -1834,8 +2070,8 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
 
 def _rect_geometry(rect: Mapping[str, Any]) -> tuple:
     meta = rect.get("meta") if isinstance(rect.get("meta"), Mapping) else None
-    raw_y = meta.get("raw_y") if meta else None
-    return (rect.get("xref"), rect.get("yref"), rect.get("x0"), rect.get("x1"), rect.get("y0"), rect.get("y1"), raw_y, rect.get("visible", True))
+    raw = (meta.get("raw_x"), meta.get("raw_y")) if meta else None
+    return (rect.get("xref"), rect.get("yref"), rect.get("x0"), rect.get("x1"), rect.get("y0"), rect.get("y1"), raw, rect.get("visible", True))
 
 
 def _rect_style(rect: Mapping[str, Any]) -> tuple:
@@ -1881,10 +2117,13 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
 
     One that is not drawn yet, and can be, is in neither.
     """
-    base = Path(project_dir).resolve()
     found: dict[str, str] = {}
     unknown: dict[str, str] = {}
-    for name in names_in(manifest):
+    names = list(names_in(manifest))
+    if not names:
+        return found, unknown  # a project without such a chart is not looked at for them
+    base = Path(project_dir).resolve()
+    for name in names:
         page = base / paths_of(name)[0]
         try:
             now = _figure_now(name, manifest, base)
