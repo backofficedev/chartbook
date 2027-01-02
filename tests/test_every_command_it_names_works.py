@@ -277,6 +277,8 @@ def _refused_for_a_word(computer: Computer, line: Line, typed: str) -> str:
     ended = computer.run(Line(shlex.join(words), where=line.where))
     if ended.crash:
         return f"ends in a traceback: {ended.crash}"
+    if "Nobody is at a terminal here to answer." in ended.said:
+        return ""  # a person is asked there, and a program is told what to type
     if ended.code and ("Select a store" in ended.said or any(f"{other} ".startswith(typed + " ") for other, _ in named(ended.said))):
         return f"is refused for a word that it could have been named with: {ended.said.strip()[-400:]}"
     return ""

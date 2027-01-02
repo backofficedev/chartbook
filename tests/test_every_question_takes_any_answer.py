@@ -161,14 +161,14 @@ def test_nobody_is_asked_where_nobody_is(computer, monkeypatch, state, line):
         monkeypatch.setattr(click, ask, lambda text="", *_, **__: asked.append(text))
     monkeypatch.setattr("cookiecutter.prompt.read_user_variable", lambda *_, **__: asked.append("cookiecutter"))
     {**HERE, "another's site": _anothers_site}[state](computer)
-    ended = computer.run(line._replace(typed="y\n" * 9))
+    ended = computer.run(line._replace(typed=""))
     assert not asked and not ended.crash, f"`chartbook {line.args}` asks: {asked}\n{ended.crash}"
     assert "at a terminal here to answer" in ended.said or line not in {one for _, one in ASKED_TOO}, ended.said
     if "at a terminal here to answer" in ended.said:
         named = re.search(r"To do it without a question:\n  chartbook (.+)", ended.said)
         assert ended.code == 1 and named, ended.said
         typed = named[1].replace("path/to/catalog.toml", str(computer.user / ".chartbook" / "catalog.toml"))
-        again = computer.run(line._replace(args=typed))
+        again = computer.run(line._replace(args=typed, typed=""))
         assert not asked and again.code == 0 and "at a terminal here" not in again.said, again.said
 
 

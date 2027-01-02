@@ -2941,7 +2941,7 @@ def _not_known_here(unread: Sequence[Mapping[str, Any]], record: Optional[Mappin
     until = "until this is built or pinned"
     if record is not None and record.get("kind") == "Chart" and not record.get("method_hash"):
         # Its chartbook.lock was written before the chart was, or by hand: no pin says what the dataframe's series are called
-        until = "until chartbook.lock says what its series are called. To write that down, and then commit chartbook.lock: `chartbook lock inputs`"
+        until = "until chartbook.lock says what its series are called. To write that down: `chartbook lock inputs`"
     return f"the review by {_format_review_tags(unread)} cannot be checked {until}"
 
 
