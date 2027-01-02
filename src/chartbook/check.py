@@ -13,6 +13,7 @@ The checks are thin wrappers over machinery the build already uses:
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import functools
 import glob
@@ -2946,6 +2947,32 @@ def warn_of_charts_with_no_source(manifest: dict, base_dir: Path) -> None:
                 )
 
 
+def warn_of_points_cut_off(manifest: dict, base_dir: Path) -> None:
+    """Say which claims cite a point of a chart that they show, and give the chart limits that leave the point out."""
+    from chartbook import crosslinks
+
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        for name, claim in (pipeline_manifest.get("claims") or {}).items():
+            text, written = (claim.get("body"), claim.get("body_path")) if isinstance(claim, dict) else (None, None)
+            if isinstance(written, str):
+                with contextlib.suppress(OSError, UnicodeDecodeError):  # said where its links are checked
+                    text = (Path(pipeline_dir) / written).read_text(encoding="utf-8")
+            if not isinstance(text, str) or "_range=" not in text:
+                continue
+            cited: dict = {}  # of each chart, its points that the text cites, with what the text says there
+            for link in crosslinks.extract_links(text, owner_claim=name):
+                if link.ref is not None and link.ref.kind == "chart" and crosslinks.names_a_value(link):
+                    cited.setdefault(str(replace(link.ref, part=None).in_pipeline(pipeline_id)), {})[link.ref.part] = crosslinks.text_of(link)
+            for one in crosslinks.extract_embeds(text):
+                labels = {} if one.error or one.ref is None else cited.get(str(one.ref.in_pipeline(pipeline_id)), {})
+                for part, key in shown.cut_off(one.ref_text, one.query, labels, pipeline_dir, pipeline_manifest) if labels else ():
+                    warnings.warn(
+                        f"[claims.{name}]: the text cites “{labels[part]}”, the point {part} of {one.ref_text}, and the chart that it shows leaves the point out: {key}={one.query[key]}. "
+                        f"Widen the limit, so that a reader finds the point there.", Remark, stacklevel=2,
+                    )
+
+
 def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
     """Say which HTML charts and tables load a script, a style or a picture from a file that is not there, and which show files that a catalog does not have."""
     from chartbook.sitefiles import files_beside, scripts_beside
@@ -4249,6 +4276,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
     warn_of_files_declared_twice(manifest, base_dir)
     warn_of_chart_scripts(manifest, base_dir)
     warn_of_charts_with_no_source(manifest, base_dir)
+    warn_of_points_cut_off(manifest, base_dir)
     warn_of_unread_endings(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
