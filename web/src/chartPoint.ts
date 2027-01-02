@@ -7,6 +7,9 @@ export type ChartPoint = { trace: number; index: number; x: string | number; y: 
 /** Whether ChartBook drew the figure, so that its points have addresses. */
 export const hasPoints = (fig: PlotFigure | null | undefined): boolean => fig?.layout?.meta?.chartbook === "text";
 
+/** Whether a trace is the lone points of a line once more, as dots that nothing else knows of (`_dots` of chartbook.textcharts). */
+export const areDots = (trace: any): boolean => trace?.meta?.dots_of !== undefined;
+
 /** A place along the axis as an address has it (`as_address` of chartbook.textcharts): letters, digits, `.`, `_` and `-`. A time has dashes for its colons, a name one for what stands between its words, and a number no plus sign. */
 const place = (x: unknown): string => (typeof x === "string" ? x.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") : String(x).replaceAll("+", ""));
 
@@ -116,9 +119,12 @@ export function clipRects(
   const seen = new Set<string>();
   const kept: any[] = [];
   for (const raw of rects) {
-    if (raw.visible === false && !(raw.yref === "y" && yEnds)) continue;
+    const rawX = xEnds && Array.isArray(raw.meta?.raw_x) && raw.meta.raw_x.length === 2 ? raw.meta.raw_x : undefined;
+    if (raw.visible === false && !rawX && !(raw.yref === "y" && yEnds)) continue;
     const s = { ...raw };
     if (s.xref === "x" && xEnds) {
+      // Its own ends, where the data cut it off; null for one that is open
+      if (rawX) [s.x0, s.x1] = [rawX[0] ?? xEnds[0], rawX[1] ?? xEnds[1]];
       if (xType === "date") {
         const x0 = isoMs(String(s.x0));
         const x1 = isoMs(String(s.x1));

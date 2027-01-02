@@ -377,7 +377,7 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     log_y = ((figure.get("layout") or {}).get("yaxis") or {}).get("type") == "log"
     lines = []
     categories: dict[str, int] = {}
-    for trace in figure.get("data", [])[:8]:
+    for trace in [one for one in figure.get("data", []) if not textcharts.are_dots(one)][:8]:
         kind = trace.get("type", "scatter")
         if kind not in ("scatter", "scattergl", "bar"):
             continue
@@ -2890,7 +2890,7 @@ class ReactWriter(SphinxWriter):
             shown.pop("thumb", None)
             if figure is None:
                 return shown
-        shown["traces"] = [t.get("name") for t in figure["data"] if isinstance(t.get("name"), str)]
+        shown["traces"] = [t.get("name") for t in figure["data"] if isinstance(t.get("name"), str) and not textcharts.are_dots(t)]
         size = _script(data_file, f"chart:{key}", figure)
         if size > MAX_DATA_BYTES:
             data_file.unlink()

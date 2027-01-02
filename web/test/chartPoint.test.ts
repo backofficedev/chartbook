@@ -39,6 +39,17 @@ test("the lines of a chart ChartBook drew take the site's colours, in the dark t
   assert.equal(drawn.data.length, 2);
 });
 
+test("the dots of a line's lone points are in its colour, take none of their own and have no address", () => {
+  const palette = { ink: "#fff", ink2: "#ccc", ink3: "#999", line: "#333", lineStrong: "#555", surface: "#111110", series: ["#aaa111", "#bbb222", "#ccc333"] };
+  const dots = { type: "scatter", mode: "markers", name: "10-year", x: ["2026-12-31"], y: [4.18], marker: { size: 6, color: "#2a78d6" }, showlegend: false, meta: { dots_of: "dgs10" } };
+  const own = { ...fig(), data: [...fig().data, dots] };
+  const drawn = themeFigure(own, false, palette);
+  assert.deepEqual(drawn.data.map((t) => t.line?.color), ["#aaa111", "#bbb222", undefined]);
+  assert.deepEqual([drawn.data[2].marker.color, drawn.data[2].marker.size, drawn.data[2].showlegend], ["#aaa111", 6, false]);
+  assert.equal(addressOf(own, 2, 0), undefined);
+  assert.equal(findPoint(own, "dgs10/2026-12-31")!.trace, 0);
+});
+
 test("a bar over a name has an address of its words, and is marked by paling the others", () => {
   const bars = { data: [{ type: "bar", x: ["Banks", "Foreign & other", "日本"], y: [1, 2, 3], meta: { series: "y2026" } }, { type: "bar", x: ["Banks"], y: [4], meta: { series: "y2025" } }], layout: { meta: { chartbook: "text" } } };
   assert.equal(addressOf(bars, 0, 1), "y2026/Foreign-other");
@@ -197,6 +208,21 @@ test("clipRects and withAxes expand pre-clipped horizontal y bands via meta.raw_
   const widened = withAxes(chart, { yaxis: [0, 4] });
   const rect = widened.layout.shapes.find((s: any) => s.type === "rect");
   assert.deepEqual([rect.y0, rect.y1], [1.5, 2.5]);
+});
+
+test("a vertical band that the data cut off goes on past them where a claim does, and a hidden one is seen there", () => {
+  const top = { name: "top", type: "line", y0: 3, y1: 3, visible: true };
+  const of = (x0: string, x1: string, raw_x: unknown[], visible?: boolean) => ({
+    data: [{ type: "scatter", name: "Rate", x: ["2020-01-01", "2020-06-01"], y: [2.1, 2.8], meta: { series: "rate" } }],
+    layout: { meta: { chartbook: "text", trace_legend: false }, showlegend: visible !== false, xaxis: { type: "date" }, yaxis: { range: [2, 3] }, shapes: [top, { name: "B", type: "rect", xref: "x", x0, x1, yref: "paper", y0: 0, y1: 1, visible, showlegend: visible !== false, legendgroup: "shade-0", meta: { shade: 0, raw_x, labeled: true } }] },
+  }) as any;
+  const seen = (fig: any) => withAxes(fig, { xaxis: ["2019-01-01", "2021-12-31"] }).layout.shapes.filter((s: any) => s.type === "rect").map((s: any) => [s.x0, s.x1, s.visible, s.showlegend]);
+  assert.deepEqual(seen(of("2020-03-01", "2020-06-01", ["2020-03-01", "2021-06-30"])), [["2020-03-01", "2021-06-30", true, true]]);
+  assert.deepEqual(seen(of("2020-03-01", "2020-06-01", ["2020-03-01", null])), [["2020-03-01", "2021-12-31", true, true]]);
+  assert.deepEqual(seen(of("2020-01-01", "2020-03-31", [null, "2020-03-31"])), [["2019-01-01", "2020-03-31", true, true]]);
+  assert.deepEqual(seen(of("2020-09-01", "2021-06-30", ["2020-09-01", "2021-06-30"], false)), [["2020-09-01", "2021-06-30", true, true]]);
+  // and it stays hidden where only the values are limited
+  assert.deepEqual(withAxes(of("2020-09-01", "2021-06-30", ["2020-09-01", "2021-06-30"], false), { yaxis: [0, 4] }).layout.shapes.filter((s: any) => s.type === "rect"), []);
 });
 
 test("shadeRelayout with useWholeTop=false preserves active shown_by top line and clips against active yEnds", () => {

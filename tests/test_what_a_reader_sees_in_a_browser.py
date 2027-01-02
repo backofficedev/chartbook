@@ -9,6 +9,7 @@ Skipped where there is no browser, as tests/test_sites_in_a_browser.py is.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -370,3 +371,134 @@ shown_by = [{ asset = "chart/cds_log", x_range = ["2020-07", "2020-12"] }]
         assert zoomed["ytype"] == "log"
         assert all(name != "Recession" for name, _ in zoomed["rects"])
         assert ["High zone", True] in zoomed["rects"]
+
+
+BY_ITSELF = """[project]
+id = "acme/lone"
+name = "Lone"
+[dataframes.d]
+path = "_data/d.parquet"
+date_col = "date"
+series.a = { name = "A rate", unit = "pct" }
+series.b = { name = "B rate", unit = "pct" }
+[charts.c]
+name = "Rates"
+data = "dataframe/d"
+y = ["a", "b"]
+"""
+
+
+def test_a_lone_point_is_a_dot_of_its_line_and_the_line_has_no_other(tmp_path, page):
+    """One of them made each point of a line of fifty years a marker, which the page drew again for each move of the pointer, and stretched the axis over years without data."""
+    from datetime import date
+
+    import polars as pl
+
+    from chartbook import textcharts
+
+    days = pl.date_range(date(2010, 1, 1), date(2024, 12, 31), eager=True)
+    lone = days.to_list().index(date(2022, 6, 15))
+    (tmp_path / "_data").mkdir()
+    pl.DataFrame({"date": days, "a": [float(at % 7) if at < 4000 or at == lone else None for at in range(len(days))], "b": [3.0] * len(days)}).write_parquet(tmp_path / "_data/d.parquet")
+    _text(tmp_path / "README.md", "# Lone\n")
+    _text(tmp_path / "chartbook.toml", BY_ITSELF)
+    textcharts.draw(tmp_path)
+    chartbook(tmp_path, "docs build")
+    _open(page, tmp_path / "docs", "/p/acme--lone/chart/c")
+    page.wait_for_function("document.querySelectorAll('.js-plotly-plot .scatterlayer .point').length > 0", timeout=20_000)
+    seen = page.evaluate("""() => {
+        const gd = document.querySelector('.js-plotly-plot'), axis = gd._fullLayout.xaxis, its = gd._fullData[2];
+        const dot = gd.querySelector('.scatterlayer .point').getBoundingClientRect();
+        return {
+            points: gd.querySelectorAll('.scatterlayer .point').length, legend: gd.querySelectorAll('.legendtext').length,
+            range: axis.range.map((one) => String(one).slice(0, 10)), colors: [its.marker.color, gd._fullData[0].line.color], at: [dot.x + dot.width / 2, dot.y + dot.height / 2],
+        };
+    }""")
+    assert (seen["points"], seen["legend"]) == (1, 2)
+    assert seen["range"] == ["2010-01-01", "2024-12-31"]
+    assert seen["colors"][0] == seen["colors"][1]
+    page.mouse.click(*seen["at"])
+    page.wait_for_function("decodeURIComponent(location.href).endsWith('part=a/2022-06-15')", timeout=10_000)
+    # Zoomed by hand, two clicks go back to the whole: with 4,000 markers to draw, the second came too late
+    box = page.locator(".js-plotly-plot .nsewdrag").first.bounding_box()
+    begins, across = box["x"], box["width"]
+    page.mouse.move(begins + 0.2 * across, box["y"] + 50)
+    page.mouse.down()
+    page.mouse.move(begins + 0.6 * across, box["y"] + 50, steps=4)
+    page.mouse.up()
+    first = "String(document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range[0]).slice(0, 10)"
+    page.wait_for_function(f"{first} > '2012'", timeout=10_000)
+    page.mouse.dblclick(begins + 0.5 * across, box["y"] + 50)
+    page.wait_for_function(f"{first} === '2010-01-01'", timeout=10_000)
+    # and in the file by itself, which a document shows, the axis ends at the data too
+    page.goto((tmp_path / "_output/charts/c.html").as_uri())
+    page.wait_for_function("document.querySelector('.js-plotly-plot')?._fullLayout?.xaxis", timeout=20_000)
+    assert page.evaluate("document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range.map((one) => String(one).slice(0, 10))") == ["2010-01-01", "2024-12-31"]
+
+
+MACRO = """[project]
+id = "acme/macro"
+name = "Macro"
+[dataframes.m]
+path = "_data/m.parquet"
+date_col = "date"
+series.gdp = { name = "Real gross domestic product", unit = "USD:B" }
+series.other = { name = "Real gross domestic product of the euro area, average over twelve months", unit = "USD:B" }
+[charts.gdp]
+name = "GDP"
+data = "dataframe/m"
+y = ["gdp", "other"]
+y_scale = "log"
+shade = [{ label = "Recession", x = ["2020-03", "2020-04"] }]
+[charts.share]
+name = "Share"
+data = "dataframe/m"
+y.share = { formula = "gdp / 7", unit = "USD:B" }
+"""
+
+
+def test_a_log_axis_with_shading_is_read_on_a_phone_and_its_point_is_marked(tmp_path, browser):  # noqa: F811
+    """The whole way from ``chartbook.toml`` to the screen: the ticks, what is shaded, long names in two rows, the axis again after a button, and what is said under the pointer."""
+    from datetime import date
+
+    import polars as pl
+
+    from chartbook import textcharts
+
+    (tmp_path / "_data").mkdir()
+    months = pl.date_range(date(2010, 1, 1), date(2021, 12, 1), "1mo", eager=True)
+    pl.DataFrame({"date": months, "gdp": [1.05 ** at for at in range(len(months))], "other": [1.04 ** at for at in range(len(months))]}).write_parquet(tmp_path / "_data/m.parquet")
+    _text(tmp_path / "README.md", "# Macro\n")
+    _text(tmp_path / "chartbook.toml", MACRO)
+    textcharts.draw(tmp_path)
+    chartbook(tmp_path, "docs build")
+    context = browser.new_context(viewport={"width": 390, "height": 800}, color_scheme="dark")
+    context.route("http*://**", lambda route: route.abort())
+    page = context.new_page()
+    try:
+        _open(page, tmp_path / "docs", "/p/acme--macro/chart/gdp?part=gdp/2015-06-01")
+        page.wait_for_function("document.querySelectorAll('.js-plotly-plot .ytick text').length > 2", timeout=20_000)
+        ticks = "[...document.querySelectorAll('.js-plotly-plot .ytick text')].map((one) => one.textContent)"
+        whole = page.evaluate(ticks)
+        assert whole[0] == "1" and "1,000" in whole and len(whole) <= 9
+        named = page.evaluate("[...document.querySelectorAll('.js-plotly-plot .legendtext')].map((one) => one.querySelectorAll('tspan.line').length)")
+        assert named == [0, 2, 0], "the long name is in two rows, and the shading is named"
+        assert page.evaluate("document.querySelector('.js-plotly-plot')._fullLayout.shapes.filter((one) => one.type === 'rect').length") == 1
+        assert "2015-06-01" in page.inner_text("main") and page.evaluate("document.querySelector('.js-plotly-plot')._fullData.length") == 3
+        page.get_by_role("button", name="5Y").click()
+        page.wait_for_function("document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range[0].startsWith('2016-12')", timeout=10_000)
+        page.get_by_role("button", name="All").click()
+        page.wait_for_function("document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range[0].startsWith('2010-01')", timeout=10_000)
+        assert page.evaluate(ticks) == whole
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+        _open(page, tmp_path / "docs", "/p/acme--macro/chart/share")
+        page.wait_for_function("document.querySelectorAll('.js-plotly-plot .ytick text').length > 2", timeout=20_000)
+        box = page.locator(".js-plotly-plot .nsewdrag").first.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 3, box["y"] + box["height"] / 2)
+        page.wait_for_selector(".js-plotly-plot .hoverlayer text", timeout=10_000)
+        said = page.evaluate("[...document.querySelectorAll('.js-plotly-plot .hoverlayer text')].map((one) => one.textContent)")
+        assert any(re.fullmatch("[A-Z][a-z]{2} 20[12][0-9]", one) for one in said), said  # a month, and no day
+        assert any(re.fullmatch(r"(.* : )?[0-9]\.[0-9]{1,4}", one) for one in said), said  # and not ten digits
+    finally:
+        context.close()
