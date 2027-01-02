@@ -2969,7 +2969,7 @@ def _sync_body(
         elif kept_as_it_is:
             records = dict(had)
             if _declared_elsewhere(was, listed):
-                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+                report.events.append(PinEvent("relocated", key, detail=_described_now(was, listed)))
             listed = {**was, "location": dict(was["location"])}
             report.git.add(key)
             for asset_id, record in sorted(had.items()):
@@ -2995,7 +2995,7 @@ def _sync_body(
                     )
         elif not may_move and _stays_as_pinned_from_a_store(entry, was, had, listed):
             if _declared_elsewhere(was, listed):
-                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+                report.events.append(PinEvent("relocated", key, detail=_described_now(was, listed)))
             for asset_id, record in sorted(had.items()):
                 if record.get("content_hash"):
                     _report_kept(record, key, store, report)
@@ -4420,7 +4420,7 @@ def verify(
                     key,
                     None,
                     f"is pinned from {_describe_entry(entry)} and "
-                    f"[dependencies] now says {_describe_entry(listed)}. "
+                    f"[dependencies] now says {_described_now(entry, listed)}. "
                     f"`chartbook lock inputs --update {key}{there}` follows it.",
                 )
             )
@@ -5526,6 +5526,15 @@ def _describe_entry(entry: dict) -> str:
     return base
 
 
+def _described_now(was: Optional[dict], listed: dict) -> str:
+    """:func:`_describe_entry` of a dependency as the manifest lists it now, and what was taken out of it since it was pinned: with the ``commit`` gone, both read ``acme/rates, from the store``."""
+    before, now = (((entry or {}).get("location") or {}) for entry in (was, listed))
+    gone = [] if now.get("at") or now.get("rev") else [f"`{name}`" for key, name in (("at", "commit"), ("rev", "rev")) if before.get(key)]
+    if (was or {}).get("mode") and not listed.get("mode"):
+        gone.append("`mode`")
+    return _describe_entry(listed) + (f" (its {' and its '.join(gone)} {'was' if len(gone) == 1 else 'were'} taken out)" if gone else "")
+
+
 def _fetch(
     key: str,
     entry: dict,
@@ -5560,7 +5569,7 @@ def _fetch(
                 # The manifest names another repository or revision now.
                 # Following it would move the pins, which is an update's job.
                 report.events.append(
-                    PinEvent("relocated", key, detail=_describe_entry(listed))
+                    PinEvent("relocated", key, detail=_described_now(was, listed))
                 )
             was_loc = (was or {}).get("location") or {}
             if was_loc.get("kind") == "git" and was_loc.get("url"):
@@ -6319,7 +6328,7 @@ def _sync_from_snapshots(
             # move the pins, which is an update's job; the lockfile keeps
             # saying where these came from.
             report.events.append(
-                PinEvent("relocated", key, detail=_describe_entry(listed))
+                PinEvent("relocated", key, detail=_described_now(was, listed))
             )
             listed = {**listed, "via": was.get("via", listed.get("via")), "location": dict(was["location"])}
         newer = newest is not None and not newest.same_moment(locked_commit, locked_made)
@@ -7303,7 +7312,7 @@ def _sync_results_only_git(
     try:
         if locked_commit and not may_move:
             if _declared_elsewhere(was, listed):
-                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+                report.events.append(PinEvent("relocated", key, detail=_described_now(was, listed)))
             was_loc = (was or {}).get("location") or {}
             if was_loc.get("kind") == "git" and was_loc.get("url"):
                 url = local_url(was_loc["url"], project_dir)
@@ -7692,7 +7701,7 @@ def _sync_results_only_path(
     if is_pinned and not may_move:
         moved = None if was is None or _declared_elsewhere(was, listed) else _results_folder_moved(was, dep_dir)
         if was is not None and (moved or _declared_elsewhere(was, listed)):
-            detail = _describe_entry(listed) + (f", now the folder {moved[1]} of its repository, not {moved[0]}" if moved else "")
+            detail = _described_now(was, listed) + (f", now the folder {moved[1]} of its repository, not {moved[0]}" if moved else "")
             report.events.append(PinEvent("relocated", key, detail=detail))
             kept_entry = {**was, "location": dict(was["location"])}
             for record in had_all.values():
