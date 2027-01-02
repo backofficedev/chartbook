@@ -408,3 +408,16 @@ def test_a_link_into_a_snapshot_that_is_not_here_is_not_called_broken(sandbox, m
     assert "has no chart" not in found and "was not checked: " in found and ": OK (" not in found
     audited = CliRunner().invoke(main, ["audit", "--project-dir", str(study)]).output
     assert "has no chart" not in audited
+
+
+def test_a_project_of_charts_alone_is_told_of_no_build_script(sandbox, monkeypatch):
+    study = _study(sandbox, "store")
+    monkeypatch.delenv("CHARTBOOK_TRUST")
+    before = _typed(study, "run", "--check")
+    assert "To draw its charts:\n  chartbook run" in before
+    _typed(study, "run")
+    _commit(study)
+    ran = _typed(study, "run", "--snapshot")
+    assert "Drew the charts of bank/study." in ran
+    for said in (before, ran, _typed(study, "run", "--check")):
+        assert "build script" not in said and "Ran build" not in said and "[scripts]" not in said, said

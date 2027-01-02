@@ -79,13 +79,17 @@ def not_built_hint(manifest: dict, there: str = "") -> str:
     """What to run when :func:`check_paths` found a lone pipeline that has built nothing yet.
 
     `chartbook run` is named only when there is a build script for it to
-    run, as `chartbook docs build` names it.
+    run, as `chartbook docs build` names it, or a chart for it to draw.
 
     :param there: `` --project-dir FOLDER`` where the pipeline is not in the
         folder the check was typed in (:func:`chartbook.run.in_its_folder`).
     """
     if manifest["project"].get("build"):
         return f"Nothing is built yet. To build it:\n  chartbook run{there}"
+    from chartbook import textcharts
+
+    if textcharts.names_in(manifest):
+        return f"Nothing is built yet. To draw its charts:\n  chartbook run{there}"
     return "Nothing is built yet, and there is no build script for `chartbook run` to run."
 
 

@@ -1942,15 +1942,15 @@ def _say_trust_level(manifest, project_dir):
     not `run`, and the command that trusts it. A catalog never gets here:
     the check refuses one before, and a catalog's stores need no trust.
     """
-    from chartbook import missing
+    from chartbook import missing, textcharts
     from chartbook.config import trust_of
 
     try:
         lowest = trust_of(project_dir)
     except (ValueError, OSError):
         return  # the record is faulty: the build says so
-    if lowest == "run":
-        return
+    if lowest == "run" or (not (manifest.get("project") or {}).get("build") and textcharts.names_in(manifest)):
+        return  # (with no build script nothing is held back: the charts are drawn with no trust)
     standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
     # Beside the warnings: what the check puts on stdout is a problem to mend, or the line that says there is none
     where = f" {missing._quoted(project_dir)}" if _in_its_folder(project_dir) else ""
@@ -6774,8 +6774,12 @@ def _run_script(
     for step in report.to_snapshot:
         click.echo(f"{_say.good('Built')} {step.id}.")
     others = [step.id for step in report.ran if step not in report.to_snapshot]
+    drew = [step.id for step in report.ran if step.id in others and not step.scripts.get(script)]  # with no script, its charts alone
+    others = [one for one in others if one not in drew]
     if others:
         click.echo(f"{_say.good('Ran')} {script} in {_say.a_few(others)}.")
+    if drew:
+        click.echo(f"{_say.good('Drew')} the charts of {_say.a_few(drew)}.")
     for step in report.ran:
         said = _reviews_said(to_see.get(step.id, _ReviewsStand()))
         if said:
