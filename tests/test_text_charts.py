@@ -103,7 +103,7 @@ def test_what_depends_on_says_already_stays(tmp_path):
         ('data = "dataframe/treasury_yields"\ny.slope = "log(dgs10)"', "'log(dgs10)' is not read"),
         ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If it is the name of a column, write y.slope = { column = "10-year yield" }'),
         ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "it names no series"),
-        ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'Write y.short_key = "dgs10 - dgs2"'),
+        ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'y.short_key = "dgs10 - dgs2" if it is a formula'),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10 - dgs2"]', 'Give the line a short key: y.short_key = "dgs10 - dgs2"'),
         ('data = "dataframe/treasury_yields"\ny.slope = { formula = "dgs10 - dgs2", column = "dgs10" }', "a line is one of the two"),
         ('data = "dataframe/treasury_yields"\ny.dgs10 = { unit = "pct" }', "is said where the dataframe is declared: series.dgs10.unit"),

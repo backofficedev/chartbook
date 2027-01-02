@@ -240,7 +240,11 @@ def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, l
     drawn = [[middle_of(at, trace["xperiod"]) for at in where] if trace.get("xperiod") else where for where, trace in zip(places, traces)]
     if "x_range" in limits:
         if kind == "category":
-            raise ShownError("its bars stand over names, which have no beginning and end, so x_range does not fit it.")
+            years = all(re.fullmatch(r"\d{4}", str(at)) for trace in traces for at in trace.get("x") or [])
+            raise ShownError(
+                "its bars stand over names, which have no beginning and end, so x_range does not fit it."
+                + (" For bars over years, give the chart an `x` of dates, such as 2024-12-31: each bar then stands over its whole year." if years else "")
+            )
         begins, ends = read_limit("x_range", limits["x_range"])
         every = [at for one in places for at in one]
         low = read(begins, False) if begins else min(every)

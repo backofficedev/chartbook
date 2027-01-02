@@ -30,6 +30,7 @@ from __future__ import annotations
 import calendar
 import io
 import json
+import keyword
 import logging
 import math
 import re
@@ -446,9 +447,9 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
     """The lines that ``y`` or ``y2`` names."""
     listed = f'`{axis}` is a list of series, such as {axis} = ["dgs10", "dgs2"].'
     if isinstance(given, str):
-        if re.fullmatch(r"[\w.-]+", given):
+        if _KEY.fullmatch(given):
             raise TextChartError(f'{axis} = "{given}" is one word, and `{axis}` is a list. Write {axis} = ["{given}"].')
-        raise TextChartError(f'A formula has a short key, by which its points are cited. Write {axis}.short_key = "{given}"')
+        raise TextChartError(f"A formula has a short key, by which its points are cited. {_with_a_short_key(axis, given)}")
     if isinstance(given, list):
         if not all(isinstance(one, str) for one in given):
             raise TextChartError(listed)
@@ -463,12 +464,22 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
         raise TextChartError(f"`{axis}` is empty: name at least one series to draw" + (", or remove it." if axis == "y2" else "."))
     for line in lines:
         if not _KEY.fullmatch(line.key) or line.key in (".", ".."):
-            is_formula = isinstance(given, list) and re.search(r"[-+*/]", line.key)
-            raise TextChartError(
-                f"{line.key!r} cannot be part of an address (#{line.key}/2026-12-31), which takes letters, digits, '.', '_' and '-'. Give the line a short key: "
-                + (f'{axis}.short_key = "{line.key}"' if is_formula else f'{axis}.short_key = {{ column = "{line.column}" }}')
-            )
+            how = _with_a_short_key(axis, line.key) if isinstance(given, list) else f"Write {_as_written(replace(line, key='short_key', right=axis == 'y2'))}"
+            raise TextChartError(f"{line.key!r} cannot be part of an address (#{line.key}/2026-12-31), which takes letters, digits, '.', '_' and '-'. {how}")
     return lines
+
+
+def _with_a_short_key(axis: str, text: str) -> str:
+    """How to write a line that is given as *text* alone: a formula, or the name of a column. Of one that may be either, each."""
+    said = json.dumps(text, ensure_ascii=False)
+    column = f"{axis}.short_key = {{ column = {said} }}"
+    try:
+        formulas.parse(text)
+    except formulas.FormulaError as error:
+        if re.search(r"\w\(", text):  # a.log()
+            return f"As a formula, {error} If it is the name of a column, write {column}"
+        return f"Give the line a short key: {column}"
+    return f"Give the line a short key: {axis}.short_key = {said} if it is a formula, and {column} if that is the name of a column."
 
 
 def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False) -> Line:
@@ -493,7 +504,7 @@ def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False) -
     try:
         formulas.parse(formula)
     except formulas.FormulaError as error:
-        raise TextChartError(f'{at} = "{formula}" is read as a formula, and {error} If it is the name of a column, write {at} = {{ column = "{formula}" }}') from None
+        raise TextChartError(f'{at} = "{formula}" is read as a formula, and {error} If it is the name of a column, write {axis}.{_toml_key(key)} = {{ column = {json.dumps(formula, ensure_ascii=False)} }}') from None
     return Line(key, key, said.get("label"), formula, said.get("unit"))
 
 
@@ -787,7 +798,14 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
     if missing is not None:
         sample = frame.select(on_expr.alias("_on")).drop_nulls().unique().head(500).collect()["_on"].to_list()
         others = sorted(str(one) for one in sample)
-        near = difflib.get_close_matches(missing, others, n=1, cutoff=0.5)
+        needs = {line.key: formulas.names(formulas.parse(line.formula)) for line in spec.lines if line.formula}
+        whole = next((line for line in spec.lines if line.formula in others and missing in needs[line.key]), None)
+        if whole is not None:
+            raise TextChartError(f"`pivot`: {whole.formula!r} is in {on_col} of {spec.data}, and is read as a formula. Write {_as_written(replace(whole, column=whole.formula, formula=None))}")
+        signs = _name_with_signs(spec, missing, others, {line.key: needs.get(line.key, []) for line in spec.lines})
+        if signs is not None:
+            raise TextChartError(f"`pivot`: {signs!r} is in {on_col} of {spec.data}, and a formula reads the signs in its name as its own. Name it without them in the script that writes the dataframe.")
+        near = [one for one in others if one.casefold() == missing.casefold()] or difflib.get_close_matches(missing, others, n=1, cutoff=0.5)
         hint = f" Did you mean {near[0]!r}?" if near else (f" It has {', '.join(others)}." if 0 < len(others) <= 8 else "")
         raise TextChartError(f"`pivot`: {spec.data} has no row where {on_col} is {missing!r}.{hint}")
 
@@ -892,7 +910,7 @@ def _render_figure(
         rows, x = rows[order], [x[at] for at in order]
     elif any(line.right for line in spec.lines):
         raise TextChartError(f"`y2` is drawn as lines, and {x_name!r} of {spec.data} has names and not dates or numbers, over which there is no line. Make two charts.")
-    _refuse_two_rows_at_one_place(spec, rows[x_col], x_name, x, named)
+    _refuse_two_rows_at_one_place(spec, rows[x_col], x_name, x, named, next(iter(found)))
     numbers_of: dict = {}
     for said, (column, _) in found.items():
         if not rows[column].dtype.is_numeric():
@@ -1407,19 +1425,33 @@ def _canonical(unit: object) -> Optional[str]:
     return units.parse_unit(unit).canonical if isinstance(unit, str) and unit.strip() else None
 
 
+def _name_with_signs(spec: Spec, said: str, names: list, wanted: Mapping[str, list]) -> Optional[str]:
+    """The column that a formula names with a sign in it, of which *said* is a part: of ``REPO-TRI - b``, REPO-TRI."""
+    formula = next((line.formula for line in spec.lines if line.formula and said in wanted[line.key]), "")
+    return next((one for one in sorted(names, key=len, reverse=True) if one in formula and said in one and re.search(r"\W", one)), None)
+
+
 def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: Mapping[str, Any], wanted: Mapping[str, list]) -> str:
     """That the dataframe has no such column, with what was probably meant."""
     import difflib
 
     whole = next((line for line in spec.lines if line.formula in columns and said in wanted[line.key]), None)
     if whole is not None:  # a column named "a-b", which reads as a formula
-        return f'{whole.formula!r} is a column of {spec.data}, and is read as a formula. Write {"y2" if whole.right else "y"}.{whole.key} = {{ column = "{whole.formula}" }}'
-    near = difflib.get_close_matches(said, [*columns, *map(str, series)], n=1)
+        return f"{whole.formula!r} is a column of {spec.data}, and is read as a formula. Write {_as_written(replace(whole, column=whole.formula, formula=None, unit=None))}"
+    signs = _name_with_signs(spec, said, columns, wanted)
+    if signs is not None:
+        short = re.sub(r"\W+", "_", signs).strip("_").lower()
+        short = short if short.isidentifier() and not keyword.iskeyword(short) else f"s_{short}"
+        its = {"column": signs, **{key: one for key, one in (series.get(signs) or {}).items() if isinstance(one, str)}}
+        table = ", ".join(f"{key} = {json.dumps(one, ensure_ascii=False)}" for key, one in its.items())
+        return f"{signs!r} is a column of {spec.data}, and a formula reads the signs in its name as its own. Give it a short name where the dataframe is declared, series.{_toml_key(short)} = {{ {table} }}, and write {short} in the formula."
+    named = [*columns, *map(str, series)]
+    near = [one for one in named if one.casefold() == said.casefold()] or difflib.get_close_matches(said, named, n=1)
     shown = ", ".join(columns[:12]) + (", ..." if len(columns) > 12 else "")
     return f"{spec.data} has no column {column!r}." + (f" Did you mean {near[0]!r}?" if near else "") + f" Its columns: {shown}."
 
 
-def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, named: bool) -> None:
+def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, named: bool, values: str) -> None:
     """A line has one value at each place, and a bar one over each name; and each name has an address of its own."""
     seen: dict = {}
     twice = next((at for at in x if at in seen or seen.setdefault(at, at) is None), None)
@@ -1431,7 +1463,7 @@ def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, name
     if twice is not None:
         raise TextChartError(
             f"{spec.data} has more than one row where {x_name} is {twice}, and a {spec.type} has one value there. "
-            f'If it is a long table with an entity column, reshape it with `pivot`: pivot = {{ on = "country", values = "{spec.lines[0].column}" }}.'
+            f'If it is a long table with an entity column, reshape it with `pivot`: pivot = {{ on = "country", values = {json.dumps(values, ensure_ascii=False)} }}.'
         )
     places: dict = {}
     for at in x if named else ():
