@@ -102,7 +102,7 @@ def test_what_depends_on_says_already_stays(tmp_path):
         ('data = "dataframe/treasury_yields"\ny.slope = "dgs10 ** 2"', "'dgs10 ** 2' is not read. A formula has series, numbers"),
         ('data = "dataframe/treasury_yields"\ny.slope = "log(dgs10)"', "'log(dgs10)' is not read"),
         ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If all of it is the name of one column, write y.slope = { column = "10-year yield" }'),
-        ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "it names no series"),
+        ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "It names no series"),
         ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'y.short_key = "dgs10 - dgs2" if it is a formula'),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10 - dgs2"]', 'Give the line a short key: y.short_key = "dgs10 - dgs2"'),
         ('data = "dataframe/treasury_yields"\ny.slope = { formula = "dgs10 - dgs2", column = "dgs10" }', "a line is one of the two"),
@@ -691,7 +691,7 @@ def test_a_number_in_a_formula_is_no_series_of_its_own(formula, unit):
     ("line", "columns", "said"),
     [
         ('y.it = "dgs10 - #dgs2"', {}, "'#' is not read"),
-        ('y.it = "dgs10 - class"', {"class": [1, 2, 3]}, 'series.class_ = { column = "class" }'),
+        ('y.it = "dgs10 - class"', {"class": [1, 2, 3]}, 'series.s_class = { column = "class" }'),
         ('y.it = { formula = "dgs10 / dgs2", unit = "decimal" }', {"dgs10": [0, 1, 1], "dgs2": [0, 1, 1]}, "divides by zero where date is 2026-12-28"),
         ('y.it = "big - dgs2"', {"big": [2**60 + 1] * 3, "dgs2": [2**60] * 3}, "big has whole numbers above 2^53"),
     ],

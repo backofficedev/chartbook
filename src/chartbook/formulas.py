@@ -69,7 +69,7 @@ def parse(text: str) -> ast.expr:
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         taken = next((word for word in re.findall(r"\w+", text) if keyword.iskeyword(word)), None)
         if taken is not None:
-            raise FormulaError(f"{taken!r} has a meaning of its own there, and cannot name a column. Give the column another name on its dataframe, such as series.{taken}_ = {{ column = \"{taken}\" }}, and write {taken}_ here.") from None
+            raise FormulaError(f"{taken!r} has a meaning of its own there, and names no series.") from None
         raise FormulaError(f"it cannot be read. {_TAKES}.") from None
     for node in ast.walk(tree):
         if isinstance(node, ast.Name):  # as it is typed: Python makes one letter of two that look alike, the micro sign and mu
