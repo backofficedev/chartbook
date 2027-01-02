@@ -7,6 +7,9 @@ export type ChartPoint = { trace: number; index: number; x: string | number; y: 
 /** Whether ChartBook drew the figure, so that its points have addresses. */
 export const hasPoints = (fig: PlotFigure | null | undefined): boolean => fig?.layout?.meta?.chartbook === "text";
 
+/** Whether a trace is the lone points of a line once more, as dots that nothing else knows of (`_dots` of chartbook.textcharts). */
+export const areDots = (trace: any): boolean => trace?.meta?.dots_of !== undefined;
+
 /** A place along the axis as an address has it (`as_address` of chartbook.textcharts): letters, digits, `.`, `_` and `-`. A time has dashes for its colons, a name one for what stands between its words, and a number no plus sign. */
 const place = (x: unknown): string => (typeof x === "string" ? x.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") : String(x).replaceAll("+", ""));
 

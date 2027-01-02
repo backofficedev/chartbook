@@ -1,6 +1,6 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, findPoint, formatMs, hasClockTime, hasPoints, inRows, isoMs, shadeRelayout, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
+import { addressOf, areDots, findPoint, formatMs, hasClockTime, hasPoints, inRows, isoMs, shadeRelayout, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
@@ -26,7 +26,7 @@ const opensAt = (fig: Figure) => (Array.isArray(fig.layout?.xaxis?.range) ? "" :
 /** A chart of lines that ChartBook drew, with its axis from its first place to its last, as Plotly draws it: said, so that the dot on a chosen point, for which Plotly makes room, moves nothing. */
 function withEnds(fig: Figure): Figure {
   const axis = fig.layout?.xaxis;
-  if (!hasPoints(fig) || axis?.range || !["date", "linear"].includes(axis?.type) || fig.data.some((t) => t.type !== "scatter" || String(t.mode).includes("markers"))) return fig;
+  if (!hasPoints(fig) || axis?.range || !["date", "linear"].includes(axis?.type) || fig.data.some((t) => t.type !== "scatter" || (String(t.mode).includes("markers") && !areDots(t)))) return fig;
   const ends = fig.data.flatMap((t) => [t.x[0], t.x.at(-1)]).sort((a, b) => (typeof a === "number" ? a - b : a < b ? -1 : 1));
   return ends.length && ends[0] !== ends.at(-1) ? { ...fig, layout: { ...fig.layout, xaxis: { ...axis, range: [ends[0], ends.at(-1)] } } } : fig;
 }
@@ -51,7 +51,7 @@ function fitted(fig: Figure): Record<string, unknown> {
 
 /** How many rows its legend has on this screen beyond two, which the chart's height has room for. */
 function moreRows(fig: Figure): number {
-  const names = [...fig.data.map((t) => String(t.name ?? "")), ...(fig.layout?.shapes ?? []).filter((s: any) => s.showlegend).map((s: any) => String(s.name ?? ""))];
+  const names = [...fig.data.filter((t) => !areDots(t)).map((t) => String(t.name ?? "")), ...(fig.layout?.shapes ?? []).filter((s: any) => s.showlegend).map((s: any) => String(s.name ?? ""))];
   const room = Math.min(window.innerWidth - 80, 900);
   const columns = Math.max(1, Math.floor(room / (45 + 6.6 * Math.max(...names.map((n) => n.length), 1))));
   if (columns === 1 && hasPoints(fig)) return Math.max(0, names.reduce((rows, n) => rows + inRows(n, letters()).length, 0) - 2);
@@ -244,7 +244,10 @@ export function Plot({
       if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
       if (!live) return;
       // A link to a point of a line that was hidden, or outside what is shown, has it seen
-      if (marked && (node as any)._fullData?.at(marked.trace)?.visible === "legendonly") await Plotly.restyle(node, { visible: true }, [marked.trace]);
+      if (marked && (node as any)._fullData?.at(marked.trace)?.visible === "legendonly") {
+        const its = fig.data.flatMap((t, i) => (i === marked.trace || (areDots(t) && t.meta.dots_of === fig.data.at(marked.trace)?.meta?.series) ? [i] : []));
+        await Plotly.restyle(node, { visible: true }, its);
+      }
       const along = marked && (node as any)._fullLayout?.xaxis;
       if (along?.range && along.type !== "category") {
         const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];

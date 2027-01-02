@@ -9,7 +9,7 @@ import pytest
 from chartbook import textcharts
 
 
-def _figure(frame: dict, lines: list, x: str = "date", **entry) -> dict:
+def _figure(frame: dict, lines: object, x: str = "date", **entry) -> dict:
     html, pdf = textcharts.paths_of("c")
     said = {"name": "C", "data": "dataframe/d", "y": lines, "path": html, "preview_path": pdf, **entry}
     return textcharts.make_figure("c", said, pl.DataFrame(frame, strict=False), {"date_col": x})
@@ -127,6 +127,45 @@ def test_a_series_that_was_monthly_before_it_was_daily_is_one_line(years, empty_
         assert _pieces(line) == [len(both)] and line["mode"] == "lines"
         line = _line(there, [None if day == missing else held.get(day) for day in there])
         assert len(_pieces(line)) == 2 and len(_points(line)) == len(both) - 1
+
+
+# --- a point that no line passes through -----------------------------------------------------------
+
+
+def _with_lone_points(**entry) -> dict:
+    """Two daily lines of four years: the first with two lone points, the second with none."""
+    days = _every_day(date(2020, 1, 1), 1500)
+    alone = {700, 1499}
+    a = [None if 600 < at and at not in alone else float(at) for at in range(1500)]
+    return _figure({"date": days, "b": [1.0] * 1500, "a": a}, {"b": "b", "a": {"column": "a", "label": "A"}}, **entry)
+
+
+def test_a_dot_is_drawn_for_each_lone_point_and_for_no_other():
+    """One of them gave each of a line's 13,000 points a marker: a second for each move of the pointer, and room for a marker at both ends of the axis."""
+    figure = _with_lone_points()
+    b, a, dots = figure["data"]
+    assert (a["mode"], b["mode"]) == ("lines", "lines") and "marker" not in a
+    assert dots["x"] == ["2021-12-01", "2024-02-08"] and dots["y"] == [700.0, 1499.0] and dots["mode"] == "markers"
+    assert set(dots["x"]) <= set(a["x"])  # the line has them too, so that the pointer and an address find them there
+    axis = figure["layout"]["xaxis"]["autorangeoptions"]
+    assert (axis["clipmin"], axis["clipmax"]) == ("2020-01-01", "2024-02-08")
+    assert "autorangeoptions" not in _figure({"date": _every_day(date(2020, 1, 1), 5), "a": [1.0] * 5}, ["a"])["layout"]["xaxis"]
+
+
+def test_nothing_but_the_eye_knows_of_the_dots():
+    """The legend, the addresses, a page's picture, a PDF's legend and the colours of a style: each has the lines, and not one more."""
+    from chartbook import chartstyle
+    from chartbook.writers import react
+
+    figure = _with_lone_points()
+    assert [one["name"] for one in figure["data"] if one.get("showlegend", True)] == ["b", "A"]
+    assert list(textcharts.points(figure)) == ["b", "a"] and len(textcharts.points(figure)["a"]) == 603
+    assert len(react.thumbnail(figure)) == 2
+    styled = chartstyle.styled(figure, chartstyle.DEFAULT)
+    for one in (figure, styled):
+        b, a, dots = one["data"]
+        assert dots["marker"]["color"] == a["line"]["color"] != b["line"]["color"] and dots["legendgroup"] == a["legendgroup"]
+    assert textcharts.pdf_of(figure).startswith(b"%PDF")
 
 
 # --- one line does not depend on another ---------------------------------------------------------

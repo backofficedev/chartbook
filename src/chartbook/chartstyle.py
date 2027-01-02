@@ -229,8 +229,13 @@ def in_the_dark(color: str, lightness: Optional[float] = None) -> str:
 def styled(figure: Mapping[str, Any], style: Style) -> dict:
     """A figure of :mod:`chartbook.textcharts` in *style*: its traces in its colours, in their order, and its letters and widths noted for the PDF."""
     traces, width = [], round(1.5 * width_of(figure, style) / DEFAULT.line_width, 2)
+    of_line: dict = {}
     for number, trace in enumerate(figure["data"]):
-        color = style.colors[number % COLORS]
+        about = trace.get("meta") or {}
+        if "dots_of" in about:  # the lone points of a line, in its colour
+            traces.append({**trace, "marker": {**trace["marker"], "color": of_line[about["dots_of"]]}})
+            continue
+        color = of_line[about.get("series")] = style.colors[number % COLORS]
         traces.append({**trace, "marker": {**trace.get("marker", {}), "color": color}} if trace.get("type") == "bar" else {**trace, "line": {**trace.get("line", {}), "color": color, "width": width}})
     letters = style.letters()
     existing_meta = figure["layout"].get("meta")

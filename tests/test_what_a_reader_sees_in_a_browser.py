@@ -370,3 +370,55 @@ shown_by = [{ asset = "chart/cds_log", x_range = ["2020-07", "2020-12"] }]
         assert zoomed["ytype"] == "log"
         assert all(name != "Recession" for name, _ in zoomed["rects"])
         assert ["High zone", True] in zoomed["rects"]
+
+
+BY_ITSELF = """[project]
+id = "acme/lone"
+name = "Lone"
+[dataframes.d]
+path = "_data/d.parquet"
+date_col = "date"
+series.a = { name = "A rate", unit = "pct" }
+series.b = { name = "B rate", unit = "pct" }
+[charts.c]
+name = "Rates"
+data = "dataframe/d"
+y = ["a", "b"]
+"""
+
+
+def test_a_lone_point_is_a_dot_of_its_line_and_the_line_has_no_other(tmp_path, page):
+    """One of them made each point of a line of fifty years a marker, which the page drew again for each move of the pointer, and stretched the axis over years without data."""
+    from datetime import date
+
+    import polars as pl
+
+    from chartbook import textcharts
+
+    days = pl.date_range(date(2010, 1, 1), date(2024, 12, 31), eager=True)
+    lone = days.to_list().index(date(2022, 6, 15))
+    (tmp_path / "_data").mkdir()
+    pl.DataFrame({"date": days, "a": [float(at % 7) if at < 4000 or at == lone else None for at in range(len(days))], "b": [3.0] * len(days)}).write_parquet(tmp_path / "_data/d.parquet")
+    _text(tmp_path / "README.md", "# Lone\n")
+    _text(tmp_path / "chartbook.toml", BY_ITSELF)
+    textcharts.draw(tmp_path)
+    chartbook(tmp_path, "docs build")
+    _open(page, tmp_path / "docs", "/p/acme--lone/chart/c")
+    page.wait_for_function("document.querySelectorAll('.js-plotly-plot .scatterlayer .point').length > 0", timeout=20_000)
+    seen = page.evaluate("""() => {
+        const gd = document.querySelector('.js-plotly-plot'), axis = gd._fullLayout.xaxis, its = gd._fullData[2];
+        const dot = gd.querySelector('.scatterlayer .point').getBoundingClientRect();
+        return {
+            points: gd.querySelectorAll('.scatterlayer .point').length, legend: gd.querySelectorAll('.legendtext').length,
+            range: axis.range.map((one) => String(one).slice(0, 10)), colors: [its.marker.color, gd._fullData[0].line.color], at: [dot.x + dot.width / 2, dot.y + dot.height / 2],
+        };
+    }""")
+    assert (seen["points"], seen["legend"]) == (1, 2)
+    assert seen["range"] == ["2010-01-01", "2024-12-31"]
+    assert seen["colors"][0] == seen["colors"][1]
+    page.mouse.click(*seen["at"])
+    page.wait_for_function("decodeURIComponent(location.href).endsWith('part=a/2022-06-15')", timeout=10_000)
+    # and in the file by itself, which a document shows, the axis ends at the data too
+    page.goto((tmp_path / "_output/charts/c.html").as_uri())
+    page.wait_for_function("document.querySelector('.js-plotly-plot')?._fullLayout?.xaxis", timeout=20_000)
+    assert page.evaluate("document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range.map((one) => String(one).slice(0, 10))") == ["2010-01-01", "2024-12-31"]

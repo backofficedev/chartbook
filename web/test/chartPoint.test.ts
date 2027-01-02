@@ -39,6 +39,17 @@ test("the lines of a chart ChartBook drew take the site's colours, in the dark t
   assert.equal(drawn.data.length, 2);
 });
 
+test("the dots of a line's lone points are in its colour, take none of their own and have no address", () => {
+  const palette = { ink: "#fff", ink2: "#ccc", ink3: "#999", line: "#333", lineStrong: "#555", surface: "#111110", series: ["#aaa111", "#bbb222", "#ccc333"] };
+  const dots = { type: "scatter", mode: "markers", name: "10-year", x: ["2026-12-31"], y: [4.18], marker: { size: 6, color: "#2a78d6" }, showlegend: false, meta: { dots_of: "dgs10" } };
+  const own = { ...fig(), data: [...fig().data, dots] };
+  const drawn = themeFigure(own, false, palette);
+  assert.deepEqual(drawn.data.map((t) => t.line?.color), ["#aaa111", "#bbb222", undefined]);
+  assert.deepEqual([drawn.data[2].marker.color, drawn.data[2].marker.size, drawn.data[2].showlegend], ["#aaa111", 6, false]);
+  assert.equal(addressOf(own, 2, 0), undefined);
+  assert.equal(findPoint(own, "dgs10/2026-12-31")!.trace, 0);
+});
+
 test("a bar over a name has an address of its words, and is marked by paling the others", () => {
   const bars = { data: [{ type: "bar", x: ["Banks", "Foreign & other", "日本"], y: [1, 2, 3], meta: { series: "y2026" } }, { type: "bar", x: ["Banks"], y: [4], meta: { series: "y2025" } }], layout: { meta: { chartbook: "text" } } };
   assert.equal(addressOf(bars, 0, 1), "y2026/Foreign-other");

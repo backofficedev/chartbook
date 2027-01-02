@@ -693,6 +693,23 @@ def _lone(y: list) -> list[int]:
     return [i for i, one in enumerate(y) if one is not None and beside[i] is None and beside[i + 2] is None]
 
 
+def _dots(key: str, label: str, color: str, x: list, y: list, *, right: bool) -> dict:
+    """The dots of a line's lone points, as a trace of their own: as markers of the line, each of its points would be one, and a chart of fifty years slow.
+
+    They are seen, and no more: the legend, the pointer and an address have the line, which holds their points too.
+    """
+    return {
+        "type": "scatter", "mode": "markers", "name": label, "x": x, "y": y, "marker": {"size": 6, "color": color},
+        "hoverinfo": "skip", "showlegend": False, "legendgroup": key, "cliponaxis": False, "meta": {"dots_of": key}, **({"yaxis": "y2"} if right else {}),
+    }
+
+
+def are_dots(trace: Mapping[str, Any]) -> bool:
+    """Whether a trace is the lone points of another once more (:func:`_dots`)."""
+    meta = trace.get("meta")
+    return isinstance(meta, Mapping) and "dots_of" in meta
+
+
 def _resolve_column(said: str, series: Mapping[str, Any]) -> tuple[str, Mapping[str, Any]]:
     """Resolve a declared series key or raw column name against a dataframe's ``series`` table."""
     table = series.get(said)
@@ -876,7 +893,7 @@ def _render_figure(
         numbers_of[said] = _numbers(rows[column])
     stored = {said: _canonical(table.get("unit")) for said, (_, table) in found.items()}
     period = {"xperiod": months, "xperiodalignment": "middle"} if bars and (months := _period(x)) else {}
-    traces, unit_of = [], {}
+    traces, dots, unit_of = [], [], {}
     for number, line in enumerate(spec.lines):
         y = _computed(line, numbers_of) if line.formula else numbers_of[line.column]
         what = f"{line.key!r}, {line.formula}, of {spec.data}" if line.formula else f"{found[line.column][0] if spec.pivot is None else line.column!r} of {spec.data}"
@@ -903,11 +920,13 @@ def _render_figure(
             traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta, **period})
             continue
         lone = _lone(kept_y) if len(kept_y) > 1 else []
+        if lone:
+            dots.append(_dots(line.key, label, chartstyle.DEFAULT.colors[number], [kept_x[i] for i in lone], [kept_y[i] for i in lone], right=line.right))
         traces.append({
-            "type": "scatter", "mode": "lines+markers" if lone else "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
+            "type": "scatter", "mode": "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
             "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
-            **({"marker": {"size": [6 if i in lone else 0 for i in range(len(kept_y))]}} if lone else {}),
-            **({"cliponaxis": False} if lone or len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
+            **({"legendgroup": line.key} if lone else {}),
+            **({"cliponaxis": False} if len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
             "meta": meta, **period, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
     title = entry.get("name")
@@ -931,7 +950,7 @@ def _render_figure(
     trace_legend = len(traces) > 1 or spec.lines[0].label is not None
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
     return {
-        "data": traces,
+        "data": [*traces, *dots],
         "layout": {
             "title": {"text": "<br>".join(heading), "x": 0, "xref": "paper", "font": {"size": 17}},
             "xaxis": {
@@ -944,6 +963,8 @@ def _render_figure(
                 **({"tickmode": "array", "tickvals": places, "ticktext": [places[0].replace("T", " ")]} if len(places) == 1 else {}),
                 **({"tickmode": "array", "tickvals": x, "ticktext": [str(one) for one in x]} if kind == "linear" and _few_whole_numbers(x) else {}),
                 **({"categoryorder": "array", "categoryarray": x} if named else {}),
+                # Plotly makes room at both ends for a dot, which is years of a long chart
+                **({"autorangeoptions": {"clipmin": min(ends_x), "clipmax": max(ends_x)}} if dots and not bars and (ends_x := [at for trace in traces for at in (trace["x"][0], trace["x"][-1])]) else {}),
             },
             "yaxis": {**grid, **(_LOG_AXIS if spec.log else upright), **vertical(ends[0], log=spec.log)},
             # `tickmode`: of its own, or Plotly puts its ticks beside the left axis', at 358 and 199
@@ -958,7 +979,7 @@ def _render_figure(
             "hoverlabel": {"namelength": -1},
             "hovermode": "closest" if bars else "x unified", "showlegend": legend,
             **({"barmode": "group", "bargap": _gap(len(x), named), "bargroupgap": 0.06} if bars else {}),
-            "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom"},
+            "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom", **({"traceorder": "normal"} if dots else {})},
             "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if legend else 85) + 22 * (len(heading) - 1), "b": 45},
             "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
             "meta": {"chartbook": "text", "trace_legend": trace_legend},
@@ -1619,7 +1640,8 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             f"Draw it with the command: chartbook charts draw", name=error.name,
         ) from None
 
-    layout, traces, style = figure["layout"], figure["data"], chartstyle.letters_of(figure)
+    layout, style = figure["layout"], chartstyle.letters_of(figure)
+    traces = [trace for trace in figure["data"] if not are_dots(trace)]
     ink, pale, rule = _INK, _PALE, "#9aa1ab"
     look = {
         # Faces that matplotlib itself brings, or ChartBook, so that a chart is the same on every computer, and written whole into the PDF
