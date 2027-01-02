@@ -297,6 +297,16 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     return Spec(data=data, lines=tuple(lines), x=x, type=drawn_as, log=scale == "log", pivot=pivot, shade=shade)
 
 
+def refused(manifest: Mapping[str, Any]) -> Optional[str]:
+    """What is wrong with the first chart of a manifest whose entry ChartBook would refuse to draw (:func:`read_spec`); None where none is."""
+    for name in names_in(manifest):
+        try:
+            read_spec(name, manifest["charts"][name])
+        except TextChartError as error:
+            return f"[charts.{name}]: {error}"
+    return None
+
+
 def _read_pivot(entry: Mapping[str, Any]) -> Optional[Pivot]:
     """Read ``pivot = { on = "country", values = "spread" }``."""
     raw = entry.get("pivot")

@@ -295,3 +295,74 @@ def test_what_changed_in_a_chart_is_said_line_by_line():
     was = {"drawn_from": "dataframe/a", "y": {"italy": {"column": "Italy"}, "ci": {"column": "Côte d'Ivoire"}}, "drawn_words": {"title": "CDS", "x": {}, "lines": {"italy": {"name": "Italy", "unit": "bps"}, "ci": {"name": "CI", "unit": "bps"}}}}
     now = {"drawn_from": "dataframe/a", "y": {"italy": {"column": "Spain"}, "ci": {"column": "Côte d'Ivoire"}}, "drawn_words": {"title": "CDS", "x": {}, "lines": {"italy": {"name": "Spain", "unit": "bps"}, "ci": {"name": "CI", "unit": "bps"}}}}
     assert sorted(reviewed._definition_changes(was, now)) == ["the column of line italy was Italy and is Spain", "the name of line italy was Italy and is Spain"]
+
+
+# --- a project that 0.9.2 wrote ---------------------------------------------------------------------
+
+#: Two charts of a script, with fields of the author's own that 0.9.3 reads as what to draw
+OF_0_9_2 = """\
+[project]
+id = "bank/old"
+name = "Old"
+
+[scripts]
+build = "echo built"
+
+[dataframes.yields]
+path = "./_data/yields.parquet"
+date_col = "date"
+docs = "Yields."
+series.dgs10 = { name = "10-year", unit = "pct" }
+
+[charts.b]
+name = "B"
+path = "./charts/b.html"
+depends_on = ["dataframe/yields"]
+data = "FRED"
+docs = "chart b"
+
+[charts.d]
+name = "D"
+path = "./charts/d.html"
+depends_on = ["dataframe/yields"]
+data = "dataframe/yields"
+y = ["dgs10"]
+caption = "Monthly."
+docs = "chart d"
+"""
+#: The hash of each one's method, as `chartbook run` of the released 0.9.2 wrote it in the lockfile of a project that pins it from git
+METHODS_OF_0_9_2 = {"bank/old:chart/b": "sha256:3e7d1a071d4298183b2d8fa425c74398a0ce0db107d5aa3b5d09a1187d107fc5", "bank/old:chart/d": "sha256:51246e67650eb114a625623b83cd5415fc1e6092018857fb4f4f563412729fcc", "bank/old:yields": "sha256:b3a1f99ad388a83f362116961fa1dead1921fb57b0228c54f5fc263418c5db2f"}
+
+
+def _old(tmp_path: Path) -> Path:
+    old = tmp_path / "old"
+    _write(old / "chartbook.toml", OF_0_9_2)
+    _write(old / "README.md", "# Old\n")
+    for name in "bd":
+        _write(old / f"charts/{name}.html", f"<html><body>{name}</body></html>")
+    (old / "_data").mkdir()
+    pl.DataFrame({"date": [date(2020, 1, 1)], "dgs10": [1.5]}).write_parquet(old / "_data/yields.parquet")
+    _commit(old)
+    return old
+
+
+def test_a_git_pin_of_a_project_of_0_9_2_has_the_hashes_that_0_9_2_gave(sandbox):
+    """Reviews of its charts that were adopted became "out of date: it changed since" by the upgrade alone."""
+    old, study = _old(sandbox), sandbox / "study"
+    _write(study / "chartbook.toml", f"[project]\nid = \"bank/study\"\n[scripts]\nbuild = \"echo built\"\n[dependencies]\n\"bank/old\" = {{ git = '{old.as_uri()}' }}\n")
+    _write(study / "README.md", "# Study\n")
+    _commit(study)
+    said = _typed(study, "run")
+    pinned = lock.read_lock(study).assets
+    assert {one: pinned[one]["method_hash"] for one in METHODS_OF_0_9_2} == METHODS_OF_0_9_2
+    assert "could not verify outputs" not in said
+
+
+def test_a_project_of_0_9_2_on_the_way_is_refused_before_it_is_built_and_by_the_right_reason(sandbox):
+    old, study = _old(sandbox), sandbox / "study"
+    _write(study / "chartbook.toml", f"[project]\nid = \"bank/study\"\n[dependencies]\n\"bank/old\" = {{ path = '{old.as_posix()}' }}\n[charts.a]\ndata = \"bank/old:dataframe/yields\"\ny = [\"dgs10\"]\n")
+    _write(study / "README.md", "# Study\n")
+    _commit(study)
+    said = _typed(study, "run", "--upstream", code=1)
+    assert "[charts.b]" in said and "give them other names" in said and "Nothing was built." in said
+    assert "did not write" not in said

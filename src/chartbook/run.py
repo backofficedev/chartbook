@@ -936,6 +936,16 @@ def _read_manifest(directory: Path) -> dict:
         raise ValueError(f"{manifest_path}: {error}") from None
 
 
+def _as_its_owner_reads_it(directory: Path) -> dict:
+    """The manifest of a git dependency, read as the ChartBook of its day read it: what a later one refuses in it is its owner's to change, and no reason to leave its outputs unchecked."""
+    from chartbook.config import reading_a_stored_version
+    from chartbook.manifest import load_manifest
+
+    with reading_a_stored_version(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # said of its build
+        return load_manifest(directory)
+
+
 def _former_id(directory: Path, pipeline: str) -> Optional[str]:
     """The ID a pipeline had at its last build in this folder, where it is another and no ``id`` in the manifest says which is meant.
 
@@ -2162,6 +2172,15 @@ def run(
         # Said now, and not after an hour of building
         for step in steps:
             wrong = _does_not_load(step.directory) if step.source == "asked" and step.directory is not None and script in step.scripts else None
+            if step.source == "upstream" and step.directory is not None and script in step.scripts:
+                # Of one on the way, a chart of a script that 0.9.3 reads as one to draw: its build would be said to have written nothing
+                from chartbook import textcharts
+
+                try:
+                    said = textcharts.refused(_read_manifest(step.directory))
+                except (OSError, ValueError):
+                    said = None  # said after its build, as ever
+                wrong = f"{step.directory / MANIFEST_NAME}: {said}" if said else None
             if wrong:
                 raise RunError(f"{step.id}: {wrong}\nNothing was built.")
 
@@ -2818,7 +2837,7 @@ def run(
                     except (lock.LockError, ValueError, OSError, RuntimeError) as error:
                         echo(f"Warning: {step.id}: could not lock outputs: {error}")
                 try:
-                    out_ver = lock.verify_outputs(step.directory)
+                    out_ver = lock.verify_outputs(step.directory, manifest=_as_its_owner_reads_it(step.directory) if step.source == "git" else None)
                     report.output_verify.append((step, out_ver))
                     takes_one = ((snapshot and step.source == "asked") or step.snapshot_first) and noted is not None
                     of_unlocked = lock.rows_of_unlocked(step.directory, out_ver) if takes_one else []

@@ -7877,13 +7877,18 @@ def _sync_dependency(
             _report_kept(record, key, store, report)
         return dict(had)
 
+    from chartbook.config import reading_a_stored_version
+
     records: dict[str, dict] = {}
     # How the owner said to read each dataframe, which its record keeps;
     # and what it marks `lock = true`
     try:
         from chartbook.manifest import read_merged_manifest
 
-        raw, _ = read_merged_manifest(Path(directory))
+        # As the ChartBook that its owner used reads it: a chart of a script with a `data` or a `y` of its own, which was no
+        # key of ours before 0.9.3, is no chart written as text, and the hash of its method is the one that was reviewed
+        with reading_a_stored_version():
+            raw, _ = read_merged_manifest(Path(directory))
     except (OSError, ValueError):
         raw = {}
     not_there = _not_in_its_copy(directory, raw)
@@ -8047,7 +8052,8 @@ def _sync_dependency(
     # A record made just now, and none that was kept, has the hash of the code its asset names
     made = {asset_id.partition(":")[2]: record for asset_id, record in records.items() if record is not had.get(asset_id)}
     with contextlib.suppress(OSError):
-        code.give_the_hashes(raw, code.in_folder(raw, directory), made, directory)
+        with reading_a_stored_version():
+            code.give_the_hashes(raw, code.in_folder(raw, directory), made, directory)
     # And a model's its scores, as a pin of a snapshot has them: a review of its numbers is of them too
     for local, record in made.items():
         entry = raw["models"].get(local.partition("/")[2]) if local.startswith("model/") and record.get("content_hash") and isinstance(raw.get("models"), dict) else None
