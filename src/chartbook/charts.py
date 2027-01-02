@@ -101,14 +101,13 @@ def load_from_location(ref_text: str, location: FileLocation, now: Optional[dict
     path = Path(location.path)
     if not path.is_file():
         raise FileNotFoundError(f"{ref_text} is not drawn yet: no file is at {path}. `chartbook run` draws it, and so does `chartbook charts draw`.")
-    if now is None:
-        hashing.refuse_a_pointer(path)
     figure = now if now is not None else figure_from_html(path.read_text(encoding="utf-8", errors="replace")) if path.suffix.lower() in (".html", ".htm") else None
     items = points(figure) if figure is not None else {}
     if not items:
-        raise TypeError(
-            f"{ref_text} is drawn by a script, and only the points of a chart written in chartbook.toml, with `data` and `y`, have an address."
-        )
+        with hashing.refusing_a_pointer(path):
+            raise TypeError(
+                f"{ref_text} is drawn by a script, and only the points of a chart written in chartbook.toml, with `data` and `y`, have an address."
+            )
     return ChartData(
         ref=ref_text, name=ref_text.rsplit("/", 1)[-1], body="", data_format="chart", items=items,
         meta={"ref": ref_text, "path": str(path)}, content_hash=location.content_hash,

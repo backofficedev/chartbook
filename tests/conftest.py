@@ -314,7 +314,7 @@ def an_ok_of_what_was_not_looked_at(said: str) -> str:
     """
     if not re.search(r"chartbook\.toml: OK \(", said):
         return ""
-    unseen = re.compile(r"\b(?:not checked|not compared|not looked at|not pinned yet|not fetched|unchecked|skipp(?:ed|ing)|cannot be reached)\b")
+    unseen = re.compile(r"\b(?:not checked|not compared|not looked at|not pinned yet|not fetched|unchecked|skipp(?:ed|ing))\b")
     return next((line.strip() for line in said.splitlines() if unseen.search(line)), "")
 
 

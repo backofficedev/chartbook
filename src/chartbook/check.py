@@ -1587,10 +1587,11 @@ def _pins_not_here(pipeline_dir: Path, keys: Iterable[str], dependencies: dict) 
         store = with_dependencies(pipeline_dir) if asked else None
         if store is None or not standins.reads_here(store):
             return None
-        for key in asked:
-            records = [one for one in locked.assets_of(key).values() if one.get("content_hash") and lock.in_lockfile(one)]
-            if (records or lock.names_a_snapshot(entries[key])) and not _held_whole(entries[key], records, store):
-                away.append(key)
+        with store.reading():  # each snapshot's record once
+            for key in asked:
+                records = [one for one in locked.assets_of(key).values() if one.get("content_hash") and lock.in_lockfile(one)]
+                if (records or lock.names_a_snapshot(entries[key])) and not _held_whole(entries[key], records, store):
+                    away.append(key)
     except lock.LockError:
         return None  # said already, by _pinned_keys
     except (StoreError, OSError, ValueError, snapshot.SnapshotError) as error:

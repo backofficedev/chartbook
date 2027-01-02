@@ -668,6 +668,8 @@ class TestCheck:
         assert "cannot depend on itself" in problem.message
 
     def test_a_git_dependency_is_a_warning_not_a_problem(self, two_pipelines):
+        from chartbook.run import in_its_folder
+
         downstream, _ = two_pipelines
         _depend(downstream, acme__crsp={"git": "https://example.org/acme/crsp", "rev": "v1"})
         manifest = load_manifest(downstream)
@@ -675,7 +677,7 @@ class TestCheck:
             assert check_dependencies(manifest, downstream) == []
         (warning,) = caught
         assert '[dependencies."acme/crsp"] git: not checked' in str(warning.message)
-        assert "`chartbook lock inputs` fetches it" in str(warning.message)
+        assert f"`chartbook lock inputs{in_its_folder(downstream)}` fetches it" in str(warning.message)  # it is not where this runs
 
     def test_a_dependency_without_a_pin_is_a_warning_not_a_problem(self, two_pipelines):
 

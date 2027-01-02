@@ -1918,8 +1918,14 @@ def _refuse_a_wrong_number(base: Path, asset: str) -> None:
         found, whose = check.typed_otherwise_where_pinned(base, asset), f"{asset.partition(':')[0]} types it again, and then it can be approved."
     else:
         manifest = load_manifest(base)
-        found = check.typed_otherwise(manifest, base).get(f"{manifest['project']['id']}:{asset}")
-        whose = f"Type it again, and then it can be approved. To see where it is:\n  chartbook run --check{in_its_folder(base)}"
+        gone: list = []
+        wrong = check.wrong_numbers(manifest, base, uncompared=gone)
+        found = check.typed_otherwise(manifest, base, [*wrong, *gone]).get(f"{manifest['project']['id']}:{asset}")
+        # Of a value that is gone, why: its file may be damaged, and then the text is right
+        table = asset.replace("/", "s.", 1)
+        why = next((one.message for one in gone if isinstance(one, check.GoneNumber) and one.table == table), None)
+        whose = "Type it again, and then it can be approved." if why is None else f"{why.rstrip('.')}.\nCorrect that, and then it can be approved."
+        whose += f" To see where it is:\n  chartbook run --check{in_its_folder(base)}"
     if found:
         raise NotAsStored(asset, found, whose)
 

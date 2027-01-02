@@ -1478,25 +1478,25 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             raise FileNotFoundError(
                 f"Claim {ref_text!r} declares data_path, but no file exists at {location.path}."
             )
-        hashing.refuse_a_pointer(location.path)
-        raw_data = read_data_file(location.path)
+        with hashing.refusing_a_pointer(location.path):
+            raw_data = read_data_file(location.path)
         items = parse_toml_payload(raw_data, where=str(location.path))
     elif data_format == "csv":
         if location.path is None or not looking.is_file(location.path):
             raise FileNotFoundError(
                 f"Claim {ref_text!r} declares table_path, but no file exists at {location.path}."
             )
-        hashing.refuse_a_pointer(location.path)
         key_col = entry.get("key_col")
         if not isinstance(key_col, str) or not key_col:
             raise ValueError(f"Claim {ref_text!r} uses table_path without a key_col.")
-        table = parse_csv_payload(
-            location.path,
-            key_col,
-            units_map=entry.get("units"),
-            bounds_map=entry.get("bounds"),
-            where=str(location.path),
-        )
+        with hashing.refusing_a_pointer(location.path):
+            table = parse_csv_payload(
+                location.path,
+                key_col,
+                units_map=entry.get("units"),
+                bounds_map=entry.get("bounds"),
+                where=str(location.path),
+            )
     elif data_format == "inline":
         if location.path is not None and location.path.name in ("data.json", "values.json") and looking.is_file(location.path):
             raw_vals = read_data_file(location.path)

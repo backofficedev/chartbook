@@ -122,16 +122,17 @@ def load_from_location(ref_text: str, location: TableBundleLocation) -> TableDat
     data_file = location.data_path
     if data_format in ("csv", "toml") and (data_file is None or not Path(data_file).is_file()):
         raise FileNotFoundError(f"Table {ref_text!r}: no data file is at {data_file}. If it is this pipeline's own, its build makes it.")
-    if data_format in ("csv", "toml"):
-        hashing.refuse_a_pointer(data_file)
     if data_format == "csv":
         if not key_cols:
             raise ValueError(f"Table {ref_text!r} is a CSV without key_col or key_cols.")
-        table = parse_csv_payload(
-            Path(data_file), key_cols, units_map=entry.get("units"), bounds_map=entry.get("bounds"), where=str(data_file),
-        )
+        with hashing.refusing_a_pointer(data_file):
+            table = parse_csv_payload(
+                Path(data_file), key_cols, units_map=entry.get("units"), bounds_map=entry.get("bounds"), where=str(data_file),
+            )
     elif data_format == "toml":
-        items = parse_toml_payload(read_data_file(data_file), where=str(data_file))
+        with hashing.refusing_a_pointer(data_file):
+            held = read_data_file(data_file)
+        items = parse_toml_payload(held, where=str(data_file))
     elif data_format == "inline":
         if data_file is not None and Path(data_file).is_file():
             raw = read_data_file(data_file)
