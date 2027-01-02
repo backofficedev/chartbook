@@ -67,12 +67,12 @@ def test_a_daily_line_is_broken_by_eleven_days_without_a_value_and_not_by_ten(em
     assert len(_points(line)) == 400 - without
 
 
-def test_holes_that_are_as_long_as_each_other_are_holes():
-    """One value every 18 days in an outage is no series of some other frequency."""
+def test_what_follows_no_frequency_is_joined():
+    """One value every 18 days between two years of days may be holes, or how it was measured then: a line is broken only where it is clear."""
     first = _every_day(date(2024, 1, 1), 60)
     sparse = [first[-1] + timedelta(days=18 * at) for at in range(1, 9)]
     days = [*first, *sparse, *_every_day(sparse[-1] + timedelta(days=1), 60)]
-    assert _pieces(_line(days, [1.0] * len(days))) == [60, *[1] * 7, 61]
+    assert _pieces(_line(days, [1.0] * len(days))) == [len(days)]
 
 
 # --- weeks, months, quarters, years ------------------------------------------------------------
@@ -105,10 +105,25 @@ def test_quarters_of_thirteen_weeks_are_one_after_the_other():
     assert _pieces(_line(days, [1.0, 2.0, 3.0])) == [3]
 
 
-def test_dates_at_no_one_step_are_joined_from_row_to_row():
+def test_dates_at_no_one_step_are_joined_throughout():
     days = [date(2024, 1, 1) + timedelta(days=at) for at in (0, 15, 30, 47, 61, 76)]
-    assert _pieces(_line(days, [1.0, 2.0, None, 3.0, 4.0, 5.0])) == [2, 3]
+    assert _pieces(_line(days, [1.0, 2.0, None, 3.0, 4.0, 5.0])) == [5]
     assert _pieces(_line(days, [1.0, 2.0, 3.0, 3.0, 4.0, 5.0])) == [6]
+
+
+EVENTS = {
+    "the Fed's rate changes of 2017 to 2022": [date(2017, 3, 15), date(2017, 6, 14), date(2017, 12, 13), date(2018, 3, 21), date(2018, 6, 13), date(2018, 9, 26), date(2018, 12, 19), date(2022, 3, 16)],
+    "the meetings of a year": [date(2023, 2, 1), date(2023, 3, 22), date(2023, 5, 3), date(2023, 6, 14), date(2023, 7, 26), date(2023, 9, 20), date(2023, 11, 1), date(2023, 12, 13)],
+    "the trades of a bond": [date(2023, 1, 1) + timedelta(days=at) for at in sorted(random.Random(1).sample(range(365), 45))],
+}
+
+
+@pytest.mark.parametrize("events", EVENTS)
+def test_the_dates_of_events_are_joined_and_each_is_a_day_under_the_pointer(events):
+    """Eight rate changes, mostly a quarter apart, were a quarterly series with two holes and a dot, and `Q1 2018` under the pointer."""
+    figure = _figure({"date": EVENTS[events], "a": [1.0] * len(EVENTS[events])}, ["a"])
+    assert _pieces(figure["data"][0]) == [len(EVENTS[events])] and len(figure["data"]) == 1
+    assert figure["layout"]["xaxis"]["hoverformat"] == "%b %-d, %Y"
 
 
 # --- a series that changes its step ------------------------------------------------------------
@@ -127,6 +142,43 @@ def test_a_series_that_was_monthly_before_it_was_daily_is_one_line(years, empty_
         assert _pieces(line) == [len(both)] and line["mode"] == "lines"
         line = _line(there, [None if day == missing else held.get(day) for day in there])
         assert len(_pieces(line)) == 2 and len(_points(line)) == len(both) - 1
+
+
+ONE_AFTER_ANOTHER = {
+    "days": _every_day(date(1990, 1, 1), 100), "business days": [day for day in _every_day(date(1990, 1, 1), 140) if day.weekday() < 5],
+    "weeks": [date(1990, 1, 1) + timedelta(weeks=at) for at in range(30)], "months": _months(30, 1990), "month ends": _ends(_months(30, 1990)),
+    "quarters": _months(90, 1990)[1::3], "years": _months(360, 1990)[::12], "decades": [date(1500 + 10 * at, 1, 1) for at in range(30)],
+}
+
+
+def _follow(slow: list[date], fast: list[date], turned: bool) -> list[date]:
+    """One series after the other, the later one begun a step of the first after its end, or on the next first of a month."""
+    first, then = (fast, slow) if turned else (slow, fast)
+    begins = first[-1] + (first[-1] - first[-2])
+    if (then[1] - then[0]).days < 28:
+        return [*first, *(begins + (day - then[0]) for day in then)]
+    at = begins.year * 12 + begins.month - 1 + (then[0].day == 1 and begins.day > 1)
+    months = [at + (day.year - then[0].year) * 12 + day.month - then[0].month for day in then]
+    moved = [date(one // 12, one % 12 + 1, 1) for one in months]
+    return [*first, *(moved if then[0].day == 1 else _ends(moved))]
+
+
+@pytest.mark.parametrize("turned", [False, True])
+@pytest.mark.parametrize(("slow", "fast"), [(one, other) for at, one in enumerate(reversed(ONE_AFTER_ANOTHER)) for other in list(reversed(ONE_AFTER_ANOTHER))[at + 1:]])
+def test_a_series_that_changes_its_frequency_is_one_line_and_broken_only_where_one_is_missing(slow, fast, turned):
+    """Consumer sentiment, quarterly until 1977 and monthly since, was a hundred dots and then a line; GDP, by year until 1946, eighteen."""
+    days = _follow(ONE_AFTER_ANOTHER[slow], ONE_AFTER_ANOTHER[fast], turned)
+    assert days == sorted(set(days))
+    figure = _figure({"date": days, "a": [1.0] * len(days)}, ["a"])
+    assert _pieces(figure["data"][0]) == [len(days)] and len(figure["data"]) == 1
+    parts = [(slow, len(ONE_AFTER_ANOTHER[slow])), (fast, len(ONE_AFTER_ANOTHER[fast]))]
+    start = 0
+    for what, count in reversed(parts) if turned else parts:
+        # Twelve, so that it is no holiday of a daily one
+        gone = range(start + 12, start + (24 if "days" in what else 13))
+        start += count
+        there = [day for at, day in enumerate(days) if at not in gone]
+        assert len(_pieces(_line(there, [1.0] * len(there)))) == (1 if what == "decades" else 2), what
 
 
 # --- a point that no line passes through -----------------------------------------------------------
@@ -185,9 +237,7 @@ def test_a_line_over_dates_is_read_from_its_values_alone():
     for _ in range(60):
         step = chance.choice([1, 1, 7, 30, 91, 365])
         days = sorted({date(2000, 1, 1) + timedelta(days=at * step + chance.randint(0, 1)) for at in range(50) if chance.random() > 0.1})
-        if textcharts._frequency(days) is None:
-            continue
-        read += 1
+        read += len(days) > 2
         held = {day: float(at) for at, day in enumerate(days)}
         alone = _line(days, list(held.values()))
         more = sorted({*days, *(days[0] + timedelta(days=chance.randint(-9, 9_000)) for _ in range(200))})

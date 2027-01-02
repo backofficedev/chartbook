@@ -410,7 +410,7 @@ y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an addres
 
 **What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. An infinite value is refused too: leave that row empty.
 
-**A line is broken where its own series has a hole.** How often a series has a value is read from its own dates: a monthly one is broken where a month is missing, in a table of daily rows too, and a daily one goes on over up to ten days without a value, as over a holiday. Over numbers, an empty row is a gap. A value with a gap on both sides is a dot.
+**A line is broken where its own series has a hole.** How often a series has a value is read from its own dates, on both sides of each long step: a monthly one is broken where a month is missing, in a table of daily rows too, and a daily one goes on over up to ten days without a value, as over a holiday. A series that is quarterly until 1977 and monthly since is one line. So are dates at no regular step, such as those of meetings or trades: a line is broken only where it is clear that a value is missing. Over numbers, an empty row is a gap. A value with a gap on both sides is a dot.
 
 **A formula** has series of the dataframe, numbers, `+ - * /` and brackets. Its key is the line's name in an address:
 
