@@ -56,6 +56,7 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - After `mode = "results"` is taken out of `[dependencies]`, a read of a dataframe names the one step that is left, `chartbook lock inputs --update KEY`.
 - In a catalog built with Sphinx or MkDocs, the chart's note and the line of its sources stand under the chart, as on the project's own site.
 - A page that is printed or saved as a PDF has each chart whole and in its place, in dark ink on white, from any window and from the dark theme. A chart was as wide as on the screen, and lay over its note, its sources and what followed.
+- On a chart's page a double click, which goes back to the whole chart, no longer chooses a point. The dot of a chosen point is hidden with its line. The chart stays in its place where its only shaded band is out of sight. Under the pointer and under the chart a value is said in its unit, and a worked-out one with five digits and not twelve.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 
 ## [0.9.2] - 2027-01-01

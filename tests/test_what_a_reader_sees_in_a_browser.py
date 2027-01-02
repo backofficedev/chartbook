@@ -422,6 +422,13 @@ shade = [
   { label = "Target band", y = [1.5, 2.5] },
 ]
 
+[charts.one_band]
+name = "One line: its band is of 2020/21"
+caption = "Daily, constant maturity."
+data = "dataframe/days"
+y = ["a"]
+shade = [{ label = "Out-of-sample", x = ["2020-01", "2021-12"] }]
+
 [charts.recessions]
 name = "The slope"
 caption = "Shaded: two recessions."
@@ -529,6 +536,77 @@ def test_what_a_reader_hid_stays_hidden_and_the_bands_keep_their_own_colours(dra
         assert now["bands"][0]["colour"] != now["bands"][1]["colour"], scheme
     assert now["meta"] == opened["meta"] and now["axis"] == opened["axis"]
     assert [b["colour"] for b in now["bands"]] == [b["colour"] for b in opened["bands"]]
+
+
+def _point_on(page, line, day):
+    """Where the point of a day is on the screen, of the line with this name."""
+    return page.evaluate(
+        """([line, day]) => {
+            const gd = document.querySelector('.js-plotly-plot'), { xaxis, yaxis } = gd._fullLayout;
+            const its = gd.data.find((t) => t.name?.includes(line)), at = its.x.indexOf(day), box = gd.getBoundingClientRect();
+            return [box.x + xaxis._offset + xaxis.d2p(day), box.y + yaxis._offset + yaxis.d2p(its.y[at])];
+        }""",
+        [line, day],
+    )
+
+
+def test_two_quick_clicks_choose_no_point_and_one_does(drawn, page):
+    """Who went back to the whole with a double click had a point marked that they had not chosen, and its address in the address bar."""
+    _chart(page, drawn, "bands")
+    at = _point_on(page, "10-year", "2024-06-14")
+    page.mouse.dblclick(*at)
+    page.wait_for_timeout(1000)
+    assert "part=" not in page.evaluate("decodeURIComponent(location.href)")
+    assert page.locator("[data-part-hit]").count() == 0
+    page.mouse.click(*at)
+    page.wait_for_function("decodeURIComponent(location.href).includes('part=a/2024-0')", timeout=5_000)
+
+
+def test_the_dot_of_a_chosen_point_goes_with_its_line(drawn, page):
+    """Its line was hidden and the dot stood there alone; after a change of theme the line was back."""
+    _open(page, drawn, "/p/acme--drawn/chart/bands?part=a/2024-06-14")
+    page.wait_for_function(DRAWN, timeout=20_000)
+    shown = """() => {
+        const gd = document.querySelector('.js-plotly-plot');
+        return gd._fullData.filter((t) => t.name?.includes('10-year') || (t.mode === 'markers' && t.x.length === 1 && t.x[0] === '2024-06-14')).map((t) => t.visible === true);
+    }"""
+    assert page.evaluate(shown) == [True, True]
+    legend = page.locator(".js-plotly-plot .legend .traces", has_text="10-year")
+    for wanted in (False, True, False):
+        legend.locator("rect.legendtoggle").click(force=True)
+        page.wait_for_timeout(600)
+        assert page.evaluate(shown) == [wanted, wanted]
+    page.emulate_media(color_scheme="dark")
+    page.wait_for_timeout(800)
+    assert page.evaluate(shown) == [False, False]
+
+
+def test_the_drawing_stays_in_its_place_where_its_only_band_is_out_of_sight(drawn, page):
+    """The legend went with the band, and the whole chart jumped up by its height."""
+    _chart(page, drawn, "one_band")
+    where = "(() => { const { _size, yaxis } = document.querySelector('.js-plotly-plot')._fullLayout; return [_size.t, _size.b, yaxis._length, document.querySelectorAll('.js-plotly-plot .legendtext').length > 0]; })()"
+    opened = page.evaluate(where)
+    assert opened[-1] is True
+    for button in ("1Y", "All"):
+        page.get_by_role("button", name=button, exact=True).click()
+        page.wait_for_timeout(400)
+        assert page.evaluate(where) == opened, button
+
+
+def test_a_value_is_said_in_its_unit_and_with_digits_that_say_something(drawn, page):
+    """Under the pointer stood 4.235112936344969 and no unit, and so it did under the chart after a click."""
+    _chart(page, drawn, "days_line")
+    at = _point_on(page, "10-year", "2024-06-14")
+    page.mouse.move(at[0] - 3, at[1])
+    page.mouse.move(*at)
+    page.wait_for_selector(".js-plotly-plot .hoverlayer text", timeout=10_000)
+    said = page.evaluate("[...document.querySelectorAll('.js-plotly-plot .hoverlayer text')].map((one) => one.textContent)")
+    assert any(re.fullmatch(r"(.* : )?4\.[0-9]{1,4} ?(percent|pct|%)", one) for one in said), said
+    page.mouse.click(*at)
+    page.wait_for_selector("[data-part-hit]", timeout=5_000)
+    clicked = page.locator("[data-part-hit] span").first
+    assert re.search(r": 4\.[0-9]{1,4} ?(percent|pct|%)$", clicked.inner_text().strip()), clicked.inner_text()
+    assert len(clicked.get_attribute("title")) > 10  # the whole number, for who rests there
 
 
 def test_a_downloaded_picture_is_dark_ink_on_white_whatever_the_page_shows(drawn, page):
@@ -659,6 +737,7 @@ def test_a_lone_point_is_a_dot_of_its_line_and_the_line_has_no_other(tmp_path, p
     page.mouse.up()
     first = "String(document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range[0]).slice(0, 10)"
     page.wait_for_function(f"{first} > '2012'", timeout=10_000)
+    page.wait_for_timeout(400)  # Plotly counts a click within 300 ms of the last one with it, and no hand is that quick
     page.mouse.dblclick(begins + 0.5 * across, box["y"] + 50)
     page.wait_for_function(f"{first} === '2010-01-01'", timeout=10_000)
     # and in the file by itself, which a document shows, the axis ends at the data too
@@ -731,6 +810,6 @@ def test_a_log_axis_with_shading_is_read_on_a_phone_and_its_point_is_marked(tmp_
         page.wait_for_selector(".js-plotly-plot .hoverlayer text", timeout=10_000)
         said = page.evaluate("[...document.querySelectorAll('.js-plotly-plot .hoverlayer text')].map((one) => one.textContent)")
         assert any(re.fullmatch("[A-Z][a-z]{2} 20[12][0-9]", one) for one in said), said  # a month, and no day
-        assert any(re.fullmatch(r"(.* : )?[0-9]\.[0-9]{1,4}", one) for one in said), said  # and not ten digits
+        assert any(re.fullmatch(r"(.* : )?[0-9]\.[0-9]{1,4} billions of USD", one) for one in said), said  # and not ten digits
     finally:
         context.close()

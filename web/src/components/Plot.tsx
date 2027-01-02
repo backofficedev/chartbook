@@ -1,6 +1,6 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, areDots, findPoint, hasPoints, hiddenBands, inRows, shadeRelayout, upright, withAxes, withHidden, withPoint, type AxisRanges, type ChartPoint } from "../chartPoint";
+import { addressOf, areDots, digitsSaid, findPoint, hasPoints, hiddenBands, inRows, shadeRelayout, upright, withAxes, withHidden, withPoint, withWordsUnderThePointer, type AxisRanges, type ChartPoint } from "../chartPoint";
 import { lastYears } from "../chartSpan";
 import { loadData, loadPlotly } from "../data";
 import { fmtNum } from "../claimValues";
@@ -134,7 +134,7 @@ type How = { compact: boolean; marked: ChartPoint | null; hidden: Hidden };
 
 /** The figure as Plotly is given it: in the page's colours, its legend and names as there is room for them, and a dot on the chosen point. */
 function drawingOf(fig: Figure, height: number, { compact, marked, hidden }: How, room = onScreen()): Figure {
-  const plain = themed(fig, compact);
+  const plain = themed(withWordsUnderThePointer(fig), compact);
   // On a phone a long name goes on in a second row: what it ends with is what tells it from the next
   if (hasPoints(fig)) {
     plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters(room)).join("<br>") }));
@@ -179,6 +179,9 @@ function clearPaper(sheet: HTMLElement | null) {
   for (const box of sheet?.children ?? []) window.Plotly?.purge(box);
   sheet?.replaceChildren();
 }
+
+/** How long Plotly takes a second click for the other half of a double one, in milliseconds, and a little more. */
+const SECOND_CLICK = 320;
 
 /** Of the points under the pointer, one for each line where the hover is unified, the one that was clicked: the nearest up or down. */
 function clicked(event: any, node: HTMLElement): { curveNumber: number; pointIndex: number } | undefined {
@@ -234,10 +237,17 @@ export function Plot({
 
   const dated = useMemo(() => (fig ? isDateAxis(fig) : false), [fig]);
   const marked = useMemo(() => (fig && point ? findPoint(fig, point) : null), [fig, point]);
+  /** The value of the marked point as the pointer says it, and whole for who rests there. */
+  const value = useMemo(() => {
+    const digits = marked ? digitsSaid(fig?.data.at(marked.trace)) : undefined;
+    return marked && { said: fmtNum(digits ? Number(marked.y.toPrecision(digits)) : marked.y, true), whole: fmtNum(marked.y, true) };
+  }, [fig, marked]);
   const told = useRef(onPoint);
   told.current = onPoint;
   // What is seen of the chart, by a button or by hand: Plotly draws anew for a chosen point and for the dark, and forgets a range that a button set
   const seen = useRef<{ of: Figure | null; view: Record<string, unknown>; hidden: Hidden }>({ of: null, view: {}, hidden: new Set() });
+  /** The point that was marked when the chart was last drawn. */
+  const chosen = useRef<ChartPoint | null>(null);
   /** The bands hidden by now: Plotly tells of a click on the legend in another event than of a zoom, so they are read where they are asked for. */
   const hiddenNow = (): Hidden => (seen.current.hidden = hiddenBands((el.current as any)?.layout?.shapes, seen.current.hidden));
   /** Downloads the chart as it is seen, in the light on white: a picture goes into a paper or on a slide. */
@@ -307,9 +317,11 @@ export function Plot({
       if (!live) return;
       // A link to a point of a line that was hidden, or outside what is shown, has it seen
       if (marked && (node as any)._fullData?.at(marked.trace)?.visible === "legendonly") {
-        const its = fig.data.flatMap((t, i) => (i === marked.trace || (areDots(t) && t.meta.dots_of === fig.data.at(marked.trace)?.meta?.series) ? [i] : []));
-        await Plotly.restyle(node, { visible: true }, its);
+        const its = t.data.flatMap((one, i) => (i === marked.trace || one?.meta?.mark || (areDots(one) && one.meta.dots_of === fig.data.at(marked.trace)?.meta?.series) ? [i] : []));
+        // It was hidden again after its point was chosen: a change of theme does not bring it back, nor its dot alone
+        await Plotly.restyle(node, { visible: chosen.current === marked ? "legendonly" : true }, its);
       }
+      chosen.current = marked;
       const along = marked && (node as any)._fullLayout?.xaxis;
       if (along?.range && along.type !== "category") {
         const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];
@@ -325,14 +337,21 @@ export function Plot({
       scalable(node);
       (node as any).removeAllListeners?.("plotly_afterplot");
       (node as any).on?.("plotly_afterplot", () => scalable(node));
+      // Of a double click, which goes back to the whole, neither click chooses a point: one is taken once no second comes
+      let [waits, doubled] = [0, -Infinity];
       (node as any).removeAllListeners?.("plotly_click");
       (node as any).on?.("plotly_click", (event: any) => {
         const hit = clicked(event, node);
         const to = hit && addressOf(fig, hit.curveNumber, hit.pointIndex);
-        if (to) told.current?.(to);
+        window.clearTimeout(waits);
+        if (to && performance.now() - doubled > SECOND_CLICK) waits = window.setTimeout(() => live && told.current?.(to), SECOND_CLICK);
       });
       // Back from the whole of a chart to the part that a claim shows, its lines come back with its axes
       (node as any).removeAllListeners?.("plotly_doubleclick");
+      (node as any).on?.("plotly_doubleclick", () => {
+        window.clearTimeout(waits);
+        doubled = performance.now();
+      });
       if (hasPoints(fig) && Array.isArray(fig.layout.yaxis?.range)) (node as any).on?.("plotly_doubleclick", () => setTimeout(() => {
         if (!live) return;
         const back = fig.layout.shapes ? themed(fig, compact) : null;
@@ -421,8 +440,8 @@ export function Plot({
         <p className={cx("tnum mt-3 flex flex-wrap items-center gap-x-2 text-[12.5px] text-ink-3", !marked && "print:hidden")} data-part-hit={marked ? "" : undefined}>
           {marked ? (
             <>
-              <span className="text-ink">
-                {marked.name}, {String(marked.x)}: {fmtNum(marked.y, true)}
+              <span className="text-ink" title={value!.said === value!.whole ? undefined : value!.whole}>
+                {marked.name}, {String(marked.x)}: {value!.said}
                 {marked.unit ? ` ${marked.unit}` : ""}
               </span>
               <code>{`${address}#${point}`}</code>
