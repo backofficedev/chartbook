@@ -444,7 +444,7 @@ pivot = { on = "country", values = "spread" }
 y = ["Italy", "Spain"]
 ```
 
-Only the requested entities are read from the table, and duplicate `(x, on)` pairs are refused (never aggregated silently). Entity names with spaces or punctuation take a short key: `y.us = { column = "United States" }`. Where `values` holds mixed units across entities, leave the unit off the dataframe column and declare `unit` on each line (`y.cpi = { column = "CPI", unit = "index" }`).
+Only the requested entities are read from the table, and duplicate `(x, on)` pairs are refused (never aggregated silently). Entity names with spaces or punctuation take a short key: `y.us = { column = "United States" }`. A formula names an entity as it is in the table, or by the short key of its line, so a name with a space needs a line of its own: with `y.it = "Italy"`, the difference is `y.gap = "us - it"`. Where `values` holds mixed units across entities, leave the unit off the dataframe column and declare `unit` on each line (`y.cpi = { column = "CPI", unit = "index" }`).
 
 (config-text-charts-shade)=
 **Shaded bands** highlight explicit vertical (`x`) or horizontal (`y`) intervals, or intervals read from a `(start, end)` dataframe such as NBER recessions:
