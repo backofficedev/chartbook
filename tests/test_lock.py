@@ -1181,6 +1181,7 @@ class TestCommands:
         ]
         assert garbage.has(HELLO)
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_gc_asks_first(self, garbage):
         result = self._run("store", "gc", input="n\n")
         assert result.exit_code == 0, result.output
@@ -1212,6 +1213,7 @@ class TestCommands:
         assert "Nothing can go." in result.output
         assert here.has(HELLO)
 
+    @pytest.mark.usefixtures("a_person_types")
     @pytest.mark.parametrize("how", ["not found", "not readable"])
     def test_gc_keeps_the_pins_of_a_lockfile_that_cannot_be_read(self, garbage, downstream, how):
         if how == "not found":

@@ -1327,6 +1327,7 @@ class TestStoreMigrateStillMovesAStoreOf02Alone:
             assert result.output.splitlines() == [f"Nothing to move: {store} has this version's layout already."]
         assert _tree(store.root) == before and FolderStore(store.root).verify() == []
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_store_of_0_5_is_what_it_moves_and_a_dry_run_or_a_no_moves_nothing(self, of_0_5):
         """The move itself is in tests/test_migrate_0_5.py."""
         old, second, cleared = of_0_5

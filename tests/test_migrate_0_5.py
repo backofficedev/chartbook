@@ -429,6 +429,7 @@ class TestBeforeAnythingMoves:
 
 
 class TestTheQuestion:
+    @pytest.mark.usefixtures("a_person_types")
     def test_what_the_dry_run_says_is_what_is_then_done(self, of_0_5):
         root, _ = of_0_5
         before = _tree(root)
@@ -814,6 +815,7 @@ class TestTheWaysOutNeverSayToRemoveWhatARecordMayName:
 
 
 class TestTheQuestionIsSkippedOnlyForThisMachinesJournal:
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_store_half_moved_with_no_journal_shows_the_counts_and_asks(self, of_0_5):
         root, _ = of_0_5
         with pytest.raises(_Stop):

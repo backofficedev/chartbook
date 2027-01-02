@@ -229,6 +229,7 @@ class TestOwners:
         snapshot.make(tmp_path / "rates", store=FolderStore(tmp_path / "work"), complete=True)
         assert FolderStore(tmp_path / "work").owner() == PERSON
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_store_of_0_5_is_given_back_the_store_json_of_0_5(self, stores):
         """Told to write this version's, `store migrate` then put its snapshots aside."""
         from tests.store_of_0_5 import laid_out_as_0_5
@@ -254,6 +255,7 @@ class TestOldNotes:
             note=root_name(path, machine), lockfile=str(path), machine=machine, host=host,
         ))
 
+    @pytest.mark.usefixtures("a_person_is_there")
     def test_own_converts_this_computers_and_asks_about_the_others(self, stores, tmp_path):
         personal, _ = stores
         first, second, _ = snapshot.all_snapshots(personal)
@@ -306,6 +308,7 @@ class TestOldNotes:
         (root,) = personal.roots()
         assert {item[-1] for item in root.snapshots} == set(DATES)
 
+    @pytest.mark.usefixtures("a_person_is_there")
     @pytest.mark.parametrize("there", [None, "<<<<<<< HEAD"])
     def test_a_project_that_is_here_is_not_said_to_be_gone(self, stores, tmp_path, there):
         personal, _ = stores
@@ -330,6 +333,7 @@ class TestOldNotes:
 
 
 class TestForget:
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_person_goes_from_every_store_that_is_yours(self, stores):
         personal, course = stores
         first, second, _ = snapshot.all_snapshots(personal)
@@ -342,6 +346,7 @@ class TestForget:
         assert [root.person for root in personal.roots()] == [PERSON] and course.roots() == []
         assert len(_held(personal)) == 3
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_one_project_of_theirs(self, stores):
         personal, _ = stores
         first, second, _ = snapshot.all_snapshots(personal)
@@ -358,6 +363,7 @@ class TestForget:
         assert len(course.roots()) == 1
 
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_what_a_note_keeps_is_counted_in_every_store_and_by_every_pin(self, stores):
         personal, course = stores
         first, second, _ = snapshot.all_snapshots(personal)
@@ -370,6 +376,7 @@ class TestForget:
         )
         assert "keeps 1 snapshot, " in _say("forget", SAM, answer="n\n")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_one_that_cannot_go_does_not_stop_the_others(self, stores, monkeypatch):
         personal, course = stores
         for store in stores:
@@ -387,6 +394,7 @@ class TestForget:
 
 
 class TestGc:
+    @pytest.mark.usefixtures("a_person_types")
     def test_one_screen_one_question(self, stores):
         personal, _ = stores
         first = snapshot.all_snapshots(personal)[0]
@@ -402,6 +410,7 @@ class TestGc:
         assert _held(personal) == {DATES[0], DATES[2]}
         assert "Nothing can go." in _say("gc")
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_no_moves_nothing_and_neither_does_a_dry_run(self, stores):
         assert "Nothing was moved." in _say("gc", answer="n\n")
         assert "Dry run: nothing was moved." in _say("gc", "--dry-run")
@@ -615,6 +624,7 @@ class TestGc:
         said = _say("gc", "--yes", code=1)
         assert "could not all be put back:\n  personal: " in said and "everything is put back" not in said
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_drive_that_goes_while_the_question_waits(self, stores, monkeypatch):
         import click
 
@@ -693,6 +703,7 @@ class TestGc:
         said = _say("gc", "--undo")
         assert "course cannot be reached, so it is left as it is" in said and "in personal." in said and _held(personal) == set(DATES)
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_undo_and_forget_go_on_without_a_store_that_cannot_be_read(self, stores):
         personal, course = stores
         _use(personal, snapshot.all_snapshots(personal)[-1], person=SAM)
@@ -719,6 +730,7 @@ class TestGc:
         _say("gc", "--undo")
         assert _held(personal) == set(DATES)
 
+    @pytest.mark.usefixtures("a_person_types")
     def test_a_project_unused_for_a_year_is_kept_shown_and_let_go_by_forget(self, stores):
         personal, _ = stores
         _use(personal, snapshot.all_snapshots(personal)[0], "course/hw1", SAM, last_used="2020-01-01")
@@ -940,6 +952,7 @@ class TestABranchWithNoDependencies:
         assert personal.roots() == []
 
 
+@pytest.mark.usefixtures("a_person_is_there")
 def test_an_old_note_whose_folder_has_no_lockfile_can_be_removed(stores, tmp_path):
     """`store own` said to run the project, each time; in a folder with no project that cannot be done."""
     personal, _ = stores
