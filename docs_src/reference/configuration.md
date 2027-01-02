@@ -409,7 +409,7 @@ y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an addres
 
 **A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. A site built with Sphinx shows the chart and no addresses. Along an axis of numbers it is `#rate/2.5`.
 
-**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. An infinite value is refused too: leave that row empty.
+**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. An infinite value is refused too: leave that row empty. So is an option of a drawing library, such as `stacked` or `legend_position`, which would do nothing. You may add fields of your own, such as `legend_note` or `lag_days`.
 
 **A line is broken where its own series has a hole.** How often a series has a value is read from its own dates, on both sides of each long step: a monthly one is broken where a month is missing, in a table of daily rows too, and a daily one goes on over up to ten days without a value, as over a holiday. A series that is quarterly until 1977 and monthly since is one line. So are dates at no regular step, such as those of meetings or trades: a line is broken only where it is clear that a value is missing. Over numbers, an empty row is a gap. A value with a gap on both sides is a dot.
 
