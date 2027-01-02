@@ -598,7 +598,7 @@ class TestTheWayOutGcNames:
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0 and not _folder_of(pinned).exists() and "Left alone" not in result.output, result.output
 
-    def test_one_a_project_that_has_gone_uses_stays_until_its_person_is_forgotten(self, pinned_and_holed, store):
+    def test_one_a_project_that_has_gone_uses_stays_until_its_person_is_forgotten(self, pinned_and_holed, store, a_person_types):
         """gc opens no lockfile, and takes no project for gone: `chartbook store forget` is how a person says so."""
         import shutil
 
@@ -660,7 +660,7 @@ class TestTheWayOutGcNames:
 
 
 class TestWhatGcSaysItFreed:
-    def test_a_snapshot_a_pin_made_is_listed_asked_about_and_counted(self, work, store, monkeypatch):
+    def test_a_snapshot_a_pin_made_is_listed_asked_about_and_counted(self, work, store, monkeypatch, a_person_types):
         """Only a snapshot a pin made goes: the dry run lists it, "n" removes nothing, "y" removes it, and the last line agrees with the disk."""
         from chartbook.cli import _format_bytes, _what_gc_would_clear
 
