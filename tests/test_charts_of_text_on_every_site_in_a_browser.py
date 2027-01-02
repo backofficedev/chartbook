@@ -105,7 +105,7 @@ def test_it_is_drawn_with_the_network_cut_and_says_where_its_data_are_from(sites
         route.fulfill(status=200, body="")  # a theme may ask for its own scripts
 
     context.route(re.compile(r"^https?:"), no_network)
-    page.on("console", lambda m: said.append(f"console: {m.text[:300]}") if m.type == "error" and "invalid theme mode" not in m.text else None)  # that one is the theme's
+    page.on("console", lambda m: said.append(f"console: {m.text[:300]}") if m.type == "error" else None)
     page.on("pageerror", lambda error: said.append(f"error: {str(error)[:300]}"))
     try:
         page.goto(_page_of(writer, built[which], kind))
