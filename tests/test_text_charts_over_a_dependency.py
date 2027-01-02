@@ -366,3 +366,45 @@ def test_a_project_of_0_9_2_on_the_way_is_refused_before_it_is_built_and_by_the_
     said = _typed(study, "run", "--upstream", code=1)
     assert "[charts.b]" in said and "give them other names" in said and "Nothing was built." in said
     assert "did not write" not in said
+
+
+# --- a check that cannot look ---------------------------------------------------------------------
+
+CLAIM = '\n[claims.peak]\nname = "Peak"\nbody = "It was [1.5](cb:chart/mine#ten/2020-01-01)."\n'
+
+
+@pytest.mark.parametrize("how, gone, said", [
+    ("own", "_data/rates.parquet", "dataframe/rates"), ("own", "_data/recessions.parquet", "dataframe/recessions"),
+    ("path", "store", "bank/macro"), ("store", "store", "bank/macro"), ("git", "git", "bank/macro"), ("store", "pin", "bank/macro"),
+])
+def test_a_chart_that_cannot_be_held_against_its_data_is_named_and_is_not_ok(sandbox, monkeypatch, how, gone, said):
+    study = _study(sandbox, how, CHART + CLAIM)
+    _typed(study, "run")
+    assert ": OK (" in _typed(study, "run", "--check")
+    if gone == "pin":
+        (study / "chartbook.lock").unlink()
+    elif gone in ("store", "git"):
+        if how != "path":  # whose folder that is away is a problem of its own
+            shutil.move(sandbox / "rates", sandbox / "rates_away")
+        monkeypatch.setenv("CHARTBOOK_STORE" if gone == "store" else "CHARTBOOK_GIT_CACHE", str(sandbox / "nothing"))
+    else:
+        (study / gone).unlink()
+    sourcing._read.clear()
+    found = _typed(study, "run", "--check")
+    assert "[charts.mine]: the drawn chart was not compared with its data: " in found and said in found
+    assert ": OK (" not in found and "not all of it could be checked" in found
+    audited = CliRunner().invoke(main, ["audit", "--project-dir", str(study)])
+    assert audited.exit_code == 1 and "was not compared with its data" in audited.output
+    assert "numbers match" not in audited.output
+
+
+def test_a_link_into_a_snapshot_that_is_not_here_is_not_called_broken(sandbox, monkeypatch):
+    study = _study(sandbox, "store", CHART + '\n[claims.seen]\nname = "Seen"\nbody = "See [theirs](cb:bank/macro:chart/theirs)."\n')
+    _typed(study, "run")
+    shutil.move(sandbox / "rates", sandbox / "rates_away")
+    monkeypatch.setenv("CHARTBOOK_STORE", str(sandbox / "nothing"))
+    sourcing._read.clear()
+    found = _typed(study, "run", "--check")
+    assert "has no chart" not in found and "was not checked: " in found and ": OK (" not in found
+    audited = CliRunner().invoke(main, ["audit", "--project-dir", str(study)]).output
+    assert "has no chart" not in audited

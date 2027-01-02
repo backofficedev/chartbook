@@ -1754,7 +1754,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, UnreadInputs, as_read, not_built_hint, nothing_is_built, run_checks, shown_file
+    from chartbook.check import NotLookedAt, Recommended, UnreadInputs, as_read, not_built_hint, nothing_is_built, run_checks, shown_file
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1874,7 +1874,9 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         has = [_counted(number, what) for what, number in numbers.items() if number]
         has = ", ".join(has or ["nothing declared yet"]) + _papers_checked(manifest, project_dir)
         not_there = [outputs, f"{len(away)} outputs are Git LFS pointers" if len(away) > 1 else "1 output is a Git LFS pointer" if away else ""]
-        _say.line(f"{shown}: {_say.good('OK')} ({'; '.join(filter(None, [has, *not_there]))})")
+        # (No OK of what could not be looked at: each is warned of above)
+        found = _say.good("OK") if not any(isinstance(one.message, NotLookedAt) for one in unchecked) else "no problem found, but not all of it could be checked"
+        _say.line(f"{shown}: {found} ({'; '.join(filter(None, [has, *not_there]))})")
     # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
     # mistake. On stderr, as a warning is: what is on stdout is a problem to mend, or the line that says there is none
     if not_built and not problems and nothing_is_built(manifest, project_dir):

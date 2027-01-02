@@ -458,6 +458,10 @@ class UnreadInputs(UserWarning):
         self.each = list(each)
 
 
+class NotLookedAt(UserWarning):
+    """What a check could not hold against its data, with why: a check with one of these does not end in OK."""
+
+
 class Recommended(UserWarning):
     """A field that the policy recommends and an entry does not have: one warning each, which a person is shown an entry a line."""
 
@@ -1347,6 +1351,18 @@ def _and_not_locked(pipeline_dir: Path, key: str, kind: str, pinned: set[str], m
     if kind in LOCKED_KINDS or _pinned_in_results_mode(pipeline_dir, key):
         return pinned
     return pinned | {name for name in sourcing._stored_elsewhere(key, manifest, pipeline_dir) if name.startswith(f"{kind}/")}
+
+
+def _not_told_of_the_pin(pipeline_dir: Path, key: str, qref, raw_href: str, pinned: set[str], manifest: dict) -> Optional[str]:
+    """What is wrong with a link to an asset of a dependency that the lockfile does not list; None where nothing is, or where that cannot be told here, which is warned of."""
+    from chartbook.sourcing import NotKnownError
+
+    try:
+        names = _and_not_locked(pipeline_dir, key, qref.kind, pinned, manifest)
+    except NotKnownError as error:
+        warnings.warn(NotLookedAt(f"whether {key} has the {qref.kind} {qref.name!r} that {raw_href!r} names was not checked: {error}"), stacklevel=2)
+        return None
+    return None if f"{qref.kind}/{qref.name}" in names else _gone_from_the_pin(pipeline_dir, key, qref, names)
 
 
 def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
@@ -3104,11 +3120,12 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     pinned_names = None if dep_dir is not None and (dep_dir / "chartbook.toml").is_file() else _pinned_asset_names(pipeline_dirs[pipeline_id], dep_key)
                     if pinned_names is not None:
                         wanted = f"{qref.kind}/{qref.name}" if qref.kind != "dataframe" else qref.name
-                        if wanted not in pinned_names and not (pinned_names := _and_not_locked(pipeline_dirs[pipeline_id], dep_key, qref.kind, pinned_names, get_pipeline_manifest(manifest, pipeline_id))) >= {wanted}:
+                        gone = None if wanted in pinned_names else _not_told_of_the_pin(
+                            pipeline_dirs[pipeline_id], dep_key, qref, raw_href, pinned_names, get_pipeline_manifest(manifest, pipeline_id),
+                        )
+                        if gone is not None:
                             problems.append(
-                                _at(Problem, source_file, table, field, (line, raw_href), f"broken {'live embed' if is_embed else 'cross-link'} '{raw_href}' — "
-                                    + _gone_from_the_pin(pipeline_dirs[pipeline_id], dep_key, qref, pinned_names),
-                                )
+                                _at(Problem, source_file, table, field, (line, raw_href), f"broken {'live embed' if is_embed else 'cross-link'} '{raw_href}' — {gone}")
                             )
                     elif dep_dir is not None and (dep_dir / "chartbook.toml").is_file():
                         try:
@@ -3975,9 +3992,13 @@ def check_older_than_data(manifest: dict, base_dir: Union[str, Path]) -> list[Pr
     return [Problem(base / "chartbook.toml", f"{KIND_TABLES[kind]}.{name}", "", older.said_whole(found, in_its_folder(base)))]
 
 
-def check_text_charts(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
-    """Whether each chart written as text (:mod:`chartbook.textcharts`) was drawn from its data and its entry as they are now, and whether their style can be read."""
+def check_text_charts(manifest: dict, base_dir: Union[str, Path], not_compared: Optional[list[Problem]] = None) -> list[Problem]:
+    """Whether each chart written as text (:mod:`chartbook.textcharts`) was drawn from its data and its entry as they are now, and whether their style can be read.
+
+    :param not_compared: Given a list, it is added a problem for each drawn chart whose data or shaded intervals cannot be read here, with why. Without, each is warned of (:class:`NotLookedAt`).
+    """
     from chartbook import chartstyle, textcharts
+    from chartbook.resolve import reads_only
     from chartbook.run import in_its_folder
 
     problems = []
@@ -3987,7 +4008,15 @@ def check_text_charts(manifest: dict, base_dir: Union[str, Path]) -> list[Proble
             chartstyle.of_project(declared, pipeline_dir)
         except chartstyle.ChartStyleError as error:
             problems.append(Problem(_manifest_file(manifest, pipeline_id, Path(base_dir)), "project.chart_style", "", str(error).partition("chart_style: ")[2]))
-        for name, why in textcharts.not_as_drawn(pipeline_dir, declared).items():
+        with reads_only():
+            changed, unknown = textcharts.against_their_data(pipeline_dir, declared)
+        for name, why in unknown.items():
+            said = Problem(_manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "", f"the drawn chart was not compared with its data: {why}")
+            if not_compared is None:
+                warnings.warn(NotLookedAt(f"[charts.{name}]: {said.message}"), stacklevel=2)
+            else:
+                not_compared.append(said)
+        for name, why in changed.items():
             problems.append(Problem(
                 _manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "",
                 why if why.startswith("it cannot be drawn") else f"{why}\nTo draw it again:\n  chartbook charts draw {name}{in_its_folder(pipeline_dir)}",

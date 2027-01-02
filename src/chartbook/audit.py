@@ -1770,7 +1770,7 @@ def _project_relative(path, base: Path) -> str:
         return str(path)
 
 
-def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) -> list:
+def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any], not_compared: list) -> list:
     """The problems of the project's links and numbers as ``chartbook run --check`` lists them: one for each mistake, in its order.
 
     *of_claims* (:func:`chartbook.check.check_claims`) with the ``cb:``
@@ -1784,8 +1784,11 @@ def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) ->
     link to an asset that is not there is said once, as the check says it.
     With them, each ``code`` that names no file, which no review would be
     told of (:func:`chartbook.check.check_code`).
+
+    *not_compared* is added each chart whose page could not be held against
+    its data, which an audit does not pass over.
     """
-    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_text_charts(manifest, base), *check_mod.check_code(manifest, base), *of_claims])
+    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_text_charts(manifest, base, not_compared), *not_compared, *check_mod.check_code(manifest, base), *of_claims])
 
 
 def _audit(
@@ -1949,7 +1952,15 @@ def _audit(
         uncompared = [one for one in read.not_compared if target is None or f"{root_id}:{one.table.replace('claims.', 'claim/', 1)}" in target_ids]
         not_compared = len(uncompared)
         tex_warned.extend(one.format(base) for one in uncompared)
-        for prob in _as_the_check_finds(manifest, base, of_claims):
+        old_pages: list[check_mod.Problem] = []
+        found = _as_the_check_finds(manifest, base, of_claims, old_pages)
+        for prob in old_pages:
+            # A claim that cites a point of it was held against a page that nothing here says is right
+            chart = str(AssetRef(kind="chart", name=prob.table.partition(".")[2]).in_pipeline(root_id))
+            for table in dict.fromkeys(one[1] for one in read.cited if one[1].startswith("claims.") and one[4].partition("#")[0] == chart):
+                cid = str(AssetRef(kind="claim", name=table.partition(".")[2]).in_pipeline(root_id))
+                inline_problems_by_claim.setdefault(cid, []).append(f"its numbers of {_shown(chart).rpartition(':')[2]} are those of a drawn chart that was not compared with its data")
+        for prob in found:
             # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
             section, _, cname = prob.table.partition(".")
             if section in ("claims", "tables") and cname:
