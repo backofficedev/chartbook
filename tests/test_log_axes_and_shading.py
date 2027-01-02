@@ -618,3 +618,21 @@ def test_log_ticks_near_powers_of_ten_never_raise_value_error():
     fig = _mk("growth", {"data": "dataframe/d", "y": ["v"], "y_scale": "log"}, df, {"date_col": "date"})
     assert fig["layout"]["yaxis"]["type"] == "log"
     assert shown.ranges(fig, {"y_range": "99.9999998..1000"})["yaxis"] == [99.9999998, 1000.0]
+
+
+def test_every_log_axis_holds_its_values_with_a_few_ticks():
+    for power in range(-6, 12):
+        for first in (1, 1.7, 3.3, 9.9):
+            for ratio in (1.0001, 1.03, 1.5, *(1.5 + 0.05 * at for at in range(60)), 30, 999, 1e5, 1e9):
+                low, high = first * 10.0 ** power, first * 10.0 ** power * ratio
+                ends = textcharts.log_ends([low, high])
+                assert ends[0] <= low * (1 + 1e-6) and ends[1] >= high * (1 - 1e-6)
+                ticks = textcharts.log_ticks(ends)
+                assert 2 <= len(ticks) <= 9, (low, high)
+                assert math.isclose(ticks[0], ends[0]) and math.isclose(ticks[-1], ends[1]), (low, high, ends, ticks)
+
+
+def test_chosen_ends_of_a_log_axis_have_three_numbers_at_least():
+    for ends in ([11, 49], [3, 300], [96, 104], [1.1, 1.9], [0.021, 0.049], [6, 9]):
+        ticks = textcharts.log_ticks(ends)
+        assert 3 <= len(ticks) <= 12 and ends[0] <= ticks[0] and ticks[-1] <= ends[1], (ends, ticks)

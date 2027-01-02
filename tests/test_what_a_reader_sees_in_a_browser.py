@@ -9,6 +9,7 @@ Skipped where there is no browser, as tests/test_sites_in_a_browser.py is.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -422,3 +423,71 @@ def test_a_lone_point_is_a_dot_of_its_line_and_the_line_has_no_other(tmp_path, p
     page.goto((tmp_path / "_output/charts/c.html").as_uri())
     page.wait_for_function("document.querySelector('.js-plotly-plot')?._fullLayout?.xaxis", timeout=20_000)
     assert page.evaluate("document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range.map((one) => String(one).slice(0, 10))") == ["2010-01-01", "2024-12-31"]
+
+
+MACRO = """[project]
+id = "acme/macro"
+name = "Macro"
+[dataframes.m]
+path = "_data/m.parquet"
+date_col = "date"
+series.gdp = { name = "Real gross domestic product", unit = "USD:B" }
+series.other = { name = "Real gross domestic product of the euro area, average over twelve months", unit = "USD:B" }
+[charts.gdp]
+name = "GDP"
+data = "dataframe/m"
+y = ["gdp", "other"]
+y_scale = "log"
+shade = [{ label = "Recession", x = ["2020-03", "2020-04"] }]
+[charts.share]
+name = "Share"
+data = "dataframe/m"
+y.share = { formula = "gdp / 7", unit = "USD:B" }
+"""
+
+
+def test_a_log_axis_with_shading_is_read_on_a_phone_and_its_point_is_marked(tmp_path, browser):  # noqa: F811
+    """The whole way from ``chartbook.toml`` to the screen: the ticks, what is shaded, long names in two rows, the axis again after a button, and what is said under the pointer."""
+    from datetime import date
+
+    import polars as pl
+
+    from chartbook import textcharts
+
+    (tmp_path / "_data").mkdir()
+    months = pl.date_range(date(2010, 1, 1), date(2021, 12, 1), "1mo", eager=True)
+    pl.DataFrame({"date": months, "gdp": [1.05 ** at for at in range(len(months))], "other": [1.04 ** at for at in range(len(months))]}).write_parquet(tmp_path / "_data/m.parquet")
+    _text(tmp_path / "README.md", "# Macro\n")
+    _text(tmp_path / "chartbook.toml", MACRO)
+    textcharts.draw(tmp_path)
+    chartbook(tmp_path, "docs build")
+    context = browser.new_context(viewport={"width": 390, "height": 800}, color_scheme="dark")
+    context.route("http*://**", lambda route: route.abort())
+    page = context.new_page()
+    try:
+        _open(page, tmp_path / "docs", "/p/acme--macro/chart/gdp?part=gdp/2015-06-01")
+        page.wait_for_function("document.querySelectorAll('.js-plotly-plot .ytick text').length > 2", timeout=20_000)
+        ticks = "[...document.querySelectorAll('.js-plotly-plot .ytick text')].map((one) => one.textContent)"
+        whole = page.evaluate(ticks)
+        assert whole[0] == "1" and "1,000" in whole and len(whole) <= 9
+        named = page.evaluate("[...document.querySelectorAll('.js-plotly-plot .legendtext')].map((one) => one.querySelectorAll('tspan.line').length)")
+        assert named == [0, 2, 0], "the long name is in two rows, and the shading is named"
+        assert page.evaluate("document.querySelector('.js-plotly-plot')._fullLayout.shapes.filter((one) => one.type === 'rect').length") == 1
+        assert "2015-06-01" in page.inner_text("main") and page.evaluate("document.querySelector('.js-plotly-plot')._fullData.length") == 3
+        page.get_by_role("button", name="5Y").click()
+        page.wait_for_function("document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range[0].startsWith('2016-12')", timeout=10_000)
+        page.get_by_role("button", name="All").click()
+        page.wait_for_function("document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range[0].startsWith('2010-01')", timeout=10_000)
+        assert page.evaluate(ticks) == whole
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+        _open(page, tmp_path / "docs", "/p/acme--macro/chart/share")
+        page.wait_for_function("document.querySelectorAll('.js-plotly-plot .ytick text').length > 2", timeout=20_000)
+        box = page.locator(".js-plotly-plot .nsewdrag").first.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 3, box["y"] + box["height"] / 2)
+        page.wait_for_selector(".js-plotly-plot .hoverlayer text", timeout=10_000)
+        said = page.evaluate("[...document.querySelectorAll('.js-plotly-plot .hoverlayer text')].map((one) => one.textContent)")
+        assert any(re.fullmatch("[A-Z][a-z]{2} 20[12][0-9]", one) for one in said), said  # a month, and no day
+        assert any(re.fullmatch(r"(.* : )?[0-9]\.[0-9]{1,4}", one) for one in said), said  # and not ten digits
+    finally:
+        context.close()
