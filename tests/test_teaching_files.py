@@ -302,3 +302,11 @@ def test_what_an_assistant_would_get_wrong_is_in_the_skill_and_in_both_llms_file
     """A paper made with the skill read "US inflation 1.5040694469812044", and every check was content."""
     for path in (SKILL[0], *LLMS):
         assert re.search(words, path.read_text(encoding="utf-8")), path.name
+
+
+def test_every_assistant_hears_of_a_chart_with_no_script():
+    """AGENTS.md, all that Cursor and Codex read, said to declare a chart and to write a script for it, and nothing of `depends_on`."""
+    for path in (SKILL[0], *LLMS, ROOT / "src" / "chartbook" / "agents_section.md"):
+        text = path.read_text(encoding="utf-8")
+        for said in (r'data = "dataframe/', r'y = \["dgs10", "dgs2"\]', r'y\.slope = "dgs10 - dgs2"', r'depends_on = \["dataframe/'):
+            assert re.search(said, text), f"{path.name}: {said}"
