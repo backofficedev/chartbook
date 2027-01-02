@@ -41,7 +41,7 @@ shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
 | Key | Meaning |
 |---|---|
 | `asset` | The chart, of this project or of another: `"chart/yields"`, `"acme/rates:chart/yields"`. A table is shown whole |
-| `x_range` | Where the axis begins and ends. `["2024-01", "2026-12"]` takes both months whole, `["2024"]` is all since then, and `["", "2026-12"]` all until then |
+| `x_range` | Where the axis begins and ends. `["2024-01", "2026-12"]` takes both months whole, `["2024"]` is all since then, `["2024", "2024"]` is 2024 alone, and `["", "2026-12"]` all until then |
 | `y_range`, `y2_range` | The same of the axis on the left, and of the one on the right: `[-1, 1]`. Left out, they fit what is seen |
 | `caption` | The words under the chart, in place of its name |
 

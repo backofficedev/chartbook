@@ -101,7 +101,7 @@ def test_what_depends_on_says_already_stays(tmp_path):
         ('data = "dataframe/treasury_yields"\ny = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]', "at most 8"),
         ('data = "dataframe/treasury_yields"\ny.slope = "dgs10 ** 2"', "'dgs10 ** 2' is not read. A formula has series, numbers"),
         ('data = "dataframe/treasury_yields"\ny.slope = "log(dgs10)"', "'log(dgs10)' is not read"),
-        ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If it is the name of a column, write y.slope = { column = "10-year yield" }'),
+        ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If all of it is the name of one column, write y.slope = { column = "10-year yield" }'),
         ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "it names no series"),
         ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'y.short_key = "dgs10 - dgs2" if it is a formula'),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10 - dgs2"]', 'Give the line a short key: y.short_key = "dgs10 - dgs2"'),
@@ -1298,4 +1298,45 @@ def test_a_field_is_known_however_it_is_typed(tmp_path, key, said):
 
 def test_what_a_chart_does_read_is_never_refused():
     its = {"name", "description", "tags", "docs", "docs_path", "depends_on", "verified_by", "publish", "keep", "lock", "path", "preview_path", "code", "collection", "lead", "order", "aliases", "caption", "sources_line", "excel_path"}
-    assert [key for key in its | set(textcharts.SPEC_KEYS) if textcharts._bare(key) in textcharts._NOT_READ] == []
+    its |= {"source_note", "author", "status", "figure_number", "chapter", "reviewer", "frequency", "start_of_sample", "sample_size", "data_window", "source_text", "barrier"}  # the last of one's own
+    assert [key for key in its | set(textcharts.SPEC_KEYS) if textcharts._why_not_read(key)] == []
+
+
+#: What somebody who knows Plotly, matplotlib, seaborn, Vega or ggplot would try
+GUESSED = """
+    stacked stack barmode bar_mode barstack stackgroup grouped_bars orientation horizontal mode mark marks encoding facet facet_col subplots secondary_y right left_axis
+    x_axis y_axis yaxis yaxis2 y2_axis xaxis_title y_axis_title axis_title axes xticks yticks tick_format tickformat rangeslider rangemode
+    annotations annotation text hline hlines vline vlines v_line shapes bands vrect axvspan
+    limits limit domain zoom x_window xrange ylim
+    chart_style color colour color_map colorway palette theme template style font font_size fontsize figsize size width height dpi aspect_ratio margin opacity alpha
+    line_style linestyle linewidth line_width line_dash dash markers marker marker_size show_markers grid show_grid background hover hovermode tooltip layout smooth interpolate
+    rolling rolling_window lag lags shift diff pct_diff cumulative normalize normalized rebase resample aggregate agg average transform
+    title subtitle legend show_legend legend_position xlabel ylabel labels log logy log_scale scale kind hue group by filter where query sort order_by
+    date_col series key_col key_cols columns table source format read_options body shown_by
+""".split()
+
+
+@pytest.mark.parametrize("key", GUESSED)
+def test_a_guessed_field_of_a_drawing_is_never_ignored(tmp_path, key):
+    """`stacked = true` was drawn side by side, and `chart_style` and `y_axis` did nothing; `run --check` said OK."""
+    with pytest.raises(textcharts.TextChartError, match=f"`{key}` is not read. "):
+        textcharts.read_spec("c", {"data": "dataframe/d", "y": ["a"], key: "x", **dict(zip(("path", "preview_path"), textcharts.paths_of("c")))})
+
+
+def test_every_field_that_an_asset_may_have_is_read_of_a_chart_or_refused():
+    """`date_col` on a chart did nothing. Those that describe it stand on its page."""
+    from chartbook import manifest
+
+    describe = {
+        "name", "description", "tags", "docs", "docs_path", "depends_on", "verified_by", "publish", "keep", "lock", "lock_output", "path", "preview_path", "excel_path", "data_path", "providers", "provider_links", "provider_contact",
+        "as_of", "bounds", "units", "start_date", "end_date", "frequency", "observation_period", "release_lag", "release_timing", "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions", "access_types",
+        "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "tier", "code", "caption", "sources_line", *textcharts.SPEC_KEYS,
+    }
+    elsewhere = {"dataframe", "derived_from", "metrics_path"}  # refused of any chart, and a model's
+    assert [key for key in manifest._ASSET_KEYS if key not in describe | elsewhere and not textcharts._why_not_read(key)] == []
+    assert [key for key in describe if textcharts._why_not_read(key)] == []
+    assert textcharts._why_not_read("series", ["GDP"]) is None
+    # A policy may ask for these of every chart, and `run --check` recommends them
+    from chartbook import diagnostics
+
+    assert [key for key in diagnostics.CHART_FIELDS if textcharts._why_not_read(key)] == []
