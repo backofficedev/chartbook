@@ -5187,7 +5187,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict, store: Opt
             back = put_back_said(kept_otherwise(directory, store, lock.differing(report)), directory)
         here_only = lock.kept_here_only(directory, "locks")
         if_meant = (
-            f"\nIf the change is meant, run `chartbook lock outputs --update`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
+            f"\nIf the change is meant, run `{lock.to_lock_outputs(directory, update=True)}`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
             f"{f' ({here_only})' if here_only else ''}."
         )
         raise SnapshotError(

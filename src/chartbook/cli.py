@@ -4691,8 +4691,8 @@ def _parted_from_its_command(message: str) -> tuple:
     return (message[: found.start()], found[1], bool(found[2])) if found else (message, "", False)
 
 
-def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending=False, cleared=False) -> None:
-    """Print the result of ``lock.lock_outputs`` or ``lock.clear_outputs``."""
+def _echo_output_lock_report(report, *, asked_names=(), already_shown_pending=False, cleared=False) -> None:
+    """Print the result of ``lock.lock_outputs`` or ``lock.clear_outputs``, asked of *asked_names*."""
     from chartbook import lock
 
     shown = _near(report.lockfile)
@@ -4722,7 +4722,7 @@ def _echo_output_lock_report(report, *, asked_names=False, already_shown_pending
             _say_outputs_changed(report.pending_changes, shown)
         _say.to_type(
             "They stay locked as they were. To lock what is there now:",
-            f"chartbook lock outputs --update{_in_its_folder(report.lockfile.parent)}",
+            lock.to_lock_outputs(report.lockfile.parent, asked_names, update=True),
         )
     elif report.up_to_date and not locked and not updated and not removed and not unbuilt:
         if cleared and asked_names and lock.read_lock(report.lockfile) is not None and lock.read_lock(report.lockfile).outputs:
@@ -5039,7 +5039,7 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
         except (lock.LockError, ValueError, OSError, RuntimeError) as e:
             _say.error(_said(e))
             raise SystemExit(1)
-        _echo_output_lock_report(report, asked_names=bool(names), cleared=True)
+        _echo_output_lock_report(report, asked_names=names, cleared=True)
         if _answer:
             _answer.locked(folder, report)
         return
@@ -5087,7 +5087,7 @@ def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, 
     if report.refused:
         _say.error(report.refused)
         raise SystemExit(1)
-    _echo_output_lock_report(report, asked_names=bool(names), already_shown_pending=shown_pending)
+    _echo_output_lock_report(report, asked_names=names, already_shown_pending=shown_pending)
     if _answer:
         _answer.locked(folder, report)
     if report.events and all(event.status == "skipped_unbuilt" for event in report.events):

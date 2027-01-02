@@ -10739,8 +10739,23 @@ def verify_outputs(
     return report
 
 
-def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> Optional[str]:
-    """Enforce ``built.py`` link and staleness rules for ``chartbook lock outputs``."""
+def to_lock_outputs(project_dir: Union[str, Path], names: Iterable[str] = (), *, update: bool = False, as_is: Optional[bool] = None) -> str:
+    """The line that locks outputs as they are now, with the flags that it takes: without one of the two that it needs, it is refused with a line that has the other.
+
+    :param update: Whether some of them are locked already, and are others now.
+    :param as_is: Whether it is to have ``--as-is``; by default where the files are not those of a finished ``chartbook run``, for which it is refused without.
+    """
+    from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
+
+    if as_is is None:
+        as_is = _check_outputs_build_guard(Path(project_dir), _output_manifest(Path(project_dir))[0], as_is=False) is not None
+    flags = [*(["--as-is"] if as_is else []), *(["--update"] if update else [])]
+    return " ".join(["chartbook", "lock", "outputs", *flags, *(_quoted(name) for name in names)]) + in_its_folder(Path(project_dir))
+
+
+def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool, update: bool = False, names: Iterable[str] = ()) -> Optional[str]:
+    """Enforce ``built.py`` link and staleness rules for ``chartbook lock outputs``, asked with *update* and *names*."""
     from chartbook import built, links
     from chartbook.manifest import BUILD_SCRIPT, read_scripts
 
@@ -10791,7 +10806,7 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
         from chartbook.run import in_its_folder
 
         there = in_its_folder(project_dir)
-        first = f"\nBuild it first:\n  chartbook run{there}\nOr lock the files as they are now:\n  chartbook lock outputs --as-is{there}"
+        first = f"\nBuild it first:\n  chartbook run{there}\nOr lock the files as they are now:\n  {to_lock_outputs(project_dir, names, update=update, as_is=True)}"
         if error.why in ("links", "linked"):
             return (
                 f"The outputs were built from a linked folder, and are not locked ({error.detail}).\n"
@@ -10856,7 +10871,7 @@ def lock_outputs(
 
         before = read_lock(lock_path) or Lock(root=root)  # first: one that cannot be read is what is wrong, not the build
         if not auto:
-            refused = _check_outputs_build_guard(project_dir, root, as_is=as_is)
+            refused = _check_outputs_build_guard(project_dir, root, as_is=as_is, update=update, names=names or ())
             if refused:
                 report.refused = refused
                 return report
