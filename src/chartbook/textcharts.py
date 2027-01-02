@@ -212,6 +212,12 @@ _NOT_READ = {_bare(key): why for key, why in {
 }.items()}
 #: Words of these that a field of one's own may have too, as `sample_size` does: they are a drawing's where they are the whole of it
 _WORDS_OF_ANY = frozenset({"size", "text", "range", "window", "mean", "average", "mode", "box", "mark", "right", "left", "style", "shift", "width", "height", "area", "scaled", "trace", "symbol", "symbols", "band", "bands", "background", "layout"})
+#: What stands beside a word of a drawing in the name of one of its options, as in `show_legend` and `line_width`
+_BESIDE_ONE = frozenset("""x y y1 y2 x2 show hide visible enable enabled use no on off with is set position pos loc location title titles label labels name format angle rotation family weight type kind map col cols row rows
+    group grouped line lines gap gaps between to zero ratio pct percent order reverse reversed min max major minor step interval ticks top bottom upper lower inside outside primary secondary second point points
+    error values vals step steps side edge border face custom default chart plot figure fig""".split())
+#: Two that are a field of one's own as they stand: the tick size of a market, and that a series is normalized
+_ONES_OWN = frozenset({"ticksize", "normalized", "normalised"})
 #: Words that a field of a drawing library has, of Plotly, matplotlib, Vega or ggplot: whoever writes one means it to be drawn, and no list has them all
 _WORDS_OF_A_DRAWING = (
     (re.compile(r"(stack|stacked|stackgroup|bar|bars|barmode|barstack|dodge|mode|mark|marks|scatter|area|fill|filled|pie|heatmap|histogram|hist|bins|box|orientation|horizontal|facet|facets|subplot|subplots|trace|traces|encoding)"), _TWO_KINDS),
@@ -219,22 +225,31 @@ _WORDS_OF_A_DRAWING = (
     (re.compile(r"(annotations?|annotate|text|[hv]lines?|(ax)?[hv]rect|(ax)?[hv]span|ax[hv]line|arrows?|shapes?|band|bands)"), "A chart has no words or lines of its own on it. " + _A_SHADE + " For more, draw the chart with a script."),
     (re.compile(r"(limits?|domain|range|rangeslider|rangemode|zoom|[xy]window|window)"), _ITS_LIMITS),
     (re.compile(r"(colou?rs?|colou?rscale|colou?rway|palette|cmap|theme|template|style|font|fonts|fontsize|size|figsize|width|height|aspect|dpi|margins?|opacity|alpha|dash|dashes|dashed|linestyle|linewidth|linestyles|markers?|markersize|symbols?|grid|gridlines|background|layout|hover|hovermode|hovertemplate|tooltips?|smooth|interpolate|interpolation|spline)"), _A_LOOK),
-    (re.compile(r"(rolling|lag|lags|shift|diff|cumulative|cumsum|normali[sz]ed?|rebased?|resample|aggregate|agg|average|mean|transform|scaled?)"), _IN_THE_BUILD),
+    (re.compile(r"(rolling|moving|lag|lags|shift|diff|cumulative|cumsum|normali[sz]e|rebased?|resample|aggregate|agg|average|mean|transform|scaled?)"), _IN_THE_BUILD),
 )
 
 
 def _why_not_read(key: str, said: object = None) -> Optional[str]:
-    """Why a field that somebody gave a chart written as text does nothing, and what to do; None of one that is read, and of one of their own, such as ``author``."""
+    """Why a field that somebody gave a chart written as text does nothing, and what to do; None of one that is read, and of one of their own, such as ``author``.
+
+    An option of a drawing is known by all of its words: ``legend_position`` is one, and ``legend_note`` is somebody's own.
+    """
     from chartbook.manifest import _ASSET_KEYS
 
     if key in SPEC_KEYS or key == "series" and isinstance(said, list):  # the names of its series, which its page lists
         return None
     if _bare(key) in _NOT_READ or key in _ASSET_KEYS or key.startswith("_"):
         return _NOT_READ.get(_bare(key))
-    words = {_bare(key)} | {word.casefold() for word in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+", key)} - _WORDS_OF_ANY
-    if "legend" in words:
-        return _NOT_READ["legend"]
-    return next((why for pattern, why in _WORDS_OF_A_DRAWING if any(pattern.fullmatch(word) for word in words)), None)
+    if _bare(key) in _ONES_OWN:
+        return None
+
+    def of(word: str) -> Optional[str]:
+        return _NOT_READ["legend"] if word == "legend" else next((why for pattern, why in _WORDS_OF_A_DRAWING if pattern.fullmatch(word)), None)
+
+    words = [word.casefold() for word in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+", key)]
+    if not all(word.isdigit() or word in _BESIDE_ONE or word in _WORDS_OF_ANY or of(word) for word in words):
+        return of(_bare(key))
+    return next((why for word in (_bare(key), *(one for one in words if one not in _WORDS_OF_ANY)) if (why := of(word))), None)
 
 
 def paths_of(name: str) -> tuple[str, str]:
