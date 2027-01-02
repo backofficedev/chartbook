@@ -7,9 +7,12 @@ A formula says what its result is in, where that follows: two series in
 ``pct`` differ by ``pp``. Where it does not (``100 * slope`` may be basis
 points, and a mean of two series is not), the chart says it (``unit``).
 
-Two scales of one thing, ``USD:M`` and ``USD:B``, are not added or divided as
-they stand. That is refused with the formula that brings them together: nothing
-is converted unseen.
+What is certainly in another scale than it says is refused: two terms of one
+thing in two scales (a return as a fraction less a yield in percent), and a
+result that does not come out in the unit that the chart says. A number such as
+1,000 or 0.4 may turn one scale into another or weigh, and a product such as
+dollars times shares has no unit of its own: there the chart's word stands. A
+formula to write is offered only where it was computed to be the same quantity.
 """
 
 from __future__ import annotations
@@ -18,10 +21,12 @@ import ast
 import keyword
 import math
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
+from decimal import Decimal
 from fractions import Fraction
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 
 from chartbook import units
 
@@ -41,9 +46,9 @@ class FormulaError(ValueError):
 
 
 class ScaleError(FormulaError):
-    """Two scales of one thing in a formula, or in what it gives and what the chart says. *formula* is the one to write, and *unit* what it is in, where that is known."""
+    """Two scales of one thing in a formula, or in what it gives and what the chart says. *formula* is the one to write, and *unit* what it is in."""
 
-    def __init__(self, why: str, formula: str, unit: Optional[str]) -> None:
+    def __init__(self, why: str, formula: str, unit: str) -> None:
         super().__init__(why)
         self.formula, self.unit = formula, unit
 
@@ -120,22 +125,28 @@ def unit_of(tree: ast.expr, of: Mapping[str, Optional[str]], said: Optional[str]
     """What the result is in, of the units of the series; None where they have none, and :data:`UNKNOWN` where it does not follow.
 
     :param said: What the chart says that it is in, if it says it.
-    :raises ScaleError: Where two scales of one thing are put together as they stand, or the result is in another scale than the chart says.
-    :raises FormulaError: Where it adds or subtracts two series in two units.
+    :raises ScaleError: Where it adds two scales of one thing, or comes out in another scale than the chart says, and the formula to write is known.
+    :raises FormulaError: Where that is so and it is not known, or where it adds or subtracts two series in two units.
     """
-    measured = _measured(tree, tree, of, said)
-    follows = _follows(tree, of)
-    wanted = _thing_and_scale(said)
-    if measured is not None and wanted is not None and (measured.thing == wanted[0] or {measured.thing, wanted[0]} == {_PLAIN, "ratio"}):
-        apart = measured.scale / wanted[1]
-        if apart != 1 and _without(measured.numbers, apart) is None and not _brought(measured.numbers, apart):
-            # Its own numbers may have turned it already: 100 * (dgs10 - dgs2) is in bps, and only a hundredth of that in pct
-            meant = _meant(measured, of)
-            if meant is None:
-                raise FormulaError(f"its numbers do not turn {measured.unit} into {said}, which is what the chart says. Check them, and the `unit`: one {measured.unit} is {float(apart):,.12g} {said}.")
-            by = _scale_of(meant) / wanted[1]
-            raise ScaleError(f"it is in {meant if measured.numbers or follows == UNKNOWN else follows}, and the chart says {said}.", _written(tree, {id(measured.node if by == apart else tree): by}), said)
-    return follows
+    try:
+        found = _quantity(tree, of)
+    except _TwoScalesError as two:
+        if (offer := _offer(tree, of, said)) is None:
+            raise FormulaError(f"{two} Bring them into one.") from None
+        raise ScaleError(str(two), offer.formula, offer.unit) from None
+    follows, wanted = _follows(tree, of), _quantity_of(said)
+    wrong = found is not None and wanted is not None and wanted.kind() == found.kind() and wanted.raw not in found.scales
+    offer = _offer(tree, of, said) if wrong or said is None and follows == UNKNOWN else None
+    its = " and ".join(dict.fromkeys(filter(None, map(of.get, names(tree)))))
+    if offer is None and wrong:
+        raise FormulaError(f"as it is written it does not come out in {said}: its series are in {its}. Correct the formula, or its `unit`.")
+    if offer is None or offer.times == 1:
+        return follows
+    if offer.was:
+        raise ScaleError(f"it is in {offer.was if follows == UNKNOWN else follows}, and the chart says {said}.", offer.formula, offer.unit)
+    off = f"{float(max(offer.times, 1 / offer.times)):,.15g} times too {'large' if offer.times < 1 else 'small'}"
+    to_be = f"{off} to be {'a ratio' if offer.unit == 'ratio' else f'in {offer.unit}'}."
+    raise ScaleError(f"it has numbers in {its}, and comes out {to_be}{'' if said else ' If it is something else, say so with `unit`.'}", offer.formula, offer.unit)
 
 
 def _follows(tree: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[str]:
@@ -180,29 +191,191 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
 # Two scales of one thing: millions and billions, percent and basis points
 # ---------------------------------------------------------------------------
 
-#: What a unit of ``ratio`` measures, such as a price over earnings: no share of anything, and not put with one, though it is written in percent as one is
-_PLAIN = "plain ratio"
+#: How many months, weeks or days a year has: these weigh, and turn no scale into another
+_IN_A_YEAR = frozenset(map(Fraction, ("12", "13", "26", "52", "250", "252", "260", "360", "365", "365.25", "366")))
+_TENS = [Fraction(10) ** power for power in range(-16, 17)]
+#: What shares measure; and a ratio that is declared as one, such as a price over earnings, which is no share of anything
+_SHARE, _PLAIN = "ratio", "plain ratio"
+
+
+class _TwoScalesError(Exception):
+    """Two terms of one thing in two scales: each with its node."""
+
+    def __init__(self, why: str, *terms: tuple[ast.expr, _Quantity]) -> None:
+        super().__init__(why)
+        self.terms = terms
 
 
 @dataclass(frozen=True)
-class _Measured:
-    """What a part of a formula is of: dollars by the million (*thing*, *scale*, *unit*), in *node*, times *numbers* of the formula's own."""
+class _Quantity:
+    """What a part of a formula is of: the dimensions of its series and the periods they are by (``/yr``), each with its power; None of numbers alone.
 
-    thing: str
-    scale: Fraction
+    One of it may be any of *scales*, as its own numbers turn a scale into
+    another or weigh: of ``100 * share``, 1 or 1/100. In *likely* a 100 or a
+    1/1000 does turn it, as is nearly always meant. *raw* is with no number of
+    the formula's own.
+    """
+
+    dims: Optional[Counter]
+    scales: frozenset[Fraction]
+    likely: frozenset[Fraction]
+    raw: Fraction
+
+    def kind(self) -> dict:
+        """What it has to have in common with what is added to it, or said of it. Shares and ratios are alike, by the year or not."""
+        its = {one: power for one, power in (self.dims or {}).items() if power and one not in (_SHARE, _PLAIN)}
+        return its if any(one[0] != "/" for one in its) else {}
+
+    def reading(self) -> Optional[Fraction]:
+        """The one scale that it is in, where its numbers leave no doubt."""
+        its = [one for one in self.likely if _called(self, one)] if _called(self, self.raw) else list(self.likely)
+        return its[0] if len(its) == 1 and (_called(self, its[0]) or _called(self, its[0] / self.raw)) else None
+
+
+class _Offer(NamedTuple):
+    """A formula to write and its unit; what the result was multiplied by, and the unit that it was in, if that has a name."""
+
+    formula: str
     unit: str
-    node: ast.expr
-    numbers: list[float] = field(default_factory=list)
+    times: Fraction
+    was: Optional[str]
 
 
-def _thing_and_scale(unit: Optional[str]) -> Optional[tuple[str, Fraction]]:
-    """What a unit measures, and how much one of it is. None of a label, which nothing converts."""
+def _quantity_of(unit: Optional[str]) -> Optional[_Quantity]:
+    """What a series in this unit is of. None of a label, which nothing converts, and of hours and days, which no power of ten does."""
     if unit in (None, UNKNOWN, _A_NUMBER):
         return None
-    if unit == "ratio":
-        return _PLAIN, Fraction(1)
     spec = units.parse_unit(str(unit))
-    return None if spec.custom else (spec.dimension, spec.scale)
+    if spec.custom or spec.scale not in _TENS:
+        return None
+    dims = Counter([_PLAIN if unit == "ratio" else spec.dimension, *([f"/{spec.period}"] if spec.period else [])])
+    return _Quantity(dims, frozenset({spec.scale}), frozenset({spec.scale}), spec.scale)
+
+
+def _called(found: _Quantity, scale: Fraction) -> Optional[str]:
+    """The name of the unit of which one is *scale* of this."""
+    dims = {one: power for one, power in (found.dims or {}).items() if power or found.kind()}
+    if not found.kind() and _SHARE not in dims:
+        return {Fraction(1): "ratio", Fraction(1, 100): "pct", Fraction(1, 10_000): "bps"}.get(scale)
+    period = "".join(sorted(one for one in dims if one[0] == "/"))
+    what = "".join(one for one in dims if one[0] != "/")
+    if any(power != 1 for power in dims.values()):  # dollars times shares over dollars are no shares
+        return None
+    base = what.removeprefix("currency:")
+    named = ("decimal", "pct", "bps") if what == _SHARE else (base, *(f"{base}:{suffix}" for suffix in "kMBT"))
+    return next((one + period for one in named if (its := _quantity_of(one + period)) and its.dims == found.dims and its.raw == scale), None)
+
+
+def _turns(number: Fraction) -> set[Fraction]:
+    """The powers of ten by which a number of a formula may turn one scale into another: 1 where it weighs, as 2 and 252 do; 100 too of 100, 1,200 and 60 (0.6 of a hundred)."""
+    number, one = abs(number), Fraction(1)
+    if number in _TENS:
+        return {one, number}
+    if not number or number in _IN_A_YEAR:
+        return {one}
+    by_the_year = {ten for ten in _TENS if number / ten in _IN_A_YEAR}
+    if 1 < number < 10:
+        return {one, *by_the_year}
+    its = {ten for ten in _TENS if (ten > 1) is (number > 1)}
+    return {one, *by_the_year, *(ten for ten in its if 0.1 <= number / ten < 10 or (number / ten).denominator == 1 and (number > 1 or number / ten % 10))}
+
+
+def _turns_surely(number: Fraction) -> Optional[Fraction]:
+    """The number itself where it is a power of ten that turns a scale nearly always, such as 100 and 1/1000."""
+    return abs(number) if abs(number) in _TENS and not 0.05 < abs(number) < 50 else None
+
+
+def _exact(number: float) -> Fraction:
+    return Fraction(Decimal(repr(number))) if math.isfinite(number) else Fraction(1)
+
+
+def _quantity(node: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[_Quantity]:
+    """What a part of a formula is of; None where one of its series has no unit that is known.
+
+    :raises _TwoScalesError: Where it adds two scales of one thing.
+    """
+    if isinstance(node, ast.Name):
+        return _quantity_of(family(of.get(node.id)))
+    if isinstance(node, ast.UnaryOp):
+        return _quantity(node.operand, of)
+    if isinstance(node, ast.Constant) or not names(node) and _is_a_sum(node):
+        number = _exact(value(node, lambda _: None))
+        scales = frozenset(1 / one for one in _turns(number))
+        sure = _turns_surely(number)
+        return _Quantity(None, scales, frozenset({1 / sure}) if sure else scales, Fraction(1))
+    assert isinstance(node, ast.BinOp)
+    left, right = _quantity(node.left, of), _quantity(node.right, of)
+    if left is None or right is None:
+        return None
+    if not _is_a_sum(node):
+        over = -1 if isinstance(node.op, ast.Div) else 1
+        dims = None if left.dims is right.dims is None else Counter(left.dims)
+        for one, power in (right.dims or {}).items():
+            dims[one] += over * power
+        scales, likely = (frozenset(a * b**over for a in x for b in y) for x, y in ((left.scales, right.scales), (left.likely, right.likely)))
+        return _Quantity(dims, scales, likely, left.raw * right.raw**over)
+    if left.dims is None or right.dims is None:  # inflation - 2 is of what inflation is
+        return right if left.dims is None else left
+    if left.kind() != right.kind() or (_PLAIN in left.dims) is not (_PLAIN in right.dims):
+        return None
+    if not left.scales & right.scales:
+        its = [" or ".join(filter(None, (_called(one, scale) for scale in sorted(one.likely, reverse=True)))) or "another" for one in (left, right)]
+        raise _TwoScalesError(f"it {'adds' if isinstance(node.op, ast.Add) else 'subtracts'} numbers in two units, {its[0]} and {its[1]}.", (node.left, left), (node.right, right))
+    both = replace(left, scales=left.scales & right.scales, likely=left.likely & right.likely)
+    return replace(both, raw=both.reading() or both.raw)
+
+
+def _is_a_sum(node: ast.expr) -> bool:
+    return isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub))
+
+
+def _offer(tree: ast.expr, of: Mapping[str, Optional[str]], said: Optional[str]) -> Optional[_Offer]:
+    """The same quantity in the unit that the chart says, or in the one that is nearest where it says none. None where its numbers leave open what it is, or the two do not come out the same."""
+    wanted, typed = _quantity_of(said), tree
+    for _ in range(LONGEST):
+        try:
+            found = _quantity(tree, of)
+            break
+        except _TwoScalesError as two:
+            readings = [(node, one.reading()) for node, one in two.terms]
+            if None in (one for _, one in readings):
+                return None
+            to = wanted.raw if wanted and wanted.kind() == two.terms[0][1].kind() else max(one for _, one in readings if one)
+            tree = _times(tree, {id(node): one / to for node, one in readings if one})
+    else:
+        return None
+    its = found.reading() if found else None
+    if found is None or its is None or said and (wanted is None or wanted.kind() != found.kind()):
+        return None
+    was = _called(found, its)
+    unit = said or was or _called(found, its / found.raw)  # a hundred of its own makes percent, whatever its series are in
+    if unit is None or (to := _quantity_of(unit)) is None:
+        return None
+    if not said and unit.startswith("pct") and _is_in_points(typed, of):
+        unit = "pp" + unit.removeprefix("pct")
+    written = _times(tree, {id(tree): its / to.raw})
+    for start in (3.0, 7.0):  # both are computed, of numbers that are nobody's
+        numbers = {name: start + 1.7 * at**2 for at, name in enumerate(names(tree))}
+        meant = _meant(typed, of, numbers)
+        if meant is None or not math.isclose(value(written, numbers.__getitem__) * to.raw, meant, rel_tol=1e-9, abs_tol=1e-12):
+            return None
+    return _Offer(ast.unparse(written), unit, its / to.raw, was)
+
+
+def _meant(node: ast.expr, of: Mapping[str, Optional[str]], numbers: Mapping[str, float]) -> Optional[float]:
+    """The quantity that a formula is of, in dollars and fractions: each series in its unit, and no number that turns one scale into another."""
+    if isinstance(node, ast.Name):
+        return numbers[node.id] * float(found.raw) if (found := _quantity(node, of)) else None
+    if isinstance(node, ast.Constant):
+        return float(node.value / (_turns_surely(_exact(node.value)) or 1))
+    if isinstance(node, ast.UnaryOp):
+        its = _meant(node.operand, of, numbers)
+        return -its if its is not None and isinstance(node.op, ast.USub) else its
+    assert isinstance(node, ast.BinOp)
+    left, right = (_meant(one, of, numbers) for one in (node.left, node.right))
+    if _is_a_sum(node) and bool(names(node.left)) is not bool(names(node.right)):
+        return None  # the 2 of inflation - 2 is in what inflation is in
+    return None if left is None or right is None or not right else value(ast.BinOp(ast.Constant(left), node.op, ast.Constant(right)), lambda _: None)
 
 
 def _unsigned(node: ast.expr) -> ast.expr:
@@ -211,194 +384,16 @@ def _unsigned(node: ast.expr) -> ast.expr:
     return node
 
 
-def _is_a_sum(node: ast.expr) -> bool:
-    return isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub))
-
-
-def _parts(node: ast.expr, over: bool = True) -> tuple[list[tuple[ast.expr, bool]], list[float]]:
-    """What a product is made of: each part with a series in it, and whether it is multiplied by or divided by; and what each number multiplies the whole by."""
+def _is_in_points(node: ast.expr, of: Mapping[str, Optional[str]]) -> bool:
+    """Whether it is one share less another, however it is weighed."""
     node = _unsigned(node)
-    if isinstance(node, ast.BinOp) and not _is_a_sum(node):
-        (left, a), (right, b) = _parts(node.left, over), _parts(node.right, over if isinstance(node.op, ast.Mult) else not over)
-        return left + right, a + b
-    if names(node):
-        return [(node, over)], []
-    try:
-        number = abs(float(value(node, lambda _: None)))
-    except (FormulaError, OverflowError):
-        return [], []
-    return [], [number if over else 1 / number] if 1e-300 < number < 1e300 else []
+    while isinstance(node, ast.BinOp) and not _is_a_sum(node) and bool(names(node.left)) != bool(names(node.right)):
+        node = _unsigned(node.left if names(node.left) else node.right)
+    return str(_follows(node, {name: "pct" for name in of})).startswith("pp")
 
 
-def _near(a: float, b: float) -> bool:
-    return abs(a - b) < 1e-9
-
-
-#: How many quarters, months, weeks or days a year has, by which a rate is made an annual one
-_IN_A_YEAR = (4, 12, 52, 250, 252, 260, 360, 365, 365.25, 366)
-
-
-def _is_a_weight(number: float) -> bool:
-    """Whether a number is in a formula for its own sake, such as 2, 0.6 or 252, and does not turn one unit into another, as 100 and 1/1000 do."""
-    return 0.1 < number < 100 and not math.isclose(number, 0.1, rel_tol=1e-9) or _is_of_a_year(number)
-
-
-def _is_of_a_year(number: float) -> bool:
-    return any(math.isclose(one, number, rel_tol=1e-9) for year in _IN_A_YEAR for one in (year, 1 / year))
-
-
-def _without(numbers: list[float], apart: Fraction) -> Optional[list[float]]:
-    """The numbers of a formula but for the one that two scales are *apart*, by which they were brought together; None where it is not there."""
-    at = next((i for i, one in enumerate(numbers) if math.isclose(one, apart, rel_tol=1e-9)), None)
-    return None if at is None else numbers[:at] + numbers[at + 1:]
-
-
-def _brought(numbers: list[float], apart: Fraction, share: Optional[Fraction] = Fraction(1)) -> bool:
-    """Whether the numbers of a formula, all together, bring two scales together, one of which is *apart* times the other.
-
-    There may be others among them, such as 4 for an annual rate. So they are
-    to be nearer to what it takes than to what they would be if nobody had
-    thought of it. 252 alone makes a daily rate an annual one and no fraction
-    a percentage, and 10,000 makes a fraction basis points and not percent.
-
-    :param share: What a share is multiplied by in the unit that the chart says, 100 for percent; None where it says none.
-    """
-    whole, scales = math.fsum(math.log10(one) for one in numbers), math.log10(apart)
-    if share is None:
-        return any(_near(whole, scales + hundreds) for hundreds in (0, 2, 4))
-    takes = scales + math.log10(share)
-    rest = abs(whole - takes)
-    if _near(takes, 0):  # basis points over percent are in percent as they are
-        return not (_near(rest, 2) or _near(rest, 4))
-    if _near(rest, 0):
-        return True
-    if _is_of_a_year(10**whole) or any(_near(abs(whole), tens) for tens in (2, 4)) or rest > 1.5 and _near(rest, round(rest)):
-        return False
-    return rest < min(abs(whole - takes + scales), abs(whole)) - 1e-9
-
-
-def _measured(node: ast.expr, root: ast.expr, of: Mapping[str, Optional[str]], said: Optional[str]) -> Optional[_Measured]:
-    """What a part of the formula *root* is of, where that is known.
-
-    :param said: What the chart says that the whole of it is in.
-    :raises ScaleError: Where two scales of one thing are put together in it as they stand.
-    """
-    whole, node = node is root, _unsigned(node)
-    if isinstance(node, ast.Name):
-        unit = family(of.get(node.id))
-        found = _thing_and_scale(unit)
-        return None if found is None or unit is None else _Measured(*found, unit, node)
-    if not isinstance(node, ast.BinOp):
-        return None
-    return (_of_a_sum if _is_a_sum(node) else _of_a_product)(node, root, of, said, whole)
-
-
-def _period(unit: str) -> Optional[str]:
-    return None if unit == "ratio" else units.parse_unit(unit).period
-
-
-def _of_a_sum(node: ast.BinOp, root: ast.expr, of: Mapping[str, Optional[str]], said: Optional[str], whole: bool) -> Optional[_Measured]:
-    left, right = (_measured(one, root, of, None) for one in (node.left, node.right))
-    if left is None or right is None:  # inflation - 2 is of what inflation is
-        one, beside = (right, node.left) if left is None else (left, node.right)
-        return None if one is None or one.numbers or names(beside) else _Measured(one.thing, one.scale, one.unit, node)
-    if (left.thing, _period(left.unit)) != (right.thing, _period(right.unit)):
-        return None
-    if left.scale == right.scale:
-        # 2 * dgs5 - dgs2 - dgs10 is in percent as they are. 60 * a + 40 * b may be too, or have brought two fractions to it
-        weighed = all(have == 1 or have < 10 and _is_a_weight(have) for have in (math.prod(one.numbers) for one in (left, right)))
-        return _Measured(left.thing, left.scale, left.unit, node) if weighed else None
-    apart, numbers = left.scale / right.scale, [*left.numbers, *(1 / one for one in right.numbers)]
-    if _without(numbers, apart) is None and not _brought(numbers, apart):
-        done = "adds" if isinstance(node.op, ast.Add) else "subtracts"
-        its_unit = {id(one): _meant(one, of) if one.numbers else one.unit for one in (left, right)}  # 100 * share is in percent by now
-        if None in its_unit.values():
-            raise FormulaError(f"it {done} numbers in two units, {left.unit} and {right.unit}, and its own numbers do not turn one into the other. Check them: one {left.unit} is {float(apart):,.12g} {right.unit}.")
-        scales = {one: _scale_of(str(unit)) for one, unit in its_unit.items()}
-        wanted, (fine, coarse) = _thing_and_scale(said), sorted((left, right), key=lambda one: scales[id(one)])
-        to, unit = scales[id(coarse)], None
-        if whole and wanted is not None and (wanted[0] == left.thing or {wanted[0], left.thing} == {_PLAIN, "ratio"}):
-            to, unit = wanted[1], said
-        elif whole:
-            # Of two shares in percent, percentage points
-            its = {**of, **dict.fromkeys(names(fine.node), _follows(coarse.node, of))}
-            unit = said or (its_unit[id(coarse)] if (found := _follows(root, its)) == UNKNOWN else found)
-        # What its own numbers have turned is turned again as a whole; what they only weigh, where it stands
-        times = {id(one.node if scales[id(one)] == one.scale else side): scales[id(one)] / to for one, side in ((left, node.left), (right, node.right))}
-        raise ScaleError(f"it {done} numbers in two units, {its_unit[id(left)]} and {its_unit[id(right)]}.", _written(root, times), unit)
-    kept = next((one for one in (left, right) if not one.numbers), None)  # the other was brought into the unit of this one
-    return None if kept is None else _Measured(kept.thing, kept.scale, kept.unit, node)
-
-
-def _of_a_product(node: ast.BinOp, root: ast.expr, of: Mapping[str, Optional[str]], said: Optional[str], whole: bool) -> Optional[_Measured]:
-    parts, numbers = _parts(node)
-    kinds: dict[str, list[tuple[_Measured, bool]]] = {}
-    for part, over in parts:
-        one = _measured(part, root, of, None)
-        kinds.setdefault(f"{id(part)}" if one is None else one.thing, []).append((one or _Measured("", Fraction(1), "", part), over))
-    apart, stays, swaps, pair, money = Fraction(1), [], {}, None, False
-    for held in kinds.values():
-        if sum(over for _, over in held) * 2 != len(held):
-            stays.append(held)
-            continue
-        coarse = max(one.scale for one, _ in held)
-        for one, over in held:
-            apart *= one.scale if over else 1 / one.scale
-            swaps[id(one.node)] = one.scale / coarse
-        pair = pair or next(((a.unit, b.unit) for a, up in held for b, down in held if up and not down and a.scale != b.scale), None)
-        money = money or held[0][0].thing.startswith("currency:")
-    wanted = _thing_and_scale(said)
-    share = 1 / wanted[1] if whole and not stays and wanted is not None and wanted[0] in (_PLAIN, "ratio") else None
-    if apart != 1 and (rest := _without(numbers, apart)) is not None:
-        apart, numbers = Fraction(1), rest
-    if apart != 1 and whole and not stays and wanted is not None and share is None:  # the chart says it is no share: USD:M of earnings over USD a share are count:M
-        return None
-    if apart != 1 and not _brought(numbers, apart, share):
-        have = math.prod(numbers)
-        unit, hundreds = said, Fraction(1)
-        off = f"{float(max(apart, 1 / apart)):,.0f} times too {'large' if apart < 1 else 'small'}"
-        a, b = pair or ("one unit", "another")
-        if whole and not stays and (share is not None or said is None):
-            still = _hundreds(have, apart, share)
-            if still is None:
-                raise FormulaError(f"it divides numbers in {a} by numbers in {b}, which come out {off}, and its own numbers do not make up for it. Check them, and say with `unit` what it is in.")
-            hundreds = still
-            if said is None:
-                unit = next((name for name, one in _SHARES.items() if math.isclose(have, one, rel_tol=1e-9)), None)
-        each = f" If one of them is of each share or person, declare its unit so: {a.partition(':')[0]}/share." if share is None and money else ""
-        raise ScaleError(f"it divides numbers in {a} by numbers in {b}, which come out {off}.{each}", _written(root, {**swaps, **({id(root): hundreds} if hundreds != 1 else {})}), unit if whole else None)
-    if not stays:
-        return _Measured("ratio", apart, "ratio", node, numbers) if apart == 1 or said is None else None
-    if apart != 1:
-        return None
-    ((one, over), *more), *others = stays
-    return _Measured(one.thing, one.scale, one.unit, one.node, numbers) if over and one.thing and not more and not others else None
-
-
-#: What a share is multiplied by, in each of its units
-_SHARES = {"ratio": 1, "pct": 100, "bps": 10_000}
-
-
-def _hundreds(have: float, apart: Fraction, share: Optional[Fraction]) -> Optional[Fraction]:
-    """What a share is still to be multiplied by, once its two sides are in one unit, to be in the unit that the chart says; None where its own numbers leave that open.
-
-    :param have: The numbers of the formula, all together.
-    :param apart: What one side is times the other.
-    :param share: What a share is multiplied by in the unit that the chart says; None where it says none, and the formula is left as it is.
-    """
-    its = any(math.isclose(have, made, rel_tol=1e-9) for one in _SHARES.values() for made in (one, one * float(apart)))
-    weighs = _is_a_weight(have)
-    if share is None:
-        return Fraction(1) if its or weighs or _is_a_weight(have / 100) else None
-    if its and weighs and not math.isclose(have, 1, rel_tol=1e-9):
-        return None  # 10 * a / b may be ten times a share, or in basis points
-    if its:
-        return Fraction(10) ** round(math.log10(float(share) / have))
-    return share if weighs else Fraction(1) if have >= share and _is_a_weight(have / float(share)) else None
-
-
-def _written(root: ast.expr, times: Mapping[int, Fraction]) -> str:
-    """The formula *root* with some of its parts multiplied, each by what *times* has for it, or divided where that is less than one."""
+def _times(root: ast.expr, times: Mapping[int, Fraction]) -> ast.expr:
+    """The formula *root* with some of its parts multiplied, each by the power of ten that *times* has for it, or divided where that is less than one."""
     def put(node: ast.expr) -> ast.expr:
         new = node
         if isinstance(node, ast.BinOp):
@@ -408,38 +403,16 @@ def _written(root: ast.expr, times: Mapping[int, Fraction]) -> str:
         by = times.get(id(node), Fraction(1))
         if by == 1:
             return new
-        number = max(by, 1 / by)
-        said = ast.Constant(int(number) if number.denominator == 1 else float(number))
-        if by < 1:
-            return ast.BinOp(new, ast.Div(), said)
-        return ast.BinOp(said, ast.Mult(), new)
+        return ast.BinOp(new, ast.Div(), ast.Constant(int(1 / by))) if by < 1 else ast.BinOp(ast.Constant(int(by)), ast.Mult(), new)
 
-    return ast.unparse(put(root))
+    return put(root)
 
 
 def likely_unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[str]:
-    """What a formula that multiplies or divides is in, where its units and its own numbers leave one answer: 100 times a share is in percent. For a message, which a person then writes; None where there is none."""
-    found = _measured(tree, tree, of, None)
-    return None if found is None else _meant(found, of)
-
-
-def _scale_of(unit: str) -> Fraction:
-    its = _thing_and_scale(unit)
-    assert its is not None
-    return its[1]
-
-
-def _meant(found: _Measured, of: Mapping[str, Optional[str]]) -> Optional[str]:
-    """What *found* is in with its numbers: of a share times 100, percent. None where they leave it open, as 700 does."""
-    have = math.prod(found.numbers)
-    if have == 1 and _scale_of(found.unit) == found.scale:
-        follows = found.unit if found.unit == "ratio" else _follows(found.node, of)
-        return found.unit if follows in (None, UNKNOWN) else follows
-    base, _, period = found.unit.partition("/")
-    per = f"/{period}" if period else ""
-    kinds = ("decimal", "pct", "bps") if found.thing in (_PLAIN, "ratio") else [base.partition(":")[0] + scale for scale in ("", ":k", ":M", ":B", ":T")]
-    for one in kinds:
-        its = _thing_and_scale(one + per)
-        if its is not None and math.isclose(have * float(its[1]), float(found.scale), rel_tol=1e-9):
-            return one + per
-    return _meant(replace(found, numbers=[]), of) if have != 1 and _is_a_weight(have) else None
+    """What a formula that multiplies or divides is in as it stands, where its units and its own numbers leave one answer: 100 times a share is in percent. For a message, which a person then writes; None where there is none."""
+    try:
+        _quantity(tree, of)
+    except _TwoScalesError:
+        return None
+    offer = _offer(tree, of, None)
+    return offer.unit if offer is not None and offer.times == 1 else None
