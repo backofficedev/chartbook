@@ -221,6 +221,8 @@ def test_the_axis_is_dates_or_numbers(tmp_path, column, first):
         ({"dgs10": ["a", "b", "c"]}, "a line is drawn of numbers"),
         ({"dgs10": [1.0, float("inf"), 2.0]}, "is infinite where date is 2026-12-29"),
         ({"dgs10": [None, None, None]}, "a line is drawn of numbers"),
+        ({"date": [1.0, float("nan"), 2.0]}, "'date' of dataframe/treasury_yields is not a number (NaN) in one of its rows"),
+        ({"date": [1.0, float("inf"), 2.0]}, "'date' of dataframe/treasury_yields is infinite in one of its rows"),
     ],
 )
 def test_data_that_cannot_be_drawn_is_said_by_the_charts_name(tmp_path, columns, said):
@@ -723,6 +725,23 @@ def test_a_difference_stands_beside_the_rates_it_is_of(tmp_path):
     figure = _draw(_project(tmp_path, _with('y.slope = "dgs10 - two"\ny.dgs10 = {}')))
     assert [t["meta"]["unit"] for t in figure["data"]] == ["pp", "pct"]
     assert textcharts.unit_over(figure["layout"], "yaxis") == "Percent"
+
+
+@pytest.mark.parametrize(
+    ("formula", "a", "b", "why"),
+    [
+        ("a * b", 1e200, 1e200, "'it', a * b, of dataframe/d is too large to be a number where k is 2"), ("a / b", 1e200, 1e-200, "is too large to be a number where k is 2"), ("a / (b - 2) * 1e300", 1e200, 1.0, "is too large to be a number"),
+        ("a / b", 1.0, 0.0, "divides by zero where k is 2"), ("a / b", 0.0, 0.0, "divides by zero"), ("1 / (a - b)", 3.0, 3.0, "divides by zero"), ("a * (1 / b)", 0.0, 0.0, "divides by zero"),
+        ("a - b", math.inf, 1.0, "'a' of dataframe/d is infinite where k is 2"), ("a / b", math.inf, 2.0, "'a' of dataframe/d is infinite"), ("a / b", 1.0, -math.inf, "'b' of dataframe/d is infinite"),
+    ],
+)
+def test_what_has_no_number_says_which_of_three_reasons_it_has(formula, a, b, why):
+    """A product that is too large and an infinite column were both said to divide by zero, where nothing is divided."""
+    html, pdf = textcharts.paths_of("c")
+    entry = {"data": "dataframe/d", "x": "k", "y": {"it": {"formula": formula, "unit": "of my own"}}, "path": html, "preview_path": pdf}
+    with pytest.raises(textcharts.TextChartError) as error:
+        textcharts.make_figure("c", entry, pl.DataFrame({"k": [1, 2, 3], "a": [1.0, a, 1.0], "b": [5.0, b, 5.0]}), {})
+    assert why in str(error.value) and "Leave that row empty in the script that writes the dataframe." in str(error.value)
 
 
 def test_a_formula_that_cannot_be_drawn_says_why(tmp_path):

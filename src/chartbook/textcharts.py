@@ -593,8 +593,10 @@ def _x_values(column, name: str, data: str, *, bars: bool = False) -> list:
     if column.dtype.is_numeric():
         # Without the noise of binary arithmetic (0.1 + 0.2), which would be in the address of the point
         found = [units._without_noise(one) for one in _numbers(column)]
-        if all(one is not None for one in found):
-            return found
+        nowhere = next((one for one in found if one is None or isinstance(one, float) and math.isinf(one)), 0)
+        if nowhere != 0:
+            raise TextChartError(f"{name!r} of {data} is {'not a number (NaN)' if nowhere is None else 'infinite'} in one of its rows, which has no place along the axis. Leave that row out in the script that writes the dataframe.")
+        return found
     raise TextChartError(f"{name!r} of {data} is {column.dtype}: a chart is drawn over dates or numbers.")
 
 
@@ -890,15 +892,18 @@ def _render_figure(
         if not rows[column].dtype.is_numeric():
             raise TextChartError(f"{column!r} of {spec.data} is {rows[column].dtype}, and a {spec.type} is drawn of numbers. Write it as numbers in the script that writes the dataframe, or name another column.")
         numbers_of[said] = _numbers(rows[column])
+        endless = next((at for at, one in zip(x, numbers_of[said]) if isinstance(one, float) and math.isinf(one)), None)
+        if endless is not None:
+            raise TextChartError(f"{column if spec.pivot is None else said!r} of {spec.data} is infinite where {x_name} is {endless}, which cannot be drawn. Leave that row empty in the script that writes the dataframe.")
     stored = {said: _canonical(table.get("unit")) for said, (_, table) in found.items()}
     traces, dots, unit_of = [], [], {}
     for number, line in enumerate(spec.lines):
         y = _computed(line, numbers_of) if line.formula else numbers_of[line.column]
         what = f"{line.key!r}, {line.formula}, of {spec.data}" if line.formula else f"{found[line.column][0] if spec.pivot is None else line.column!r} of {spec.data}"
-        endless = next((at for at, one in zip(x, y) if isinstance(one, float) and math.isinf(one)), None)
-        if endless is not None:
-            why = "divides by zero" if line.formula else "is infinite"
-            raise TextChartError(f"{what} {why} where {x_name} is {endless}, which cannot be drawn." + (" Leave that row empty in the script that writes the dataframe." if line.formula else ""))
+        row = next((row for row, one in enumerate(y) if isinstance(one, float) and math.isinf(one)), None)
+        if row is not None and line.formula:
+            zero = formulas.divides_by_zero(formulas.parse(line.formula), lambda said, row=row: numbers_of[said][row])
+            raise TextChartError(f"{what} {'divides by zero' if zero else 'is too large to be a number'} where {x_name} is {x[row]}, which cannot be drawn. Leave that row empty in the script that writes the dataframe.")
         if spec.log:
             bad = next(((at, one) for at, one in zip(x, y) if one is not None and one <= 0), None)
             if bad is not None:

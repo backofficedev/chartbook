@@ -102,6 +102,15 @@ def value(tree: ast.expr, of: Callable[[str], Any]) -> Any:
         raise FormulaError(f"it cannot be computed: {error}.") from None
 
 
+def divides_by_zero(tree: ast.expr, of: Callable[[str], float]) -> bool:
+    """Whether the formula divides by a zero, of one number for each series."""
+    import polars as pl
+
+    column = lambda said: pl.Series([of(said)], dtype=pl.Float64)  # noqa: E731
+    by = (value(one.right, column) for one in ast.walk(tree) if isinstance(one, ast.BinOp) and isinstance(one.op, ast.Div))
+    return any((one[0] if isinstance(one, pl.Series) else one) == 0 for one in by)
+
+
 def family(unit: Optional[str]) -> Optional[str]:
     """What a unit is drawn beside: percentage points stand on an axis in percent, and any other unit on its own."""
     return re.sub(r"^pp(?=/|$)", "pct", unit) if unit else unit
