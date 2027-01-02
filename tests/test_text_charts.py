@@ -908,6 +908,28 @@ def test_the_bar_of_a_month_stands_over_that_month(tmp_path, dates, period):
     assert textcharts.middle_of(date(2024, 6, 30), period).month == {"M1": 6, "M3": 5, "M12": 7, None: 6}[period]
 
 
+STEPS = {"%b %Y": 1, "Q%q %Y": 3, "%Y": 12}
+
+
+@pytest.mark.parametrize("said", STEPS)
+def test_under_the_pointer_a_month_is_a_month_and_a_computed_number_has_few_digits(said):
+    """"Jan 1, 2014: 1.485895664" was said of a month, of a quotient of two numbers with three digits."""
+    dates = [date(2010 + at // 12, at % 12 + 1, 1) for at in range(0, 24 * STEPS[said], STEPS[said])]
+    html, pdf = textcharts.paths_of("c")
+
+    def figure(**more) -> dict:
+        frame = pl.DataFrame({"date": dates, "a": [1.0 + at for at in range(24)], "b": [123_456.789] * 24, **more}, strict=False)
+        entry = {"data": "dataframe/d", "y": {"a": "a", "it": {"formula": "a / 3", "unit": "x"}}, "y2": {"large": {"formula": "1000 * b", "unit": "y"}}, "path": html, "preview_path": pdf}
+        return textcharts.make_figure("c", entry, frame, {"date_col": "date", "series": {"a": {"unit": "x"}}})
+
+    drawn = figure()
+    assert drawn["layout"]["xaxis"]["hoverformat"] == said
+    assert [one.get("yhoverformat") for one in drawn["data"]] == [None, ",.5~r", ",.9~r"]
+    # A day beside them, or two in one month, are days
+    dates = [*dates[:-1], dates[-2].replace(day=20)]
+    assert figure()["layout"]["xaxis"]["hoverformat"] == "%b %-d, %Y"
+
+
 def test_the_names_under_the_bars_of_a_paper_are_those_of_their_periods():
     def under(period: str, dates: list) -> list:
         return textcharts._names_of_periods(dates, period, lambda one: one >= "2024-02")[1]

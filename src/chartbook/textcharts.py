@@ -651,6 +651,18 @@ def _frequency(days: list[date]) -> Optional[str]:
     return found if len({_number_of_period(day, found) for day in days}) == len(days) else None
 
 
+def _frequency_of(traces: list[dict]) -> Optional[str]:
+    """How often there is a value in all of a chart's lines together: a month with two dates, one for each line, is no month to name."""
+    days = _days(sorted({at for trace in traces for at, one in zip(trace["x"], trace["y"]) if one is not None}))
+    return _frequency(days) if days else None
+
+
+def _few_digits(y: list) -> str:
+    """How the pointer says the numbers of a formula: with five digits, or as many as the largest has before its point. 1.485895664 is no more exact than 1.4859."""
+    whole = max((len(str(int(abs(one)))) for one in y if one is not None), default=1)
+    return f",.{max(5, whole)}~r"
+
+
 def _number_of_period(day: date, every: str) -> int:
     """The week, month, quarter or year that a day is in, as a number: two that follow each other are one apart. A week begins on a Monday."""
     return (day.toordinal() - 1) // 7 if every == "week" else (day.year * 12 + day.month - 1) // _MONTHS_IN[every]
@@ -942,9 +954,10 @@ def _render_figure(
         unit_of[line.key] = _unit_of(line, stored, found, spec.lines, pivoted=spec.pivot is not None)
         declared = None if line.formula else found[line.column][1].get("name")
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
+        few = {"yhoverformat": _few_digits(kept_y)} if line.formula else {}
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
         if as_bars:
-            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta})
+            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta, **few})
             continue
         lone = _lone(kept_y) if len(kept_y) > 1 else []
         if lone:
@@ -954,7 +967,7 @@ def _render_figure(
             "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
             **({"legendgroup": line.key} if lone else {}),
             **({"cliponaxis": False} if len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
-            "meta": meta, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
+            "meta": meta, **few, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
     period = _stand_over_their_periods(traces) if bars else None
     title = entry.get("name")
@@ -980,6 +993,8 @@ def _render_figure(
     trace_legend = len(traces) > 1 or spec.lines[0].label is not None
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
     gap = _gap(len(along if named else {middle_of(date.fromisoformat(at), period) if period else at for trace in traces if trace["type"] == "bar" for at in trace["x"]}), named) if bars else 0
+    # Under the pointer a month is a month, where each of the dates is one
+    own = period or ("M" + str(_MONTHS_IN[every]) if kind == "date" and not bars and (every := _frequency_of(traces)) in _MONTHS_IN else None)
     return {
         "data": [*traces, *dots],
         "layout": {
@@ -991,7 +1006,7 @@ def _render_figure(
                 # No shorter time than that is named, or two bars of months would stand among the weeks
                 **({"tickformatstops": [{"dtickrange": [None, "M11"], "value": {"M1": "%b", "M3": "Q%q", "M12": "%Y"}[period] + ("" if period == "M12" else "\n%Y")}, {"dtickrange": ["M12", None], "value": "%Y"}]} if period else {}),
                 # Of a daily date the whole day, which the axis is too long to have; a lone one has no axis but itself
-                **({"hoverformat": _OF_A_PERIOD[period] if period else _OF_A_DAY + (" %H:%M" if timed else "")} if places else {}),
+                **({"hoverformat": _OF_A_PERIOD[own] if own else _OF_A_DAY + (" %H:%M" if timed else "")} if places else {}),
                 **({"tickmode": "array", "tickvals": places, "ticktext": [places[0].replace("T", " ")]} if len(places) == 1 else {}),
                 **({"tickmode": "array", "tickvals": along, "ticktext": [str(one) for one in along]} if kind == "linear" and _few_whole_numbers(along) else {}),
                 **({"categoryorder": "array", "categoryarray": x} if named else {}),
