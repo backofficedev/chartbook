@@ -167,7 +167,8 @@ def test_nobody_is_asked_where_nobody_is(computer, monkeypatch, state, line):
     if "at a terminal here to answer" in ended.said:
         named = re.search(r"To do it without a question:\n  chartbook (.+)", ended.said)
         assert ended.code == 1 and named, ended.said
-        typed = named[1].replace("path/to/catalog.toml", str(computer.user / ".chartbook" / "catalog.toml"))
+        # As a shell hands it on: on Windows an address is printed in quotation marks
+        typed = named[1].replace('"', "").replace("path/to/catalog.toml", str(computer.user / ".chartbook" / "catalog.toml"))
         again = computer.run(line._replace(args=typed, typed=""))
         assert not asked and again.code == 0 and "at a terminal here" not in again.said, again.said
 
