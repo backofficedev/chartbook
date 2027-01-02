@@ -271,6 +271,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           <Plot
             chartKey={r.key}
             height={480}
+            words={{ title: r.name, note: r.caption, sources: r.sources_line }}
             point={part}
             onPoint={(to) => navigate({ to: ".", search: ((was: Record<string, unknown>) => ({ ...was, part: to })) as never, replace: true, resetScroll: false })}
             address={site.mode === "catalog" ? `cb:${r.id}` : `cb:chart/${name}`}

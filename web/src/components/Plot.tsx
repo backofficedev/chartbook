@@ -5,6 +5,7 @@ import { lastYears } from "../chartSpan";
 import { loadData, loadPlotly } from "../data";
 import { fmtNum } from "../claimValues";
 import { onPrint, SHEET } from "../paper";
+import { savePicture, type Words } from "../picture";
 import { pictureOf, themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { inTheLight, token, useTheme } from "../theme";
 import { CopyButton, cx } from "./ui";
@@ -193,13 +194,14 @@ function clicked(event: any, node: HTMLElement): { curveNumber: number; pointInd
 /**
  * @param point the address of a point (`dgs10/2026-12-31`), which is marked
  * @param onPoint told the address of a point that is clicked
+ * @param words its title, note and sources, which the picture that is downloaded has with it
  * @param axes where its axes begin and end, where a claim shows it with limits of its own
  * @param address the chart's own (`cb:chart/yields`), by which the marked point is cited
  */
 export function Plot({
-  chartKey, figure: given, height = 460, compact = false, toolbar = true, point, onPoint, address, axes,
+  chartKey, figure: given, height = 460, compact = false, toolbar = true, point, onPoint, address, axes, words,
 }: {
-  chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean; point?: string; onPoint?: (address: string) => void; address?: string; axes?: AxisRanges;
+  chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean; point?: string; onPoint?: (address: string) => void; address?: string; axes?: AxisRanges; words?: Words;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [fig, setFig] = useState<Figure | null>(given ?? null);
@@ -257,7 +259,7 @@ export function Plot({
     if (!fig || !node?._fullLayout || !window.Plotly) return;
     const how = { compact, marked, hidden: hiddenNow() };
     const picture = pictureOf(node, drawingOf(fig, node.clientHeight, how), inTheLight(() => drawingOf(fig, node.clientHeight, how)));
-    window.Plotly.downloadImage(picture, { format: "png", scale: 2, width: node.clientWidth, height: node.clientHeight, filename: chartKey ?? "chart" });
+    savePicture(picture, node.clientWidth, node.clientHeight, words ?? {}).catch(console.error);
   };
 
   /** What a printed page has in place of the chart on the screen, which stays as it is: the light drawing of what is seen, for a sheet's width. */

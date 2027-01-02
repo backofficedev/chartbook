@@ -609,6 +609,24 @@ def test_a_value_is_said_in_its_unit_and_with_digits_that_say_something(drawn, p
     assert len(clicked.get_attribute("title")) > 10  # the whole number, for who rests there
 
 
+def test_a_downloaded_picture_has_the_charts_name_title_note_and_sources(drawn, page):
+    """It was called `acme-drawn.one_band.png`, and on a slide nothing said what it showed."""
+    _chart(page, drawn, "one_band")
+    written = """() => { window.__said = []; const was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (text, ...at) { window.__said.push(text); return was.call(this, text, ...at); }; }"""
+    page.evaluate(written)
+    with page.expect_download(timeout=20_000) as got:
+        page.locator("main button[title='Download PNG']").first.click()
+    assert got.value.suggested_filename == "One line its band is of 2020 21.png"
+    said = " ".join(page.evaluate("window.__said"))
+    sources = page.evaluate("document.querySelector('main').innerText.match(/Sources?: [^\\n]+/)?.[0]")
+    assert "One line: its band is of 2020/21" in said and "Note: Daily, constant maturity." in said
+    assert sources is None or sources in said, (sources, said)
+    data = Path(got.value.path()).read_bytes()
+    wide, high = (int.from_bytes(data[at : at + 4], "big") for at in (16, 20))
+    drawing = page.evaluate("(() => { const gd = document.querySelector('.js-plotly-plot'); return [gd.clientWidth, gd.clientHeight]; })()")
+    assert wide == 2 * drawing[0] and high > 2 * drawing[1] + 60
+
+
 def test_a_downloaded_picture_is_dark_ink_on_white_whatever_the_page_shows(drawn, page):
     """From a dark page it was pale grey letters on nothing: unreadable in a paper."""
     import base64

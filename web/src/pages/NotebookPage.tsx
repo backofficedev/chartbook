@@ -167,7 +167,7 @@ function Output({ o }: { o: Out }) {
       return (
         <Card className="p-4">
           {plainTitle(o.v?.layout?.title) && <div className="mb-2 text-[14px] font-medium text-ink">{plainTitle(o.v?.layout?.title)}</div>}
-          <Plot figure={o.v} height={figureHeight(o.v)} compact />
+          <Plot figure={o.v} height={figureHeight(o.v)} words={{ title: plainTitle(o.v?.layout?.title) }} compact />
         </Card>
       );
     case "widget":
