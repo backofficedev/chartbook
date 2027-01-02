@@ -43,7 +43,7 @@ def catalog(tmp_path_factory):
 @pytest.fixture
 def page(browser):  # noqa: F811
     context = browser.new_context(viewport={"width": 1280, "height": 700})
-    context.route("http*://**", lambda route: route.abort())
+    context.route(re.compile(r"^https?:"), lambda route: route.abort())
     yield context.new_page()
     context.close()
 
@@ -662,7 +662,8 @@ def test_a_lone_point_is_a_dot_of_its_line_and_the_line_has_no_other(tmp_path, p
     page.mouse.dblclick(begins + 0.5 * across, box["y"] + 50)
     page.wait_for_function(f"{first} === '2010-01-01'", timeout=10_000)
     # and in the file by itself, which a document shows, the axis ends at the data too
-    page.goto((tmp_path / "_output/charts/c.html").as_uri())
+    alone, = (one for one in (tmp_path / "docs").rglob("*.html") if "chartbook-c" in one.read_text(encoding="utf-8"))
+    page.goto(alone.as_uri())
     page.wait_for_function("document.querySelector('.js-plotly-plot')?._fullLayout?.xaxis", timeout=20_000)
     assert page.evaluate("document.querySelector('.js-plotly-plot')._fullLayout.xaxis.range.map((one) => String(one).slice(0, 10))") == ["2010-01-01", "2024-12-31"]
 
@@ -704,7 +705,7 @@ def test_a_log_axis_with_shading_is_read_on_a_phone_and_its_point_is_marked(tmp_
     textcharts.draw(tmp_path)
     chartbook(tmp_path, "docs build")
     context = browser.new_context(viewport={"width": 390, "height": 800}, color_scheme="dark")
-    context.route("http*://**", lambda route: route.abort())
+    context.route(re.compile(r"^https?:"), lambda route: route.abort())
     page = context.new_page()
     try:
         _open(page, tmp_path / "docs", "/p/acme--macro/chart/gdp?part=gdp/2015-06-01")

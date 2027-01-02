@@ -2339,12 +2339,14 @@ class ReactWriter(SphinxWriter):
         self._remembered[key] = value
         return value
 
-    def _copy(self, source: Path, target: Path, keep_time: bool = False) -> None:
+    def _copy(self, source: Path, target: Path, keep_time: bool = False, plotly: Optional[str] = None) -> None:
         """Copy a file into the site, unless the copy there is of the file as it is now.
 
         The copy is remembered by the file's size and time of change. With
         *keep_time* (the shell's files, whose times are the release's), the
         copy keeps the file's time; otherwise it is as new as the copying.
+
+        :param plotly: The address, from the copy, that a chart which ChartBook drew loads Plotly from.
         """
         stamp = _stamp(source)
         try:
@@ -2356,7 +2358,7 @@ class ReactWriter(SphinxWriter):
         # whether the copy must start with the frame policy is part of what it is: a site built from a store
         # over one built from a folder copies again
         policy = not keep_time and framepolicy.needs_policy(target)
-        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else [])], allow_nan=True)
+        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else []), *([plotly] if plotly else [])], allow_nan=True)
         if there is not None and stamp is not None:
             if keep_time and there.st_size == stamp[1] and there.st_mtime_ns == stamp[2]:
                 return
@@ -2371,6 +2373,10 @@ class ReactWriter(SphinxWriter):
         if policy:
             # an .html exhibit from a store, with the frame policy first in it: remembered by the size written
             framepolicy.copy_with_policy(source, target)
+        elif plotly:
+            from chartbook import sitefiles
+
+            target.write_bytes(source.read_bytes().replace(sitefiles.PLOTLY_ADDRESS.encode(), plotly.encode()))
         else:
             (shutil.copy2 if keep_time else shutil.copyfile)(source, target)
         if not keep_time and stamp is not None:
@@ -2393,7 +2399,9 @@ class ReactWriter(SphinxWriter):
         files, lacking = sitefiles.files_beside(source, root)
         missing = missing + lacking
         if not found and not files:
-            self._copy(source, target)
+            # One that ChartBook drew asks the web for Plotly, which the site has: its page by itself needs no network
+            ours = self._memo("waits for Plotly", [stamp], lambda: sitefiles.waits_for_plotly(source.read_bytes()))
+            self._copy(source, target, plotly=Path(os.path.relpath(self._html_dir / "vendor/plotly.min.js", target.parent)).as_posix() if ours else None)
             return "missing" if missing else None
         copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
         beside = [] if inside else [target.parent / copy for copy in copies.values()]

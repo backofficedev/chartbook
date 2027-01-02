@@ -3637,6 +3637,15 @@ class SphinxWriter:
         said = f"{WITHHELD['svg']} {PREVIEW_SHOWN}".replace("preview_path", "`preview_path`")
         return f'{said}\n\n<p><img src="{shown}" alt="{name}" style="max-width: 100%; height: auto;"></p>'
 
+    def _under_a_stored_chart(self, record: dict) -> list:
+        """What is said under a chart, its note and where its data are from, as its pipeline's own site has it."""
+        from chartbook.provenance import sources_line
+
+        note = _as_text((record.get("stored") or {}).get("caption") or record.get("caption"))
+        said = [f"Note: {note}"] if note else []
+        said += [line] if (line := _as_text(sources_line(record, self.records))) else []
+        return [part for line in said for part in (f'<p style="text-align: center;">{line}</p>', "")]
+
     def _chart_hub_embed(self, record: dict, prefix: str) -> list:
         """The chart itself on its hub, or a table's display file: the file in the newest version's site that has it, named as that version."""
         from chartbook.versions import site_path
@@ -3672,6 +3681,7 @@ class SphinxWriter:
                 "",
                 embed,
                 "",
+                *([] if is_table else self._under_a_stored_chart(record)),
                 f'<a href="{chart}">Full screen {word}</a>, as the snapshot at `{entry["commit"][:7]}` holds it.',
                 "",
             ]

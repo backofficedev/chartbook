@@ -53,6 +53,7 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - `chartbook review ls` gives a program no line to type where the rule asks for a person's review. The line it gave recorded an AI's, which does not meet the rule. With `--json`, `to_type` is null there.
 - `chartbook lock inputs` no longer says that `chartbook.lock` was changed by hand where git never had a table's display file: the file was pinned from a snapshot that your store does not have. `--check` warns of it, and does not fail.
 - After `mode = "results"` is taken out of `[dependencies]`, a read of a dataframe names the one step that is left, `chartbook lock inputs --update KEY`.
+- In a catalog built with Sphinx or MkDocs, the chart's note and the line of its sources stand under the chart, as on the project's own site.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 
 ## [0.9.2] - 2027-01-01
